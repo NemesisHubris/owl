@@ -20,6 +20,7 @@ pub(crate) const CORE: &[&str] = &[
     "openpyxl==3.1.5",
     "reportlab==5.1.3",
     "defusedxml==0.7.1",
+    "pdf2image==1.17.1",
 ];
 /// Optional: one command that turns most documents into Markdown. Pulls in pandas and an ONNX
 /// runtime, which is most of its size.
@@ -92,6 +93,48 @@ impl<C: Commands> Commands for WithDocTools<C> {
     fn connectors(&self) -> Option<std::sync::Arc<dyn lumo_tui::connectors::Connectors>> {
         self.inner.connectors()
     }
+}
+
+/// Write the helper scripts (validate, comments, tracked changes, recalculation, form filling,
+/// LibreOffice wrapper) where the skills expect them. They are embedded in the binary; see
+/// `lumo_core::doc_scripts`. Returns how many files were written.
+pub(crate) fn write_scripts(home: &Path) -> Result<usize, String> {
+    use lumo_core::doc_scripts as d;
+    let root = base(home).join("skills");
+    let mut n = 0;
+    let mut put = |rel: &str, bytes: &[u8]| -> Result<(), String> {
+        debug_assert!(!rel.contains("..") && !rel.starts_with('/'));
+        let path = root.join(rel);
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        }
+        std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+        n += 1;
+        Ok(())
+    };
+    for skill in ["docx", "xlsx", "pptx"] {
+        for (f, b) in d::OFFICE {
+            put(&format!("{skill}/scripts/office/{f}"), b)?;
+        }
+    }
+    for (skill, files) in [
+        ("docx", d::DOCX),
+        ("xlsx", d::XLSX),
+        ("pptx", d::PPTX),
+        ("pdf", d::PDF),
+    ] {
+        for (f, b) in files {
+            put(&format!("{skill}/scripts/{f}"), b)?;
+        }
+    }
+    put("LICENSE-Apache-2.0.txt", d::LICENSE)?;
+    Ok(n)
+}
+
+fn scripts_installed(home: &Path) -> bool {
+    base(home)
+        .join("skills/docx/scripts/office/validate.py")
+        .is_file()
 }
 
 fn base(home: &Path) -> PathBuf {
@@ -176,6 +219,15 @@ pub(crate) fn status(home: &Path) -> Vec<String> {
     } else {
         out.push("  private venv   not installed".to_string());
     }
+    out.push(format!(
+        "  helper scripts {}",
+        if scripts_installed(home) {
+            format!("installed in {}", base(home).join("skills").display())
+        } else {
+            "not installed (validate, tracked changes, comments, recalculation, form filling)"
+                .into()
+        }
+    ));
     out.push(String::new());
     out.push(
         "Owl's pdf, docx, xlsx and pptx skills use whatever is found, best first. Without anything \
@@ -202,6 +254,7 @@ fn install(home: &Path, full: bool, yes: bool) -> Result<Vec<String>, String> {
             "This would install the Python libraries Owl's document skills use, into a private folder:".into(),
             format!("  where    {}", dir.display()),
             format!("  what     {}", packages.join(", ")),
+            "  plus     the helper scripts from anthropics/skills (Apache License 2.0) that ship inside Owl: validate, tracked changes, comments, recalculation, form filling".into(),
             format!(
                 "  size     about {} MB{}",
                 if full { 390 } else { 110 },
@@ -251,8 +304,9 @@ fn install(home: &Path, full: bool, yes: bool) -> Result<Vec<String>, String> {
             tail(&done.stderr)
         ));
     }
+    let scripts = write_scripts(home)?;
     let mut out = vec![format!(
-        "Installed {} packages ({} MB) in {}",
+        "Installed {} packages and {scripts} helper scripts ({} MB) in {}",
         packages.len(),
         folder_mb(&base(home)),
         dir.display()
@@ -326,6 +380,36 @@ mod tests {
             assert!(s.contains(tool), "{tool}: {s}");
         }
         assert!(s.contains("not installed"), "{s}");
+    }
+
+    #[test]
+    fn the_helper_scripts_are_written_where_the_skills_look_for_them() {
+        let home = tempfile::tempdir().unwrap();
+        let n = write_scripts(home.path()).unwrap();
+        assert!(n > 60, "{n}");
+        let skills = base(home.path()).join("skills");
+        for rel in [
+            "docx/scripts/office/validate.py",
+            "docx/scripts/office/soffice.py",
+            "docx/scripts/comment.py",
+            "docx/scripts/accept_changes.py",
+            "docx/scripts/templates/comments.xml",
+            "xlsx/scripts/recalc.py",
+            "xlsx/scripts/office/soffice.py",
+            "pptx/scripts/slide_text.py",
+            "pptx/scripts/office/validate.py",
+            "pdf/scripts/fill_fillable_fields.py",
+            "LICENSE-Apache-2.0.txt",
+        ] {
+            assert!(skills.join(rel).is_file(), "{rel}");
+        }
+        // Owl's changed wrapper, not upstream's: no preload shim.
+        let soffice =
+            std::fs::read_to_string(skills.join("docx/scripts/office/soffice.py")).unwrap();
+        assert!(!soffice.contains("gcc") && soffice.contains("Changes made for Owl"));
+        assert!(scripts_installed(home.path()));
+        // Running it again overwrites in place and adds nothing.
+        assert_eq!(write_scripts(home.path()).unwrap(), n);
     }
 
     #[test]

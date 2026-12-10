@@ -65,6 +65,19 @@ Use `python-pptx` in a script file. Rules that avoid the usual damage:
 - Never invent statistics, quotes, logos or sources for a slide. Mark gaps with a visible
   placeholder and list them for the user.
 
+## Helper scripts (after `/doctools install yes`; paths in common.md section 6)
+
+`PY="$DOCS/venv/bin/python"; S="$DOCS/skills/pptx/scripts"`
+- `"$PY" "$S/slide_text.py" deck.pptx`: every slide's title, text, tables, chart data, alt text and notes, as Markdown.
+- `"$PY" "$S/thumbnail.py" deck.pptx deck-thumbs`: a labelled grid of all slides (needs LibreOffice). Always pass the second
+  argument, named after the deck, or two decks overwrite each other's grids.
+- `"$PY" "$S/add_slide.py" in.pptx slide2.xml -o out.pptx`: duplicates a slide with all the bookkeeping. Pass `-o` or it
+  rewrites the input. Do structural changes before editing text.
+- `"$PY" "$S/clean.py" unpacked/`: removes slides, media and relationships nothing refers to any more.
+- `"$PY" "$S/office/validate.py" deck.pptx [--original template.pptx]`: schema, relationship and chart checks; pass
+  `--original` for a deck made from a template.
+Details and the editing workflow are in `upstream.md`.
+
 ## Editing an existing deck
 
 - Do all structure changes (add, delete, reorder slides) before editing text. python-pptx has no

@@ -71,9 +71,40 @@ Other things to be careful with:
 
 1. Re-open the file with the same library or tool and read it back: is the text there, in order,
    with no leftover placeholder text (`lorem`, `TODO`, `[insert`, `xxx`)?
-2. If `soffice` and `pdftoppm` exist, render it (`soffice --headless --convert-to pdf --outdir /tmp/out file`,
+2. If `soffice` and `pdftoppm` exist, render it (through the wrapper in section 6: `soffice --headless --convert-to pdf --outdir /tmp/out file`,
    then `pdftoppm -png -r 80 /tmp/out/file.pdf /tmp/out/page`) and look at the pages if you can view
    images. Look for text running off a box or page, overlaps, empty pages and broken tables.
 3. Report what you checked and what you could not check (for example "not rendered: LibreOffice is
    not installed"). Do not say a file "opens fine in Word" when you never opened it in Word.
 4. After an edit, list what changed. After a fit-to-length cut, list every fact you removed.
+
+## 6. Helper scripts, the LibreOffice wrapper, and Anthropic's notes
+
+`/doctools install yes` also writes helper scripts from anthropics/skills (Apache License 2.0, shipped
+inside Owl) to `"${LUMO_HOME:-$HOME/.lumo}/tools/docs/skills/<skill>/scripts/"`, with `<skill>` one of
+`docx`, `xlsx`, `pptx`, `pdf`. Run them with the venv's python:
+
+```
+DOCS="${LUMO_HOME:-$HOME/.lumo}/tools/docs"
+"$DOCS/venv/bin/python" "$DOCS/skills/docx/scripts/office/validate.py" out.docx --original in.docx
+```
+
+Each script finds its own `office/` folder, so the working folder does not matter. `ls "$DOCS/skills"`
+tells you whether they are there; if not, say that `/doctools install yes` adds them. Do not
+write copies of them yourself.
+
+- **LibreOffice: never run bare `soffice`.** Use the wrapper, which gives each run a throwaway
+  profile, needs no display, cuts links to outside files and web addresses from a copy of the
+  document before it is drawn, stops after 180 s and kills every LibreOffice process it started:
+  `"$DOCS/venv/bin/python" "$DOCS/skills/docx/scripts/office/soffice.py" --headless --convert-to pdf --outdir /tmp/out file.docx`
+  Wherever a skill here says `soffice --headless ...`, that is the command to run through it.
+  If the wrapper is not installed and the user wants a render anyway, run `soffice` with
+  `timeout 120` and `-env:UserInstallation=file:///tmp/lo_profile_$$`, and say you did.
+- **`upstream.md`** in each skill is Anthropic's own SKILL.md for that file type, unchanged. Load it
+  (`skills__load` with `file: "upstream.md"`) for the detail: OOXML tracked-change and comment rules,
+  chart and layout gotchas, design guidance. It was written for a machine that already has Node
+  (`docx`, `pptxgenjs`), pandoc and LibreOffice, and it names scripts as `scripts/...`. In Owl, that
+  folder is `"$DOCS/skills/<skill>/scripts/"`, and where it assumes a tool that is not installed, use
+  the Python route in Owl's own skill (`python-docx`, `python-pptx`) instead. Where the two
+  disagree about this machine, Owl's skill wins.
+- `upstream-LICENSE.txt` is the Apache License 2.0 that covers `upstream.md` and the scripts.

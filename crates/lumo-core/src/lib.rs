@@ -8,6 +8,7 @@ pub mod auto_review;
 pub mod changes;
 pub mod compaction;
 pub mod context;
+pub mod doc_scripts;
 mod exposure;
 pub mod harness;
 pub mod hooks;

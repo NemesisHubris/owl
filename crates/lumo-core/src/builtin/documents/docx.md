@@ -56,18 +56,24 @@ Pick the lightest tool that does the job, in this order:
    and empty the rest.
 2. **Add or remove paragraphs, rows, images** (python-docx). Copy an existing paragraph's
    formatting by duplicating its XML element rather than restyling a new one.
-3. **Tracked changes and comments** (edit the XML). python-docx cannot write tracked changes. Open the
-   file with `zipfile` into `/tmp/work/` (see common.md for the safe way), edit `word/document.xml`
-   with `defusedxml` or `lxml` (never `xml.etree`: it renames namespace prefixes and Word may then
-   refuse the file), and zip it back with `[Content_Types].xml` first and no folder entries.
-   - Insertion: wrap runs in `<w:ins w:id="N" w:author="NAME" w:date="2026-01-01T00:00:00Z">…</w:ins>`.
-   - Deletion: wrap runs in `<w:del …>` and change their `<w:t>` to `<w:delText>`.
-   - Every `w:id` must be unique in the file. Use the author name the user gave you; if none, ask.
-   - Leave unchanged text outside any `<w:ins>`/`<w:del>`, and never rewrite a whole paragraph when
-     one word changed: reviewers see every character you touch.
-   - Comments need `word/comments.xml` plus a relationship and a content-type entry, and anchors
-     (`commentRangeStart`, `commentRangeEnd`, `commentReference`) in the body. If this is more than
-     a few comments, say it is a risky edit and offer a plain list of comments in a separate file.
+3. **Tracked changes and comments** (edit the XML). python-docx cannot write tracked changes. Use the
+   helper scripts (section 6 of common.md); details in `upstream.md`.
+   ```
+   DOCS="${LUMO_HOME:-$HOME/.lumo}/tools/docs"; PY="$DOCS/venv/bin/python"; S="$DOCS/skills/docx/scripts"
+   "$PY" "$S/merge_runs.py" in.docx -o /tmp/work/merged.docx     # joins split runs so phrases are findable
+   # unpack with Python's zipfile into /tmp/work/unpacked (never `unzip` into the project), edit
+   # word/document.xml in place with defusedxml or lxml (not xml.etree), zip it back with
+   # [Content_Types].xml first, then:
+   "$PY" "$S/office/validate.py" out.docx --original in.docx --author "NAME"
+   "$PY" "$S/comment.py" in.docx "Comment text" -o out.docx     # writes the six comment parts; prints the markers to place
+   "$PY" "$S/accept_changes.py" in.docx out.docx                 # clean copy with changes accepted (needs LibreOffice)
+   ```
+   - Insertion: `<w:ins w:id="N" w:author="NAME" w:date="...">` around runs. Deletion: `<w:del ...>` around
+     runs, with `<w:delText>` in place of `<w:t>`. Every `w:id` unique; use the author name the user gave.
+   - Only the changed words go inside `<w:ins>`/`<w:del>`. Never rewrite a whole paragraph for one word.
+   - `validate.py` with `--author` reports text you changed outside tracked markup. A file made from
+     python-docx's default template shows one error about `w:zoom` and `percent` in
+     `word/settings.xml`: that is the template, Word opens it; fix anything else it lists.
 4. Always save to a new file, then read it back (common.md section 5). For tracked changes, check
    that every changed word sits inside `<w:ins>` or `<w:del>`.
 

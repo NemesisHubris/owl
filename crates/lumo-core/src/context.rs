@@ -59,6 +59,22 @@ const BUILTIN_SKILLS: &[&[(&str, &str)]] = &[
     &[
         ("SKILL.md", include_str!("builtin/documents/pdf.md")),
         ("common.md", include_str!("builtin/documents/common.md")),
+        (
+            "FORMS.md",
+            include_str!("builtin/documents/anthropic/pdf/FORMS.md"),
+        ),
+        (
+            "REFERENCE.md",
+            include_str!("builtin/documents/anthropic/pdf/REFERENCE.md"),
+        ),
+        (
+            "upstream.md",
+            include_str!("builtin/documents/anthropic/pdf/SKILL.md"),
+        ),
+        (
+            "upstream-LICENSE.txt",
+            include_str!("builtin/documents/anthropic/LICENSE.txt"),
+        ),
     ],
     &[
         ("SKILL.md", include_str!("builtin/documents/docx.md")),
@@ -66,6 +82,14 @@ const BUILTIN_SKILLS: &[&[(&str, &str)]] = &[
         (
             "readoffice.py",
             include_str!("builtin/documents/readoffice.py"),
+        ),
+        (
+            "upstream.md",
+            include_str!("builtin/documents/anthropic/docx/SKILL.md"),
+        ),
+        (
+            "upstream-LICENSE.txt",
+            include_str!("builtin/documents/anthropic/LICENSE.txt"),
         ),
     ],
     &[
@@ -75,6 +99,14 @@ const BUILTIN_SKILLS: &[&[(&str, &str)]] = &[
             "readoffice.py",
             include_str!("builtin/documents/readoffice.py"),
         ),
+        (
+            "upstream.md",
+            include_str!("builtin/documents/anthropic/xlsx/SKILL.md"),
+        ),
+        (
+            "upstream-LICENSE.txt",
+            include_str!("builtin/documents/anthropic/LICENSE.txt"),
+        ),
     ],
     &[
         ("SKILL.md", include_str!("builtin/documents/pptx.md")),
@@ -82,6 +114,14 @@ const BUILTIN_SKILLS: &[&[(&str, &str)]] = &[
         (
             "readoffice.py",
             include_str!("builtin/documents/readoffice.py"),
+        ),
+        (
+            "upstream.md",
+            include_str!("builtin/documents/anthropic/pptx/SKILL.md"),
+        ),
+        (
+            "upstream-LICENSE.txt",
+            include_str!("builtin/documents/anthropic/LICENSE.txt"),
         ),
     ],
 ];

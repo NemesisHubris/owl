@@ -41,11 +41,16 @@ Use `openpyxl` in a script file. Rules that matter:
   must still work when someone changes an input.
 - **Put every assumption in its own labelled cell** and refer to it (`=B5*(1+$B$6)`), never
   `=B5*1.05`. Note the source of any hard-coded number next to it.
-- **Stored results.** openpyxl writes formulas with no results. To get them (and to catch errors),
-  recalculate with LibreOffice if it exists: `soffice --headless --convert-to xlsx --outdir /tmp/out file.xlsx`,
-  then read `/tmp/out/file.xlsx` with `data_only=True` and look for `#REF!`, `#DIV/0!`, `#NAME?`, `#VALUE!`.
-  Deliver the user's file with the formulas intact; use the converted copy only to check. If
-  LibreOffice is missing, say the file will calculate when opened in Excel and that you could not check it.
+- **Stored results.** openpyxl writes formulas with no results. Recalculate with the helper script, which
+  has LibreOffice recalculate a copy and writes only the computed values back into your file:
+  `"$DOCS/venv/bin/python" "$DOCS/skills/xlsx/scripts/recalc.py" out.xlsx 60` (`DOCS` as in common.md
+  section 6; needs LibreOffice). It prints JSON: `status` is `success` or `errors_found`, with
+  `total_formulas`, `total_errors` and an `error_summary` naming cells for `#REF!`, `#DIV/0!`,
+  `#NAME?`, `#VALUE!`. Fix what it names and run it again. A JSON `error` key instead of `status` means
+  nothing was recalculated (for example LibreOffice is missing): say so, and that the file will
+  calculate when opened in Excel. `errors_found` still exits 0, so read the JSON, not the exit code.
+  `not_computed` lists formulas LibreOffice cannot evaluate (`_xlfn.XLOOKUP`, links to other
+  workbooks); they stay as written, so tell the user.
 - **A clean recalculation proves the formulas run, not that they are right.** Check two or three
   results by hand, and check ranges (an off-by-one range gives a clean wrong answer).
 - Prefer functions every version has: `SUMIFS`, `INDEX`/`MATCH`, `IFERROR`, `SUMPRODUCT`. Newer ones

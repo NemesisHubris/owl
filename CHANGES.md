@@ -95,3 +95,9 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - `README.md`: the note about install instructions now says there is no Owl release yet and points to "Build and run".
 - `crates/lumo-core/src/builtin/documents/pdf.md`: the password line now says to ask the user for the password.
 
+## 2026-12-10: Anthropic's document helper scripts
+
+- `crates/lumo-core/src/builtin/documents/anthropic/` (new, 80 files), `doc_scripts.rs` (generated list): helper scripts for Word, Excel, PowerPoint and PDF files, the XML schemas they check against, and Anthropic's own skill notes, copied from anthropics/skills (Apache License 2.0; see `NOTICE.md` and the `README.md` in that folder). Everything is as upstream except `office/soffice.py`: the LD_PRELOAD socket shim (it compiled C code into a fixed path in the shared temp folder and reused any file already there) is removed, and LibreOffice now runs with a default 180 second limit in its own process group that is killed on timeout.
+- `crates/lumo-cli/src/doctools.rs`: `/doctools install yes` also writes the scripts to `<Owl data folder>/tools/docs/skills/`; `pdf2image` (MIT, pinned) added to the installed packages because the PDF form scripts use it. `/doctools` status shows whether the scripts are there.
+- The `pdf`, `docx`, `xlsx` and `pptx` skills carry Anthropic's SKILL.md as `upstream.md` (and `FORMS.md`, `REFERENCE.md` for PDF) and Owl's own text now points at the installed scripts, including the LibreOffice wrapper.
+

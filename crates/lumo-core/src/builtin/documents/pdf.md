@@ -66,6 +66,16 @@ All with `pypdf` in a script file (see common.md section 4), writing a new file:
 - Editing text that is already in a PDF is not something these tools do well. Say so. The honest
   routes are: change the source document and export again, or rebuild the page.
 
+## Filling in PDF forms
+
+Load `FORMS.md` (`skills__load` with `file: "FORMS.md"`) and follow it; `REFERENCE.md` has the advanced
+notes. Their `scripts/` folder is `"$DOCS/skills/pdf/scripts/"` (common.md section 6), run with
+`"$DOCS/venv/bin/python"`. In short: `check_fillable_fields.py` says whether the form has real fields;
+if yes, `extract_form_field_info.py`, then `fill_fillable_fields.py`; if not, the annotation route in
+`FORMS.md` (render pages, find where text goes, `fill_pdf_form_with_annotations.py`). Check the filled
+file by rendering the pages and looking at them. Fill only what the user gave you; never invent a value
+for a field, ask.
+
 ## Creating PDFs
 
 - Best result for text documents: write Markdown or HTML, convert with `pandoc`
