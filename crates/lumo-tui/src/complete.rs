@@ -23,7 +23,7 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ),
     (
         "/mode",
-        "[ask|auto-edit|plan|yolo]",
+        "[ask|auto-edit|auto|plan|yolo]",
         "permission mode (shift+tab cycles)",
     ),
     (
@@ -570,7 +570,12 @@ pub fn commands(prefix: &str, extra: &[Item]) -> Vec<Item> {
         })
         .collect();
     // Stable: within a rank the menu's own order stays.
-    ranked.sort_by_key(|(r, _)| *r);
+    // An exact name leads, so `/mode` + Enter picks `/mode`, not `/model` (which comes first in the
+    // table). Owl addition.
+    ranked.sort_by_key(|(r, i)| {
+        let exact = i.insert.trim_start_matches('/').eq_ignore_ascii_case(&want);
+        (u8::from(!exact), *r)
+    });
     ranked.into_iter().map(|(_, i)| i).collect()
 }
 
@@ -659,6 +664,16 @@ pub fn popup(text: &str, cursor: usize, index: &FileIndex, extra: &[Item]) -> Op
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_exact_command_name_leads_the_menu() {
+        let names = |t: &str| -> Vec<String> {
+            commands(t, &[]).into_iter().map(|i| i.insert).collect()
+        };
+        assert_eq!(names("/mode")[0], "/mode");
+        assert_eq!(names("/mode")[1], "/model");
+        assert_eq!(names("/plan")[0], "/plan");
+    }
 
     #[test]
     fn fuzzy_prefers_file_names_and_segments() {

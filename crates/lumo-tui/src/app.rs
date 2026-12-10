@@ -2767,6 +2767,15 @@ impl App {
         {
             n.selected = n.items.iter().position(|i| &i.label == label).unwrap_or(0);
         }
+        // A command typed out whole is the one selected, so `/mode` + Enter is `/mode` and not
+        // `/model`, the row the selection had stayed on while typing. Owl addition.
+        if let Some(n) = &mut next
+            && n.kind == PopupKind::Command
+            && let Some(typed) = text.get(n.range.0..n.range.1)
+            && let Some(at) = (n.items.iter()).position(|i| i.insert.eq_ignore_ascii_case(typed))
+        {
+            n.selected = at;
+        }
         self.popup = next;
     }
 
@@ -3355,9 +3364,15 @@ impl App {
                     ("ctrl+z", "suspend to the shell (fg resumes)"),
                 ];
                 let section = |title: &str| Line::styled(title.to_string(), theme::bold());
+                // Wide enough for the longest name, so none runs into its description.
+                let kw = (rows.iter().map(|(k, _)| k.chars().count()))
+                    .max()
+                    .unwrap_or(0)
+                    .max(32)
+                    + 1;
                 let row = |k: &str, v: &str| {
                     Line::from(vec![
-                        Span::styled(format!("  {k:<32}"), theme::accent()),
+                        Span::styled(format!("  {k:<kw$}"), theme::accent()),
                         Span::styled(v.to_string(), theme::muted()),
                     ])
                 };

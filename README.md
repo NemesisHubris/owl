@@ -27,22 +27,24 @@
 
 ---
 
-## About Owl
+# Owl
 
-Owl is Lumo Code with extra features on top. It runs as `owl`, keeps `~/.lumo` (or `$LUMO_HOME`) as its data folder, and
-keeps every Lumo plugin, hook, skill, MCP file and extension working unchanged.
+Owl is a terminal coding agent: it reads your code, edits files and runs commands, and asks before it does anything risky. It is
+Proton's [Lumo Code](https://github.com/ProtonLumo/lumo-code) with extra commands and options added on top. Everything Lumo Code does
+still works the same, and every Lumo plugin, hook, skill, MCP file and extension works unchanged. Owl keeps `~/.lumo` (or `$LUMO_HOME`)
+as its data folder.
 
-**What Owl adds** (the full dated list is in [CHANGES.md](CHANGES.md)):
+![The start screen](docs/img/owl-start.png)
 
-| Area | What you get |
-|---|---|
-| Permission modes | `auto`: a second model call reviews each action before it runs and sees only what you typed, never what the agent read. Also `--yolo`, `--full-auto`, `--permission-mode` |
-| Commands | `/sessions` (`/resume`), `/new`, `/skills`, `/plugins`, `/extensions`, `/hooks`, `/permissions`, `/plan`, `/status`, `/diff`, `/branch`, `/cost`, `/copy`, `/export`, `/init`, `/goal`, `/recap`, `/config`, `/music` |
-| Screens | A fuzzy slash-command menu, argument menus under the prompt, short pickers and a settings panel at the bottom, a pixel-art start screen with clickable buttons |
-| Models | `--subagent-model` and `--auto-model` (or `"subagent_model"` and `"auto_model"` in `config.json`) |
-| Privacy | No telemetry, ever. No self-update. The installer scripts in this repository install Proton's `lumo`, not Owl |
+## Status: beta, no release yet
 
-**Build Owl** (in a container, so build scripts of dependencies never run on your computer):
+Owl is in very active development. There is **no release yet** and nothing to download: the program changes almost every day, and
+things are added, moved and broken as it goes. Releases will be published on the
+[Releases page](https://github.com/NemesisHubris/owl/releases) when it settles down. Until then, build it yourself (below). The scripts `install.sh` and `install.ps1` are ready for that day: until the first release they stop and say so.
+
+## Build and run
+
+Build in a container, so the build scripts of the dependencies never run on your computer:
 
 ```sh
 docker run --rm --user 1000:1000 -e HOME=/tmp -e CARGO_HOME=/cargo -e CARGO_TARGET_DIR=/target \
@@ -50,86 +52,90 @@ docker run --rm --user 1000:1000 -e HOME=/tmp -e CARGO_HOME=/cargo -e CARGO_TARG
   -w /src rust:1 cargo build --release
 ```
 
-The program ends up in `../build/target/release/owl`. `.cargo/config.toml` points Cargo at Proton's public Rust registry.
-One dependency differs from upstream: Lumo Code pins a pre-release build of `proton-foundation-search` that is not in that
-public registry, so Owl uses the published `3.0.0`.
-
----
-
-![Splash Screen](docs/img/splash.png)
-
-# Lumo Code
-
-A privacy-first coding agent for your terminal, built on [Proton Lumo](https://lumo.proton.me).
-It reads your code, edits files and runs commands, asking you first before it does anything
-risky.
-
-- **Private by design.** With Lumo, every request (prompts, code, tool calls, pasted images) is
-  encrypted on your machine for Lumo's inference servers, so nothing in between can read it. The
-  inference servers keep no logs. Sign in with `lumo login` and each session is also saved to
-  your Lumo account with zero-access encryption. See
-  [Lumo's security model](https://proton.me/blog/lumo-security-model).
-- **Privacy mode masks personal data.** With `/privacy on`, emails, phone numbers, cards, keys
-  and the terms you list are swapped for placeholders before a request leaves your computer
-  ([more](docs/kb/privacy.md)).
-- **You can see what changed.** **ctrl+r** opens a review of everything the session changed,
-  with diffs and line comments that go back to the agent.
-- **You can prove what happened.** Every session is a hash-chained, signed trace that
-  `lumo verify` checks ([more](docs/kb/verify-and-review.md)).
-- **It connects to your tools.** [MCP servers](docs/kb/mcp.md) for Slack, Jira, GitHub, Sentry,
-  Proton Mail and more, plus skills, hooks and [plugins](docs/kb/plugins.md).
-
-A minute of it, from approving an edit to a 2 a.m. crash that Sentry and Grafana both report,
-grouped into one alert and a draft merge request by morning:
-
-[![Lumo Code in a minute: click to watch](docs/img/lumo-code-video.png)](docs/video/lumo-code.mp4)
-
-It also works with any OpenAI-compatible endpoint (OpenAI, OpenRouter, Ollama, LM Studio, …);
-see [other models](docs/kb/other-models.md).
-
-## Install
-
-On macOS (Apple silicon or Intel) and Linux (x86_64 or arm64):
+The program is `../build/target/release/owl`. `.cargo/config.toml` points Cargo at Proton's public Rust registry. One dependency differs
+from Lumo Code: it pins a pre-release build of `proton-foundation-search` that is not in that registry, so Owl uses the published `3.0.0`.
 
 ```sh
-curl -fsSL https://lumo.protondownload.com/code/latest/install.sh | sh
+owl                      # sign in with your Proton account in the browser, then start
+owl -p "summarise src/"  # one prompt, no screen, for scripts
+owl --provider ollama --model <model>     # a local model; no account needed
 ```
 
-On Windows (x64, or Arm through emulation), in PowerShell:
+Run `owl` from the root of the project you want to work on (or pass `-C <dir>`). `owl --help` lists everything. Other providers
+(`openai`, `anthropic`, `openrouter`, `lmstudio`, `gemini`, `deepseek`, `groq`, or your own in `~/.lumo/providers.json`) take a key from
+their environment variable (`OPENAI_API_KEY` and so on); `owl providers` lists them.
 
-```powershell
-irm https://lumo.protondownload.com/code/latest/install.ps1 | iex
-```
+## What Owl adds
 
-The installers download the latest release for your platform, check its SHA-256 checksum, and
-put `lumo` in `~/.local/bin`, or `%LOCALAPPDATA%\Programs\lumo` on Windows. `LUMO_VERSION=0.2.0`
-installs a particular release, and `LUMO_INSTALL_DIR` changes where it goes. The Linux builds are
-static, so they run on any distribution.
+Only what is new compared with Lumo Code. The full dated list is in [CHANGES.md](CHANGES.md).
 
-To update, run `lumo update` (`--check` only says whether there's a newer version).
+### New slash commands
 
-## Quick start
+Type `/` for the menu. It matches on letters from anywhere in the name (`/rsm` finds `/resume`).
 
-```sh
-# The first `lumo` signs you in with your Proton account in the browser, then starts.
-lumo
+| Command | What it does |
+|---|---|
+| `/new` | Start a fresh session (Owl restarts with the same options). |
+| `/resume`, `/continue` | Other names for `/sessions`: pick an earlier session to continue. |
+| `/plan [task]` | Plan mode: read-only, nothing changes. With a task, plan that task. |
+| `/goal <goal>` | Work toward a goal, and check it is met before finishing. |
+| `/recap` | A short recap of the session so far. |
+| `/init` | Have the agent write an `AGENTS.md` for the project. |
+| `/status` | Version, model, mode, project and session. |
+| `/stop` | Interrupt the current turn. |
+| `/copy [n]` | Copy the last reply (or the nth-last) to the clipboard. |
+| `/export [file]` | Write the conversation to a text file. |
+| `/config [key=value]` | A settings panel: permission mode, model, privacy, short replies, tool-call details, commit signing. `/config privacy=on` sets one directly. |
+| `/hooks` | List the hooks that run on events. |
+| `/diff` | Other name for `/review`. |
+| `/branch` | Other name for `/fork`. |
+| `/cost`, `/stats` | Other names for `/usage`. |
+| `/permissions [mode]` | Other name for `/mode`. |
+| `/music [list]` | Play a random sacred chant from the YouTube channel Neumes and Tunes in your browser. `list` lets you choose a playlist. |
 
-# One-shot, for scripts and CI, with an API key made with `lumo keys create`.
-export LUMO_API_KEY=...
-lumo -p "summarise src/"
-```
+Changed commands: `/mode` has a fifth mode, `auto` (below). `/details` takes `compact`, `regular` or `full`: compact folds a run of tool
+calls into one line (click it, or press ctrl+o, to open it), regular keeps one line for each call, full shows every call with its
+output. `on` and `off` still work. A command whose output is longer than 8 lines opens it in a scrolling panel (j/k, space, q to close)
+instead of filling the conversation.
 
-Run `lumo` from the root of the project you want to work on (or pass `-C <dir>`). The agent can
-only read and write inside that directory. `lumo --help` lists every command and option.
+| | |
+|---|---|
+| ![Slash menu](docs/img/owl-menu.png) | ![Permission modes](docs/img/owl-mode.png) |
+| ![Settings](docs/img/owl-config.png) | ![Help](docs/img/owl-help.png) |
 
-## Documentation
+### Auto permission mode
 
-The [help articles](docs/kb/README.md) cover installing, signing in, permissions, sessions and
-sync, privacy, verifying, customising, other models and troubleshooting.
+`--permission-mode auto`, `/mode auto`, or shift+tab. File edits and reads run freely, as in `auto-edit`. Every other action is first
+sent to a second model call that judges it and answers allow or block. A block tells the agent why and runs nothing. The reviewer sees
+only what you typed and the action itself, never what the agent read or said, and it must answer in one exact format; no answer, a
+wrong answer or 45 seconds of silence means you are asked. Three blocks in a row, or twenty in all, put the session back to `ask`.
+Commands that only read skip the review. Each reviewed command costs one extra model call, so `--auto-model` can name a cheaper model.
 
-## Building from source
+### New options
 
-It isn't possible to build Lumo Code from this repository yet. It depends on crates from
-Proton's internal Rust registry (`spedri`, `proton-foundation-search` and Proton's crypto
-crates), which can't be reached from outside Proton. We plan to release them soon, and this
-section will then say how to build. Until then, install a release with the installers above.
+| Option | What it does |
+|---|---|
+| `--yolo` | Same as `--mode yolo`: never ask. Also `--dangerously-skip-permissions` and `--dangerously-bypass-approvals-and-sandbox`. |
+| `--full-auto` | Same as `--mode auto-edit`. |
+| `--permission-mode <mode>` | `default`, `acceptEdits`, `plan`, `bypassPermissions`, or Owl's own `ask`, `auto-edit`, `auto`, `plan`, `yolo`. |
+| `--mode auto` | The new permission mode. |
+| `--effort <level>` | How hard to think: `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. Sent to the provider in the field it uses (`reasoning_effort`, or `reasoning.effort` for OpenRouter); a model that refuses it is told once and asked again without it. Without `--effort`, nothing about thinking is sent. |
+| `--subagent-model <model>` | The model the `agent__explore` subagent uses (default: the session's). Also `LUMO_SUBAGENT_MODEL`, or `"subagent_model"` in `config.json`. |
+| `--auto-model <model>` | The model that reviews actions in auto mode (default: the session's). Also `LUMO_AUTO_MODEL`, or `"auto_model"` in `config.json`. |
+| `--output-format`, `--cd`, `--search` | Other names for `--output`, `--cwd` and `--web-search`. |
+
+In `providers.json`, a provider can set `"effort"` to `reasoning_effort`, `openrouter` or `none` to say how `--effort` is sent to it.
+New provider presets: `gemini`, `deepseek`, `groq`.
+
+### Privacy
+
+Owl never sends usage reports and never updates itself: to update, install the new release again.
+
+## More documentation
+
+The help articles in [docs/kb](docs/kb/README.md) are Lumo Code's, kept as written: where they say `lumo`, Owl's program is `owl`, and
+where they describe Proton's installer or `lumo update`, those do not apply to Owl.
+
+## License
+
+GPL-3.0-or-later, the same as Lumo Code. See [LICENSE](LICENSE), [NOTICE.md](NOTICE.md) and [CHANGES.md](CHANGES.md).

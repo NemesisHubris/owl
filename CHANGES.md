@@ -68,4 +68,8 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - New provider presets: `gemini`, `deepseek`, `groq`.
 - A `turn_end` hook that keeps saying the task is not finished is cut off after 3 rounds (as before), and now the user is told; the hook's input also carries `stop_hook_active`, true on the second and later rounds, so a hook can stand down.
 - README: a notice that Owl is beta software and that most, if not all, of its changes were made with AI.
+- README rewritten for Owl: what it adds (new commands, options, the auto mode), build steps, and the status (beta, no release yet). Lumo Code's pictures, video and install text are removed from it, and screenshots of Owl replace them (`docs/img/owl-*.png`).
+- `install.sh` and `install.ps1` now install Owl from this repository's GitHub releases (checksum checked) and stop with a message while there is no release. `update.sh`, `update.ps1` and `docs/install-from-folder.md`, which belonged to Proton's installer, are removed.
+- `.github/workflows/release.yml`: builds Owl for Linux x86_64, macOS arm64 and Windows x64 and publishes a pre-release when a `v*` tag is pushed. It has not run yet.
+- Typing a whole command name selects that command in the menu, so `/mode` then Enter is `/mode` and not `/model`. The `/mode` hint lists `auto`, and `/help` leaves room for the longest command name.
 

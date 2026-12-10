@@ -1,5 +1,7 @@
 # Lumo Code help
 
+> These are Lumo Code's own help articles, kept as Proton wrote them. In Owl the program is `owl`, and Proton's installer and updater do not apply (see the top-level README).
+
 Lumo Code is a coding agent for your terminal, built on Proton Lumo. These articles explain how
 to install it, sign in, and use it day to day.
 
