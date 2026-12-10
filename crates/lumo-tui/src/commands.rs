@@ -32,6 +32,16 @@ pub trait Commands: Send + Sync {
     fn save_model(&self, _model: &str) -> Result<(), String> {
         Ok(())
     }
+    /// Remember a setting (a top-level key of `config.json`) for later runs.
+    fn save_preference(&self, _key: &str, _value: &str) -> Result<(), String> {
+        Ok(())
+    }
+    /// How many times each command has been run, from earlier sessions.
+    fn command_usage(&self) -> Vec<(String, u32)> {
+        Vec::new()
+    }
+    /// Remember those counts for later sessions.
+    fn save_command_usage(&self, _counts: &[(String, u32)]) {}
     /// What `/mcp` manages, when the front end can set MCP servers up.
     fn connectors(&self) -> Option<std::sync::Arc<dyn crate::connectors::Connectors>> {
         None

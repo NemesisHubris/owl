@@ -81,6 +81,23 @@ impl<C: Commands> Commands for RememberModel<C> {
     fn save_model(&self, model: &str) -> std::result::Result<(), String> {
         save_model(&self.home, &self.provider, model).map_err(|e| format!("{e:#}"))
     }
+    fn save_preference(&self, key: &str, value: &str) -> std::result::Result<(), String> {
+        save(&self.home, &[(key, value)]).map_err(|e| format!("{e:#}"))
+    }
+    fn command_usage(&self) -> Vec<(String, u32)> {
+        std::fs::read_to_string(self.home.join("command-usage.json"))
+            .ok()
+            .and_then(|t| serde_json::from_str::<std::collections::BTreeMap<String, u32>>(&t).ok())
+            .map(|m| m.into_iter().collect())
+            .unwrap_or_default()
+    }
+    fn save_command_usage(&self, counts: &[(String, u32)]) {
+        let map: std::collections::BTreeMap<&str, u32> =
+            counts.iter().map(|(n, c)| (n.as_str(), *c)).collect();
+        if let Ok(text) = serde_json::to_string_pretty(&map) {
+            let _ = std::fs::write(self.home.join("command-usage.json"), text);
+        }
+    }
     fn connectors(&self) -> Option<std::sync::Arc<dyn lumo_tui::connectors::Connectors>> {
         self.connectors.clone()
     }

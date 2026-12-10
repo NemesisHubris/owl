@@ -46,6 +46,11 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
         "[instructions]",
         "summarise the older conversation to free up context",
     ),
+    (
+        "/autocompact",
+        "[<size> | default]",
+        "when the conversation is summarised on its own: a share (70%) or tokens (100k)",
+    ),
     ("/usage", "", "tokens used and Lumo limits remaining"),
     ("/plan", "[task]", "plan mode: read-only, nothing changes (or plan a task)"),
     ("/goal", "<goal>", "work toward a goal and check it before finishing"),
@@ -154,6 +159,24 @@ pub const LAST: &[&str] = &["/clear", "/exit"];
 
 /// Built-in commands as rows, in the order they're listed: all but `LAST`, then `extra`, then
 /// `LAST`.
+/// How many times each command has been run, kept by the app: the commands used most come first
+/// in the menu and in `/help`. Owl addition.
+static USAGE: std::sync::RwLock<Vec<(String, u32)>> = std::sync::RwLock::new(Vec::new());
+
+pub fn set_usage(counts: Vec<(String, u32)>) {
+    if let Ok(mut u) = USAGE.write() {
+        *u = counts;
+    }
+}
+
+fn used(name: &str) -> u32 {
+    USAGE
+        .read()
+        .ok()
+        .and_then(|u| u.iter().find(|(n, _)| n == name).map(|(_, c)| *c))
+        .unwrap_or(0)
+}
+
 pub fn ordered(extra: &[Item]) -> Vec<Item> {
     let builtin = |last: bool| {
         COMMANDS
@@ -169,10 +192,13 @@ pub fn ordered(extra: &[Item]) -> Vec<Item> {
                 insert: name.to_string(),
             })
     };
-    builtin(false)
+    let mut all: Vec<Item> = builtin(false)
         .chain(extra.iter().cloned())
         .chain(builtin(true))
-        .collect()
+        .collect();
+    // Stable: commands never run keep the menu's own order.
+    all.sort_by_key(|i| std::cmp::Reverse(used(&i.insert)));
+    all
 }
 
 #[derive(Debug, Clone, PartialEq)]

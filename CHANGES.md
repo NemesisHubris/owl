@@ -75,3 +75,10 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - Owl is dark only, and the theme code is gone: the light palette, the choice of theme, the check of `COLORFGBG`, the macOS appearance and the terminal's background (OSC 11) and the theme setting in `config.json` are removed. `/theme` is still a command that answers "nothing to switch", and `LUMO_THEME` and a `"theme"` key in `config.json` are read as nothing, so nothing that sets them breaks. Code blocks always use the dark syntax colours.
 - `/config key=value` now sets `model`, `mode`, `privacy`, `terse`, `details` and `sign` (it took only `theme` and `details` before).
 
+## 2026-12-10: help and report panels, menu order, /autocompact
+
+- `crates/lumo-tui/src/picker.rs`: pickers get a rule line, a search line, a `↓ N more` line, an optional note and a navigation line at the bottom; they can have tabs (left and right switch) and a read-only scrolling text mode.
+- `crates/lumo-tui/src/app.rs`, `app/owl.rs`: `/help` opens a tabbed panel (General, Commands, Custom commands); `/status`, `/usage`, `/cost`, `/stats`, `/memory`, `/trace`, `/verify`, `/tree`, `/vet`, `/model`, `/mcp`, `/extensions` and `/plugins`, typed with no argument, show their report in a scrolling panel instead of printing it into the conversation; any other output over eight lines does the same. Rows for `/model`, `/mode`, `/terse`, `/privacy` and `/details` say what they are set to now.
+- Commands run most often come first in the menu and in `/help`. The counts are kept in `command-usage.json` in the Owl data folder (names and numbers only).
+- `/autocompact [size | default]` (new): shows or changes when the conversation is summarised on its own (`70%` or `100k`) while running, and keeps it as `compact_at` in `config.json`. `crates/lumo-core/src/compaction.rs` holds the setting in a lock instead of a set-once cell.
+

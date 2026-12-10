@@ -85,6 +85,7 @@ Type `/` for the menu. It matches on letters from anywhere in the name (`/rsm` f
 | `/stop` | Interrupt the current turn. |
 | `/copy [n]` | Copy the last reply (or the nth-last) to the clipboard. |
 | `/export [file]` | Write the conversation to a text file. |
+| `/autocompact [size \| default]` | Shows or sets when the conversation is summarised on its own, as a share (`70%`) or tokens (`100k`). Kept for next time. `/compact` still summarises right now. |
 | `/config [key=value]` | A settings panel: permission mode, model, privacy, short replies, tool-call details, commit signing. `/config privacy=on` sets one directly. |
 | `/hooks` | List the hooks that run on events. |
 | `/diff` | Other name for `/review`. |

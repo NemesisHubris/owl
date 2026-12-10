@@ -742,6 +742,7 @@ fn apply_preferences(cli: &mut Cli, home: &std::path::Path) -> Result<()> {
         mouse_selection: MouseSelection,
         subagent_model: Option<String>,
         auto_model: Option<String>,
+        compact_at: Option<String>,
     }
     let path = home.join("config.json");
     let prefs: Preferences = match std::fs::read(&path) {
@@ -760,6 +761,9 @@ fn apply_preferences(cli: &mut Cli, home: &std::path::Path) -> Result<()> {
     cli.subagent_model = cli.subagent_model.take().or(prefs.subagent_model);
     cli.auto_model = cli.auto_model.take().or(prefs.auto_model);
     cli.mouse_selection = prefs.mouse_selection;
+    if cli.compact_at.is_none() {
+        cli.compact_at = prefs.compact_at.as_deref().and_then(|t| t.parse().ok());
+    }
     Ok(())
 }
 

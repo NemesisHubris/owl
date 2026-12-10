@@ -74,13 +74,29 @@ struct Overrides {
     trigger: Option<Trigger>,
 }
 
-static OVERRIDES: std::sync::OnceLock<Overrides> = std::sync::OnceLock::new();
+static OVERRIDES: std::sync::RwLock<Overrides> =
+    std::sync::RwLock::new(Overrides { window: None, trigger: None });
 
 /// Set once at startup (`--context-window`, `--compact-at`): what to treat as the model's
 /// window, which for an external model the provider often doesn't say, and when to compact.
 /// Sessions and subagents in the process all follow it.
 pub fn configure(window: Option<u64>, trigger: Option<Trigger>) {
-    let _ = OVERRIDES.set(Overrides { window, trigger });
+    if let Ok(mut o) = OVERRIDES.write() {
+        *o = Overrides { window, trigger };
+    }
+}
+
+/// Change when to compact while running (`/autocompact`); `None` goes back to the default.
+/// Owl addition.
+pub fn set_trigger(trigger: Option<Trigger>) {
+    if let Ok(mut o) = OVERRIDES.write() {
+        o.trigger = trigger;
+    }
+}
+
+/// The trigger now in force, if one was set.
+pub fn trigger() -> Option<Trigger> {
+    OVERRIDES.read().ok().and_then(|o| o.trigger)
 }
 
 static PROVIDER_WINDOW: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
@@ -95,7 +111,7 @@ pub fn set_window(window: u64) {
 /// The context window: `--context-window`, else the server's, else `providers.json`'s, else
 /// [`DEFAULT_WINDOW`].
 pub fn window(reported: Option<u64>) -> u64 {
-    let o = OVERRIDES.get().copied().unwrap_or_default();
+    let o = OVERRIDES.read().map(|o| *o).unwrap_or_default();
     o.window
         .or(reported)
         .or(PROVIDER_WINDOW.get().copied())
@@ -104,7 +120,7 @@ pub fn window(reported: Option<u64>) -> u64 {
 
 /// The conversation size, in tokens, at which to compact a model with this `window`.
 pub fn trigger_tokens(window: u64) -> u64 {
-    match OVERRIDES.get().and_then(|o| o.trigger) {
+    match trigger() {
         Some(Trigger::Tokens(n)) => n.min(window),
         Some(Trigger::Percent(p)) => window * p / 100,
         None => window * AUTO_PERCENT / 100,

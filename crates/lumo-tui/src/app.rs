@@ -345,6 +345,8 @@ pub struct App {
     settings: Option<crate::settings::Settings>,
     /// Notes are held back while the settings panel applies what you chose.
     quiet: bool,
+    /// How often each command has been run, for ordering the menu.
+    command_counts: Vec<(String, u32)>,
     /// What the running slash command has printed so far, held until it returns.
     capture: Option<Vec<Line<'static>>>,
     last_command: String,
@@ -513,6 +515,7 @@ impl App {
             picker: None,
             settings: None,
             quiet: false,
+            command_counts: Vec::new(),
             capture: None,
             last_command: String::new(),
             last_bare: true,
@@ -565,6 +568,51 @@ impl App {
     ) {
         self.commands = commands;
         self.commands_done = Some(done);
+        if let Some(c) = &self.commands {
+            self.command_counts = c.command_usage();
+            complete::set_usage(self.command_counts.clone());
+        }
+    }
+
+    /// Count a built-in command run, and keep the counts.
+    fn count_use(&mut self, name: &str) {
+        // Only where the counts can be kept (the real program), so tests never share them.
+        if self.commands.is_none() || !complete::COMMANDS.iter().any(|(n, ..)| *n == name) {
+            return;
+        }
+        match self.command_counts.iter_mut().find(|(n, _)| n == name) {
+            Some((_, c)) => *c += 1,
+            None => self.command_counts.push((name.to_string(), 1)),
+        }
+        complete::set_usage(self.command_counts.clone());
+        if let Some(c) = &self.commands {
+            c.save_command_usage(&self.command_counts);
+        }
+    }
+
+    /// What a command is set to now, for its row in the menu: "currently Sonnet".
+    fn currently(&self, name: &str) -> Option<String> {
+        Some(match name {
+            "/model" => match self.current_model() {
+                Some(m) => m.label().to_string(),
+                None if self.model.is_empty() => return None,
+                None => self.model.clone(),
+            },
+            "/mode" => self.mode.as_str().to_string(),
+            "/terse" => if self.info.as_ref()?.terse { "on" } else { "off" }.to_string(),
+            "/privacy" => if self.info.as_ref()?.privacy_guard { "on" } else { "off" }.to_string(),
+            "/details" => if self.details { "full" } else if self.regular { "regular" } else { "compact" }.to_string(),
+            _ => return None,
+        })
+    }
+
+    fn with_current(&self, mut items: Vec<complete::Item>) -> Vec<complete::Item> {
+        for i in &mut items {
+            if let Some(now) = self.currently(&i.insert) {
+                i.detail = format!("{} (currently {})", i.detail, sanitize(&now));
+            }
+        }
+        items
     }
 
     pub fn set_servers_channel(&mut self, tx: UnboundedSender<crate::connectors::Update>) {
@@ -2775,6 +2823,11 @@ impl App {
         {
             n.selected = n.items.iter().position(|i| &i.label == label).unwrap_or(0);
         }
+        if let Some(n) = &mut next
+            && n.kind == PopupKind::Command
+        {
+            n.items = self.with_current(std::mem::take(&mut n.items));
+        }
         // A command typed out whole is the one selected, so `/mode` + Enter is `/mode` and not
         // `/model`, the row the selection had stayed on while typing. Owl addition.
         if let Some(n) = &mut next
@@ -3315,6 +3368,7 @@ impl App {
         let (name, arg) = cmd
             .split_once(' ')
             .map_or((cmd, ""), |(a, b)| (a, b.trim()));
+        self.count_use(complete::ALIASES.iter().find(|(a, _)| *a == name).map_or(name, |(_, c)| c));
         if self.owl_command(name, arg) {
             return;
         }
@@ -3377,14 +3431,21 @@ impl App {
                         ..Default::default()
                     })
                     .collect();
-                rows.extend(complete::COMMANDS.iter().map(|(name, args, detail)| Row {
+                let now = |name: &str| self.currently(name);
+                let used = |name: &str| complete::ordered(&[]).iter().position(|i| i.insert == name).unwrap_or(usize::MAX);
+                let mut builtin: Vec<&(&str, &str, &str)> = complete::COMMANDS.iter().collect();
+                builtin.sort_by_key(|(n, ..)| used(n));
+                rows.extend(builtin.into_iter().map(|(name, args, detail)| Row {
                     id: (*name).to_string(),
                     label: if args.chars().count() <= 14 && !args.is_empty() {
                         format!("{name} {args}")
                     } else {
                         (*name).to_string()
                     },
-                    detail: (*detail).to_string(),
+                    detail: match now(name) {
+                        Some(n) => format!("{detail} (currently {})", sanitize(&n)),
+                        None => (*detail).to_string(),
+                    },
                     group: 1,
                     ..Default::default()
                 }));
@@ -3406,6 +3467,7 @@ impl App {
                 self.picker = Some((owl::PickerKind::Help, picker));
             }
             "/usage" => self.show_usage(),
+            "/autocompact" => self.autocompact(arg),
             "/compact" => {
                 let instructions = (!arg.is_empty()).then(|| arg.to_string());
                 self.send(Control::Compact { instructions });
@@ -4308,6 +4370,42 @@ impl App {
             return Some(r.render(width, height));
         }
         self.pager.as_mut().map(|p| p.render(width, height))
+    }
+
+    /// `/autocompact [size | default]`: show, or set and keep, when the conversation is
+    /// summarised on its own. Owl addition.
+    fn autocompact(&mut self, arg: &str) {
+        use lumo_core::compaction as c;
+        let window = c::window(None);
+        let says = |t: Option<c::Trigger>| match t {
+            Some(c::Trigger::Percent(p)) => format!("{p}% of the window ({} tokens)", window * p / 100),
+            Some(c::Trigger::Tokens(n)) => format!("{n} tokens"),
+            None => format!("{}% of the window ({} tokens)", c::AUTO_PERCENT, window * c::AUTO_PERCENT / 100),
+        };
+        if arg.is_empty() {
+            return self.note(format!(
+                "auto-compact runs at {} · /autocompact 70% or 100k to change it · /autocompact default",
+                says(c::trigger())
+            ));
+        }
+        let (trigger, saved) = if arg == "default" {
+            (None, "")
+        } else {
+            match arg.parse::<c::Trigger>() {
+                Ok(t) => (Some(t), arg),
+                Err(e) => return self.error(&e),
+            }
+        };
+        c::set_trigger(trigger);
+        let kept = self
+            .commands
+            .as_ref()
+            .map_or(Ok(()), |cmds| cmds.save_preference("compact_at", saved));
+        self.note(format!(
+            "auto-compact now runs at {}{}",
+            says(trigger),
+            if kept.is_ok() { " (kept for next time)" } else { "" }
+        ));
     }
 
     /// `/theme` is still accepted, as Lumo Code has it, but Owl is dark only: it changes nothing.

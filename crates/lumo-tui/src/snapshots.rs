@@ -2258,6 +2258,16 @@ fn help_is_a_tabbed_panel_and_reports_open_as_panels() {
 }
 
 #[test]
+fn autocompact_says_where_it_runs_and_refuses_a_bad_size() {
+    let mut t = Term::new(100, 30);
+    t.typ("/autocompact").key(KeyCode::Enter, KeyModifiers::NONE);
+    let text = t.text();
+    assert!(text.contains("auto-compact runs at"), "{text}");
+    t.typ("/autocompact lots").key(KeyCode::Enter, KeyModifiers::NONE);
+    assert!(t.text().contains("isn't a size"), "{}", t.text());
+}
+
+#[test]
 fn a_message_from_another_session_reaches_the_model_marked_as_theirs() {
     use crate::mods::{Message, Update};
     let mut t = Term::new(80, 24);
