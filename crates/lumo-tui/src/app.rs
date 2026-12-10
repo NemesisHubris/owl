@@ -341,6 +341,8 @@ pub struct App {
     /// Owl's list overlay (`/resume`, `/skills`, ...), and what choosing a row does.
     picker: Option<(owl::PickerKind, crate::picker::Picker)>,
     settings: Option<crate::settings::Settings>,
+    /// Notes are held back while the settings panel applies what you chose.
+    quiet: bool,
     /// The assistant's finished replies, newest last, for `/copy`.
     replies: Vec<String>,
     /// The reply being streamed.
@@ -388,6 +390,14 @@ pub struct App {
     /// The prompt's width and its marker's, as last drawn, to find where a click lands.
     prompt_layout: (usize, usize),
 }
+
+/// The start-up buttons: what they say, and the command a click runs.
+const START_BUTTONS: [(&str, &str); 4] = [
+    ("Resume", "/sessions"),
+    ("Settings", "/config"),
+    ("Music", "/music"),
+    ("Help", "/help"),
+];
 
 /// The part of the screen that's redrawn.
 pub struct Live {
@@ -482,6 +492,7 @@ impl App {
             servers_tx: None,
             picker: None,
             settings: None,
+            quiet: false,
             replies: Vec::new(),
             reply: String::new(),
             pending_warning: None,
@@ -1103,6 +1114,9 @@ impl App {
     }
 
     fn note(&mut self, text: impl Into<String>) {
+        if self.quiet {
+            return;
+        }
         let line = Line::from(vec![
             deco("· ", theme::muted()),
             Span::styled(text.into(), theme::muted()),
@@ -1676,75 +1690,88 @@ impl App {
         if let Some(f) = lumo_core::instructions_file(&info.root) {
             project.extend([sep(), Span::raw(f)]);
         }
-        // Owl: a short banner in the style of Claude Code's, five lines beside the small owl, then
-        // a line or two of notes. The long `[Label]` list became `/status`.
-        let version = vec![
-            Span::styled("Owl ", theme::bold().fg(theme::ACCENT)),
-            Span::styled(env!("CARGO_PKG_VERSION"), theme::muted()),
-            Span::styled(" · unofficial fork of Lumo Code", theme::muted()),
-        ];
-        let mut model = vec![
-            Span::raw(info.model.clone()),
-            sep(),
-        ];
-        model.push(lock);
-        if info.harness != lumo_core::harness::DEFAULT {
-            model.extend([
-                sep(),
-                Span::styled(format!("{} harness", info.harness), theme::accent()),
-            ]);
-        }
+        let mut rows = vec![(
+            "Version",
+            vec![
+                Span::styled("Owl ", theme::bold().fg(theme::ACCENT)),
+                Span::styled(env!("CARGO_PKG_VERSION"), theme::muted()),
+                Span::styled(" · unofficial fork of Lumo Code", theme::muted()),
+            ],
+        )];
         if let Some(a) = &self.account {
-            let mut who = vec![Span::raw(a.who.clone())];
+            let mut row = vec![Span::raw(a.who.clone())];
             if let Some(plan) = &a.plan {
-                who.extend([sep(), Span::styled(plan.clone(), theme::accent())]);
+                row.extend([sep(), Span::styled(plan.clone(), theme::accent())]);
             }
-            model.push(sep());
-            model.extend(who);
+            rows.push(("Account", row));
         }
-        let privacy = if info.privacy_guard {
-            Span::styled(
-                if info.privacy_ml { "Advanced privacy guard on" } else { "Privacy guard on" },
-                Style::default().fg(theme::ok()),
-            )
-        } else {
-            Span::styled("Privacy guard off · /privacy on to mask personal data", theme::muted())
-        };
-        let mut session = vec![
-            Span::styled("session ", theme::muted()),
-            Span::raw(info.id[..8].to_string()),
-        ];
-        if let Some(n) = info.name.as_deref() {
-            session.splice(1..1, [Span::styled(format!(" {} ·", sanitize(n)), theme::bold())]);
-        }
-        if info.resumed {
-            session.push(Span::styled(" (resumed)", theme::muted()));
-        }
-        let mut facts = vec![
-            Line::from(version),
-            Line::from(model),
-            Line::from(project),
-            Line::from(privacy),
-            Line::from(session),
-        ];
-        let context = self.context_summary(info.mcp.len());
-        let mut notes = Vec::new();
-        if context.iter().any(|s| !s.content.starts_with("none yet")) {
-            let mut l = vec![Span::styled("Loaded: ", theme::muted())];
-            l.extend(context);
-            notes.push(Line::from(l));
-        }
-        notes.push(Line::styled(
-            "/help for commands · @ to add files · ctrl+v to paste an image · shift+tab to change mode",
-            theme::muted(),
-        ));
-        facts.extend(notes);
+        rows.extend([
+            ("Model", {
+                let mut row = vec![
+                    Span::raw(info.model.clone()),
+                    sep(),
+                    Span::styled(info.provider.clone(), theme::muted()),
+                    sep(),
+                    lock,
+                ];
+                if info.harness != lumo_core::harness::DEFAULT {
+                    row.extend([
+                        sep(),
+                        Span::styled(format!("{} harness", info.harness), theme::accent()),
+                    ]);
+                }
+                row
+            }),
+            (
+                "Privacy",
+                vec![if info.privacy_guard {
+                    Span::styled(
+                        if info.privacy_ml {
+                            "Advanced Privacy mode on".to_string()
+                        } else {
+                            "Privacy mode on".to_string()
+                        },
+                        Style::default().fg(theme::ok()),
+                    )
+                } else {
+                    Span::styled("off · /privacy on to mask personal data", theme::muted())
+                }],
+            ),
+            ("Project", project),
+            (
+                "Session",
+                [
+                    (info.name.as_deref())
+                        .map(|n| Span::styled(format!("{} · ", sanitize(n)), theme::bold())),
+                    Some(Span::raw(info.id[..8].to_string())),
+                    Some(Span::styled(
+                        if info.resumed { " (resumed)" } else { "" },
+                        theme::muted(),
+                    )),
+                ]
+                .into_iter()
+                .flatten()
+                .chain([
+                    Span::styled(" · signed with ", theme::muted()),
+                    Span::raw(info.device_key[..8].to_string()),
+                ])
+                .collect(),
+            ),
+            ("Context", self.context_summary(info.mcp.len())),
+            (
+                "Keys",
+                vec![Span::styled(
+                    "/help · @ files · ctrl+v image · shift+tab mode · ctrl+c exit",
+                    theme::muted(),
+                )],
+            ),
+        ]);
+        let facts = splash::facts(rows);
         if self.size.is_some() && !info.resumed {
             let started = self.splash.as_ref().map_or_else(Instant::now, |(_, t)| *t);
             self.splash = Some((facts, started));
         } else {
-            let notes = facts.split_off(splash::HEADER_ROWS.min(facts.len()));
-            self.commit_as(Kind::Other, splash::compact(facts, notes, 0), vec![]);
+            self.commit_as(Kind::Other, facts, vec![]);
         }
     }
 
@@ -1756,55 +1783,53 @@ impl App {
         frame: usize,
         buttons: bool,
     ) -> (Vec<Line<'static>>, Vec<(usize, std::ops::Range<usize>, &'static str)>) {
-        let mut header = facts.to_vec();
-        let notes = header.split_off(splash::HEADER_ROWS.min(header.len()));
-        let mut out = splash::compact(header, notes, frame);
+        let mut facts = facts.to_vec();
+        if buttons {
+            // Under the facts, in the same square-bracket style as their labels: where the mouse
+            // is on, a click on one runs its command.
+            let indent = facts.first().and_then(|l| l.spans.first()).map_or(0, |s| {
+                unicode_width::UnicodeWidthStr::width(s.content.as_ref())
+            });
+            facts.push(Line::default());
+            let mut spans = vec![Span::raw(" ".repeat(indent))];
+            for (i, (label, _)) in START_BUTTONS.iter().enumerate() {
+                if i > 0 {
+                    spans.push(Span::raw("  "));
+                }
+                spans.push(Span::styled(format!("[{label}]"), theme::accent()));
+            }
+            facts.push(Line::from(spans));
+        }
+        let lines = match self.size {
+            Some((w, h)) => {
+                let notes = if self.splash_notes.is_empty() {
+                    0
+                } else {
+                    self.splash_notes.len() + 1
+                };
+                splash::screen(facts, w, h.saturating_sub(5 + notes), frame)
+            }
+            None => facts,
+        };
         let mut hits = Vec::new();
         if buttons {
-            // Under the notes, clickable where the mouse is on: what people reach for first.
-            out.push(Line::default());
-            let (line, cols) = Self::button_line(&[
-                ("Resume", "/sessions"),
-                ("Settings", "/config"),
-                ("Music", "/music"),
-                ("Help", "/help"),
-            ]);
-            hits.extend(cols.into_iter().map(|(c, cmd)| (out.len(), c, cmd)));
-            out.push(line);
-        }
-        if let Some((w, h)) = self.size {
-            // Fill the screen so the prompt stays at the bottom, as before.
-            let extra = if self.splash_notes.is_empty() {
-                0
-            } else {
-                wrap_all(&self.splash_notes, w).len() + 1
-            };
-            let rows = h.saturating_sub(6 + extra);
-            while out.len() < rows {
-                out.push(Line::default());
+            // Wherever the layout put them: find the line, and the columns of each label.
+            if let Some((row, text)) = lines
+                .iter()
+                .map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect::<String>())
+                .enumerate()
+                .find(|(_, t)| t.contains(&format!("[{}]", START_BUTTONS[0].0)))
+            {
+                for (label, cmd) in START_BUTTONS {
+                    let word = format!("[{label}]");
+                    if let Some(at) = text.find(&word) {
+                        let from = unicode_width::UnicodeWidthStr::width(&text[..at]);
+                        hits.push((row, from..from + word.chars().count(), cmd));
+                    }
+                }
             }
         }
-        (out, hits)
-    }
-
-    /// A row of buttons: the line, and the columns and command of each.
-    fn button_line(
-        buttons: &[(&str, &'static str)],
-    ) -> (Line<'static>, Vec<(std::ops::Range<usize>, &'static str)>) {
-        let style = Style::default().fg(theme::ACCENT).bg(theme::surface());
-        let mut spans = Vec::new();
-        let mut cols = Vec::new();
-        let mut at = 0;
-        for (label, cmd) in buttons {
-            let text = format!(" {label} ");
-            let w = unicode_width::UnicodeWidthStr::width(text.as_str());
-            cols.push((at..at + w, *cmd));
-            spans.push(Span::styled(text, style));
-            spans.push(Span::raw("  "));
-            at += w + 2;
-        }
-        spans.pop();
-        (Line::from(spans), cols)
+        (lines, hits)
     }
 
     /// A click on one of the start-up buttons.
@@ -1813,6 +1838,7 @@ impl App {
             self.command(cmd);
         }
     }
+
 
     fn context_summary(&self, mcp: usize) -> Vec<Span<'static>> {
         let cx = &self.context;
@@ -2449,9 +2475,16 @@ impl App {
             if let TermEvent::Key(k) = ev {
                 match st.on_key(k) {
                     crate::settings::Outcome::Stay => {}
-                    crate::settings::Outcome::Close => self.settings = None,
-                    crate::settings::Outcome::Set(cmd, value) => {
-                        self.command(&format!("/{cmd} {value}"))
+                    crate::settings::Outcome::Close => {
+                        // Apply what changed, now that the choosing is done, with no note for
+                        // each (errors and the yolo warning still show).
+                        let changes = st.changes();
+                        self.settings = None;
+                        self.quiet = true;
+                        for (cmd, value) in changes {
+                            self.command(&format!("/{cmd} {value}"));
+                        }
+                        self.quiet = false;
                     }
                 }
             }
@@ -3130,7 +3163,7 @@ impl App {
             self.shell(&command, text.clone());
             return;
         }
-        if text.starts_with('/') && !text.starts_with("//") {
+        if complete::is_command_word(text.split_whitespace().next().unwrap_or("")) {
             self.command(text.trim());
             return;
         }
@@ -4160,6 +4193,12 @@ impl App {
             theme::Choice::Auto => theme::guess(),
         };
         theme::set_light(light);
+        // The start screen's lines carry their colours from when they were made: make them again.
+        if self.splash.is_some()
+            && let Some(info) = self.info.clone()
+        {
+            self.banner(&info);
+        }
         let saved = self
             .commands
             .as_ref()

@@ -19,25 +19,87 @@ pub(super) enum PickerKind {
     Music,
 }
 
-/// Playlists of the YouTube channel Neumes and Tunes (@neumesandtunes), read from the channel's
-/// playlists page on 2026-12-10.
-const MUSIC: &[(&str, &str)] = &[
-    ("PLA_S85LPs0rKdn_ERZeQKAL9tHKAjI_kv", "Chants of the Church: Gregorian Chants & Hymns"),
-    ("PLA_S85LPs0rJXbmzE5X6-xIouq97ef3Hi", "Chant Psalms in English"),
-    ("PLA_S85LPs0rIzaeEzcKYqIiKRaR-Vv2oi", "In Honorem Beatæ Mariæ Virginis"),
-    ("PLA_S85LPs0rJG7gZKlPl4ovGWsLFmysaW", "Corpus Christi: Chants of the Blessed Sacrament"),
-    ("PLA_S85LPs0rLblbOjsg0fPngSU5OJ-2uC", "Chants for the Feast of Pentecost"),
-    ("PLA_S85LPs0rIlAtnbiozrtxfPlNf-tEQU", "Lent: Penitential Chants"),
-    ("PLA_S85LPs0rJVPR9CYHldbH_QQ4Wi1M35", "Adventus: Sacred Music of Advent"),
-    ("PLA_S85LPs0rLaLdpky705niEPEL2bWZjz", "Nativity: Medieval and Traditional Christmas Carols"),
-    ("PLA_S85LPs0rJz2KtMU2kLskCqO2LpEABc", "Requiem Aeternam: Chants for the Dead"),
+/// Playlists of the YouTube channel Neumes and Tunes (@neumesandtunes): the playlist id, its name
+/// and the ids of its videos, all read from the channel on 2026-12-10. `/music` picks a playlist
+/// and a place in it at random and opens that video with the playlist around it, so it plays on
+/// to the next one.
+const MUSIC: &[(&str, &str, &[&str])] = &[
+    ("PLA_S85LPs0rKdn_ERZeQKAL9tHKAjI_kv", "Chants of the Church: Gregorian Chants & Hymns", &[
+        "s600PTbaDQs", "6SFF0rBzLMw", "oPI20FaCLqs", "GMUDkNHZRvY",
+        "QV8bCIQ9c_g", "we7OhQ-8MhI", "TRmP-9qHEgk", "qKaS2vv5XUs",
+        "70P_QM1ZEhE", "vTp2EN9rFD4", "-FH5xiud6jU", "r7bQl3IubU0",
+        "pbMdRuTO-nI", "4apJNn2Y-ds", "TFoaqMYfQV8", "0wIAqDKdNEo",
+        "TBKY63zh4jY", "JeHQA7YMx_4", "dPOdfPNF6Bs", "5-eBKM9H1eA",
+        "WjhkYN821lw", "y5ck-wbaGQA",
+    ]),
+    ("PLA_S85LPs0rJXbmzE5X6-xIouq97ef3Hi", "Chant Psalms in English", &[
+        "LGnKcHCkVrQ", "7iEopLiWpgU", "0cRaB_9frNs", "dQfoQIUEyqs",
+        "u-USQqn0XUw", "dEdsiIoLj6A", "Y2Nau39dU84", "uk7Jqv6rBB4",
+        "oKYbXrmMCK8", "IfAUhc-kEl4", "d9ySGSbYN8I", "h_VYcu3pq7U",
+        "rXnFlidfHI4", "aD0DSgcxJU8", "oQlrFs1VYqY", "vpFC1sZa68I",
+    ]),
+    ("PLA_S85LPs0rIzaeEzcKYqIiKRaR-Vv2oi", "In Honorem Beatæ Mariæ Virginis", &[
+        "5zn9Plj3RdA", "7gSBSrb44tQ", "ApPd50BH1DY", "H34_t_dorew",
+        "M6NWiAfWP58", "WH8eVIyCJRc", "tyQmF1gjOG8", "ijR7c9e1XIM",
+        "OmNok1DeU4c", "5-eBKM9H1eA", "yc0HsXDm_mM", "8z3YshnCViw",
+        "y5ck-wbaGQA", "iFTgM0WsWGI",
+    ]),
+    ("PLA_S85LPs0rJG7gZKlPl4ovGWsLFmysaW", "Corpus Christi: Chants of the Blessed Sacrament", &[
+        "WjhkYN821lw", "pGMLeclGLo0", "s600PTbaDQs", "5_vtZHtyQao",
+        "yjMMwD3asaA", "JByyFcVu_Yw", "TRmP-9qHEgk", "4apJNn2Y-ds",
+        "GOrWVX7A74c",
+    ]),
+    ("PLA_S85LPs0rLblbOjsg0fPngSU5OJ-2uC", "Chants for the Feast of Pentecost", &[
+        "pbMdRuTO-nI", "moDzo6HxC-k", "dPOdfPNF6Bs",
+    ]),
+    ("PLA_S85LPs0rIlAtnbiozrtxfPlNf-tEQU", "Lent: Penitential Chants", &[
+        "_jMlNin997g", "oPI20FaCLqs", "SabSzBisdX0", "QV8bCIQ9c_g",
+        "oKYbXrmMCK8", "WH8eVIyCJRc", "70P_QM1ZEhE", "r7bQl3IubU0",
+    ]),
+    ("PLA_S85LPs0rJVPR9CYHldbH_QQ4Wi1M35", "Adventus: Sacred Music of Advent", &[
+        "qKaS2vv5XUs", "we7OhQ-8MhI", "M6NWiAfWP58", "ApPd50BH1DY",
+        "ijR7c9e1XIM", "PgejQ9lIdG4", "9ys-yfyKZPc", "K9gcJR-2_sk",
+        "C7FqYIgRYOo", "PsegLwGvCbw", "6ou4CcRQjR4", "KsYAKhQRVDU",
+        "iFTgM0WsWGI",
+    ]),
+    ("PLA_S85LPs0rLaLdpky705niEPEL2bWZjz", "Nativity: Medieval and Traditional Christmas Carols", &[
+        "IhVWpk036cc", "6SFF0rBzLMw", "xOUKTZmahz0", "-FH5xiud6jU",
+        "M6NWiAfWP58", "qKaS2vv5XUs", "3dMKwKMsDM8", "TBKY63zh4jY",
+        "esO-mdkUFJA", "UbPFgRt_BJA", "YbgPCB89o6w", "MZYPT1YXh5Y",
+        "ijR7c9e1XIM", "5zn9Plj3RdA", "8nOPgNuqDTw", "PLg-efAUX1U",
+    ]),
+    ("PLA_S85LPs0rJz2KtMU2kLskCqO2LpEABc", "Requiem Aeternam: Chants for the Dead", &[
+        "0LUSgVbAnG0", "ZJfX4JzwbI0", "biLv54lK-Iw",
+    ]),
 ];
 
-/// Open a link in the browser, only if it is one of the fixed music links.
+fn music_link_ok(url: &str) -> bool {
+    url.starts_with("https://www.youtube.com/watch?v=")
+        && url.len() <= 160
+        && url.chars().all(|c| c.is_ascii_alphanumeric() || "-_:/.?=&".contains(c))
+}
+
+/// A number from the clock, for picking a song. Nothing here needs better randomness.
+fn dice() -> usize {
+    let t = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default();
+    let mut x = t.as_nanos() as u64 ^ (u64::from(std::process::id()) << 32);
+    x ^= x >> 33;
+    x = x.wrapping_mul(0xff51afd7ed558ccd);
+    x ^= x >> 33;
+    x as usize
+}
+
+/// The link of a random song: its video, inside its playlist, so it carries on afterwards.
+fn random_song() -> (String, &'static str) {
+    let (list, name, videos) = MUSIC[dice() % MUSIC.len()];
+    let at = dice() % videos.len();
+    (format!("https://www.youtube.com/watch?v={}&list={list}&index={}", videos[at], at + 1), name)
+}
+
+/// Open a link in the browser, only if it is a YouTube watch link of the shape `random_song`
+/// makes.
 fn open_link(url: &str) -> bool {
-    if !url.starts_with("https://www.youtube.com/playlist?list=PLA_S85LPs0r")
-        || url.chars().any(|c| !(c.is_ascii_alphanumeric() || "-_:/.?=".contains(c)))
-    {
+    if !music_link_ok(url) {
         return false;
     }
     let opener = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
@@ -69,7 +131,8 @@ impl App {
             "/plugins" => self.pick_plugins(),
             "/extensions" => self.pick_extensions(),
             "/hooks" => self.pick_hooks(),
-            "/music" => self.pick_music(),
+            "/music" if arg == "list" => self.pick_music(),
+            "/music" => self.play_music(),
             "/permissions" if arg.is_empty() => self.pick_permissions(),
             "/config" if arg.is_empty() => self.pick_config(),
             "/permissions" => self.command(&format!("/mode {arg}")),
@@ -274,13 +337,23 @@ impl App {
         );
     }
 
-    /// `/music`: playlists from the Neumes and Tunes channel, opened in the browser. The links
+    /// `/music`: a random song from the Neumes and Tunes channel, opened in the browser. The links
     /// are fixed here, so nothing a model or a plugin says can change where this goes.
+    fn play_music(&mut self) {
+        let (url, name) = random_song();
+        if open_link(&url) {
+            self.note(format!("playing {name} in your browser; /music for another, /music list to choose"));
+        } else {
+            self.error("couldn't open the browser: is there a default one set?");
+        }
+    }
+
+    /// `/music list`: the playlists, to pick one and play it from its first song.
     fn pick_music(&mut self) {
         let rows = MUSIC
             .iter()
-            .map(|(id, name)| Row {
-                id: format!("https://www.youtube.com/playlist?list={id}"),
+            .map(|(id, name, videos)| Row {
+                id: format!("https://www.youtube.com/watch?v={}&list={id}&index=1", videos[0]),
                 label: name.to_string(),
                 detail: String::new(),
                 tag: String::new(),
@@ -308,27 +381,28 @@ impl App {
         if !self.models.is_empty() {
             let ids: Vec<String> = self.models.iter().map(|m| m.id.clone()).collect();
             let now = self.models.iter().position(|m| m.answers_to(&self.model)).unwrap_or(0);
-            rows.push(Setting { command: "model", label: "Model", hint: "the model that answers", values: ids, at: now });
+            rows.push(Setting { command: "model", label: "Model", hint: "the model that answers", values: ids, at: now, start: 0 });
         }
         rows.push(Setting {
             command: "mode",
             label: "Permission mode",
             hint: "how much it may do without asking",
             at: at(&modes, self.mode.as_str()),
+            start: 0,
             values: modes,
         });
-        rows.push(Setting { command: "privacy", label: "Privacy guard", hint: "mask emails, cards, keys and names before sending", values: flip(), at: onoff(privacy) });
-        rows.push(Setting { command: "terse", label: "Short replies", hint: "fewer words, fewer tokens", values: flip(), at: onoff(terse) });
-        rows.push(Setting { command: "details", label: "Tool call details", hint: "show every tool call and its output", values: flip(), at: onoff(self.details) });
+        rows.push(Setting { command: "privacy", label: "Privacy guard", hint: "mask emails, cards, keys and names before sending", values: flip(), at: onoff(privacy), start: 0 });
+        rows.push(Setting { command: "terse", label: "Short replies", hint: "fewer words, fewer tokens", values: flip(), at: onoff(terse), start: 0 });
+        rows.push(Setting { command: "details", label: "Tool call details", hint: "show every tool call and its output", values: flip(), at: onoff(self.details), start: 0 });
         rows.push(Setting {
             command: "theme",
             label: "Theme",
             hint: "colours for a dark or light terminal",
             at: at(&themes, if theme::light() { "light" } else { "dark" }),
+            start: 0,
             values: themes,
         });
-        rows.push(Setting { command: "sound", label: "Sound", hint: "ambient music, key ticks and a chime", values: flip(), at: onoff(self.sound.is_on()) });
-        rows.push(Setting { command: "sign", label: "Sign commits", hint: "end commits with a Co-authored-by line", values: flip(), at: onoff(lumo_tools::co_author::enabled()) });
+        rows.push(Setting { command: "sign", label: "Sign commits", hint: "end commits with a Co-authored-by line", values: flip(), at: onoff(lumo_tools::co_author::enabled()), start: 0 });
         self.settings = Some(Settings::new(rows));
     }
 
@@ -484,8 +558,7 @@ impl App {
             return match key {
                 "theme" => self.set_theme(value),
                 "details" => self.command(&format!("/details {value}")),
-                "sound" => self.command(&format!("/sound {value}")),
-                _ => self.error("/config can set theme, details and sound; the rest is in config.json"),
+                _ => self.error("/config can set theme and details; the rest is in config.json"),
             };
         }
         let row = |k: &str, v: &str, how: &str| {
@@ -503,11 +576,6 @@ impl App {
                 "details",
                 if self.details { "on" } else { "off" },
                 "/config details=on|off  (show every tool call)",
-            ),
-            row(
-                "sound",
-                if self.sound.is_on() { "on" } else { "off" },
-                "/config sound=on|off",
             ),
             row("mode", self.mode.as_str(), "/permissions"),
             row("model", self.info.as_ref().map_or("", |i| i.model.as_str()), "/model"),
@@ -527,3 +595,23 @@ confirm from the files. If an instruction file already exists, improve it instea
 
 const RECAP_PROMPT: &str = "Recap this session in a few short lines: what we set out to do, \
 what is done, what is still open, and the next step.";
+
+#[cfg(test)]
+mod music_tests {
+    use super::*;
+
+    #[test]
+    fn every_song_link_is_one_the_browser_may_open() {
+        for (list, _, videos) in MUSIC {
+            assert!(!videos.is_empty(), "{list}");
+            for (i, v) in videos.iter().enumerate() {
+                let url = format!("https://www.youtube.com/watch?v={v}&list={list}&index={}", i + 1);
+                assert!(music_link_ok(&url), "{url}");
+            }
+        }
+        let (url, _) = random_song();
+        assert!(music_link_ok(&url), "{url}");
+        assert!(!music_link_ok("https://example.com/watch?v=abc"));
+        assert!(!music_link_ok("https://www.youtube.com/watch?v=abc;rm -rf"));
+    }
+}

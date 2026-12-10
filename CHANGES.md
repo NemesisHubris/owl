@@ -43,3 +43,13 @@ This file lists every change Owl makes to upstream Lumo Code, as GPL-3.0 section
 ## Build status
 
 Builds and passes its whole test suite in a Rust container (`cargo build`, `cargo test --workspace`).
+
+## 2026-12-10 (later)
+
+- Back to the big pixel owl and the `[Version]`, `[Model]` ... list on the start screen, as before the compact try. The buttons under it are written the same way (`[Resume] [Settings] [Music] [Help]`) and click when the mouse is on.
+- `/config` applies what you changed when you close it, and prints no note for each change (errors and the yolo warning still show). The Sound row is gone from it.
+- `/sound` is out of the command menu and `/config`; typing it still works (it is Lumo's command, so it stays for anyone who has it in a script).
+- `/music` now picks a random song from the nine Neumes and Tunes playlists and opens it in the browser inside its playlist, so it plays on. `/music list` shows the playlists to choose from. The video ids are fixed in the program.
+- A word such as `/tmp/x/y` that starts with a slash and has another slash in it is text, not a command: no command menu, and it is sent as a message.
+- The search screen stops looking after 1.5 seconds or 100,000 files and shows what it has, so a search from a home folder no longer freezes the chat.
+- Changing the theme redraws the start screen in the new colours.

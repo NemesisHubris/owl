@@ -1,6 +1,6 @@
 //! A settings panel for `/config`: a few rows, each a name and its current value. Up and down
-//! move, space or enter changes the value to the next one, esc closes. A change takes effect at
-//! once, by running the same command you would type (`/privacy on`). Owl addition; meant for the
+//! move, space or enter changes the value to the next one, esc closes. A change takes effect on
+//! closing the panel, by running the same command you would type (`/privacy on`), with no note per change. Owl addition; meant for the
 //! handful of settings that deserve a screen, not for every command.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
@@ -18,6 +18,8 @@ pub struct Setting {
     pub hint: &'static str,
     pub values: Vec<String>,
     pub at: usize,
+    /// The value when the panel opened, so closing applies only what changed.
+    pub start: usize,
 }
 
 pub struct Settings {
@@ -29,13 +31,22 @@ pub struct Settings {
 pub enum Outcome {
     Stay,
     Close,
-    /// Run `/<command> <value>`.
-    Set(&'static str, String),
 }
 
 impl Settings {
-    pub fn new(rows: Vec<Setting>) -> Self {
+    pub fn new(mut rows: Vec<Setting>) -> Self {
+        for r in &mut rows {
+            r.start = r.at;
+        }
         Self { rows, at: 0 }
+    }
+
+    /// The rows whose value is not what it was on opening, as command and value.
+    pub fn changes(&self) -> Vec<(&'static str, String)> {
+        (self.rows.iter())
+            .filter(|r| r.at != r.start)
+            .filter_map(|r| r.values.get(r.at).map(|v| (r.command, v.clone())))
+            .collect()
     }
 
     pub fn on_key(&mut self, k: KeyEvent) -> Outcome {
@@ -69,7 +80,7 @@ impl Settings {
             return Outcome::Stay;
         }
         row.at = (row.at as isize + by).rem_euclid(n) as usize;
-        Outcome::Set(row.command, row.values[row.at].clone())
+        Outcome::Stay
     }
 
     pub fn render(&self, width: usize, height: usize) -> Frame {
@@ -78,7 +89,7 @@ impl Settings {
         out.push(Line::styled("─".repeat(width), theme::accent()));
         out.push(Line::styled("Settings", theme::bold().fg(theme::ACCENT)));
         out.push(Line::styled(
-            "Changes apply at once. Everything else lives in ~/.lumo/config.json.",
+            "Changes apply when you close this. Everything else lives in ~/.lumo/config.json.",
             theme::muted(),
         ));
         let label_w = self.rows.iter().map(|r| r.label.chars().count()).max().unwrap_or(0) + 3;
@@ -120,8 +131,8 @@ mod tests {
 
     fn rows() -> Vec<Setting> {
         vec![
-            Setting { command: "privacy", label: "Privacy guard", hint: "", values: vec!["off".into(), "on".into()], at: 0 },
-            Setting { command: "theme", label: "Theme", hint: "", values: vec!["dark".into(), "light".into(), "auto".into()], at: 0 },
+            Setting { command: "privacy", label: "Privacy guard", hint: "", values: vec!["off".into(), "on".into()], at: 0, start: 0 },
+            Setting { command: "theme", label: "Theme", hint: "", values: vec!["dark".into(), "light".into(), "auto".into()], at: 0, start: 0 },
         ]
     }
 
@@ -132,9 +143,14 @@ mod tests {
     #[test]
     fn space_changes_the_row_you_are_on() {
         let mut s = Settings::new(rows());
-        assert_eq!(s.on_key(key(KeyCode::Char(' '))), Outcome::Set("privacy", "on".into()));
+        assert_eq!(s.on_key(key(KeyCode::Char(' '))), Outcome::Stay);
         assert_eq!(s.on_key(key(KeyCode::Down)), Outcome::Stay);
-        assert_eq!(s.on_key(key(KeyCode::Left)), Outcome::Set("theme", "auto".into()));
+        assert_eq!(s.on_key(key(KeyCode::Left)), Outcome::Stay);
+        // Nothing runs until the panel closes, and then only what changed.
+        assert_eq!(s.changes(), [("privacy", "on".to_string()), ("theme", "auto".to_string())]);
         assert_eq!(s.on_key(key(KeyCode::Esc)), Outcome::Close);
+        s.on_key(key(KeyCode::Left));
+        s.on_key(key(KeyCode::Right));
+        assert_eq!(s.changes().len(), 2);
     }
 }

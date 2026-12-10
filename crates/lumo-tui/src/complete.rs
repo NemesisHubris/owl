@@ -55,7 +55,7 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("/copy", "[n]", "copy the last reply (or the nth-last)"),
     ("/export", "[file]", "write this conversation to a text file"),
     ("/status", "", "version, model, mode, project and session"),
-    ("/music", "", "sacred chant playlists from Neumes and Tunes, in your browser"),
+    ("/music", "[list]", "play a random sacred chant in your browser (Neumes and Tunes); list to choose"),
     ("/config", "[key=value]", "settings you can change here"),
     // Sessions.
     ("/new", "", "start a fresh session"),
@@ -128,11 +128,6 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
         "/sign",
         "[on | off]",
         "end Lumo's commits with Co-authored-by: Lumo <lumo@proton.me> (off by default)",
-    ),
-    (
-        "/sound",
-        "[on | off]",
-        "ambient music, key ticks and a chime on ✓ (or set LUMO_SOUND=1)",
     ),
     (
         "/pane",
@@ -635,6 +630,12 @@ pub fn window(items: usize, selected: usize, rows: usize, marker: bool) -> (usiz
 }
 
 /// The popup for the token under the cursor, if any.
+/// A word that can be a slash command: it starts with one `/` and has no other, so a path such as
+/// `/tmp/x` is just text.
+pub fn is_command_word(word: &str) -> bool {
+    word.starts_with('/') && !word.starts_with("//") && !word[1..].contains('/')
+}
+
 pub fn popup(text: &str, cursor: usize, index: &FileIndex, extra: &[Item]) -> Option<Popup> {
     let before = &text[..cursor];
     let start = before.rfind(char::is_whitespace).map_or(0, |i| {
@@ -644,7 +645,7 @@ pub fn popup(text: &str, cursor: usize, index: &FileIndex, extra: &[Item]) -> Op
         .find(char::is_whitespace)
         .map_or(text.len(), |i| cursor + i);
     let token = &text[start..cursor];
-    if start == 0 && token.starts_with('/') && !token.starts_with("//") {
+    if start == 0 && is_command_word(&text[start..end]) && token.starts_with('/') {
         let items = commands(token, extra);
         return Some(Popup::new(items, (start, end), PopupKind::Command, text));
     }
@@ -753,6 +754,18 @@ mod tests {
         let mut got = scan(&repo);
         got.sort();
         assert_eq!(got, ["src/", "src/main.rs"]);
+    }
+
+    #[test]
+    fn a_path_is_not_a_command() {
+        let idx = FileIndex::from(&[]);
+        for text in ["/tmp/claude-1000/s/5460", "/home/hubris", "/etc/hosts and more"] {
+            assert!(popup(text, text.len(), &idx, &[]).is_none(), "{text}");
+            assert!(!is_command_word(text.split(' ').next().unwrap()), "{text}");
+        }
+        assert!(popup("/mod", 4, &idx, &[]).is_some());
+        assert!(is_command_word("/model"));
+        assert!(!is_command_word("//comment"));
     }
 
     #[test]

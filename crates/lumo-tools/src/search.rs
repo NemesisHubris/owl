@@ -320,7 +320,7 @@ impl Matched {
 /// Paths in `root` a query matches by name, gitignore respected, files only, shallowest first.
 pub fn find_files(root: &Path, query: &str, limit: usize) -> Result<Vec<String>, Declined> {
     let query = term(query)?.ok_or(Declined::UnsupportedShape)?;
-    let all: Vec<String> = walk(root).collect();
+    let all: Vec<String> = walk(root).take(SCAN_FILES).collect();
     let mut hits = file_paths(all.iter().map(String::as_str), &query)?;
     hits.truncate(limit);
     Ok(hits)
@@ -340,6 +340,12 @@ fn walk(root: &Path) -> impl Iterator<Item = String> {
             Some(rel.to_string_lossy().replace('\\', "/"))
         })
 }
+
+/// How much of a workspace one search looks through before it gives back what it has: files, and
+/// time. Run from a home folder or a drive root there are millions of files and no `.gitignore` to
+/// skip the caches, and the screen waits for the answer. Owl addition.
+const SCAN_FILES: usize = 100_000;
+const SCAN_TIME: std::time::Duration = std::time::Duration::from_millis(1500);
 
 /// Bytes read per file when looking inside it. Enough for a source file, bounded so a search over a
 /// workspace cannot read the disk dry.
@@ -372,7 +378,11 @@ pub fn find_in_workspace(root: &Path, query: &str, limit: usize) -> Result<Vec<H
     // here silently dropped every such query's content hits.
     let reads_contents = field.is_none() || content_only;
     let mut hits: Vec<Hit> = Vec::new();
-    for entry in walk(root) {
+    let started = std::time::Instant::now();
+    for (seen, entry) in walk(root).enumerate() {
+        if seen >= SCAN_FILES || started.elapsed() > SCAN_TIME {
+            break;
+        }
         let lines = if reads_contents {
             content_lines(&root.join(&entry), &matched)
         } else {

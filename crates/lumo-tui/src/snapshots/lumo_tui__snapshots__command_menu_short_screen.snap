@@ -2,8 +2,8 @@
 source: crates/lumo-tui/src/snapshots.rs
 expression: t.text()
 ---
-shift+tab to change mode
-
+[Keys]      /help · @ files · ctrl+v image · shift+tab mode · ctrl+c
+exit
 
 
 
@@ -15,5 +15,5 @@ shift+tab to change mode
   /mode [ask|auto-edit|plan|yolo]  permission mode (shift+tab cycles)
   /terse [on|off]                  short replies, to save tokens (on by…
   /privacy [on|off]                mask personal data (emails, cards, k…
-  +41 more
+  +40 more
 lumo-lite · ask · U2L encrypted · 0 steps         shift+tab mode · /help
