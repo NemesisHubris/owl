@@ -84,9 +84,9 @@ enum MouseSelection {
 
 #[derive(Parser)]
 #[command(
-    name = "lumo",
+    name = "owl",
     version,
-    about = "Lumo Code: a privacy-first coding agent for Proton Lumo",
+    about = "Owl: an unofficial fork of Proton's Lumo Code, a privacy-first coding agent",
     after_help = EXAMPLES
 )]
 struct Cli {

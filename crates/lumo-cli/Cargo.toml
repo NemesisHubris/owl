@@ -8,7 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [[bin]]
-name = "lumo"
+name = "owl"
 path = "src/main.rs"
 
 [dependencies]

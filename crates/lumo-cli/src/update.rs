@@ -613,6 +613,12 @@ fn walk_release(target: &Path, bin: &str) -> Result<Option<PathBuf>> {
 }
 
 pub async fn run(opts: Options) -> Result<()> {
+    if OWL_UPDATES_OFF {
+        bail!(
+            "Owl does not update itself: Proton's releases would replace Owl with Lumo Code. \
+             Rebuild Owl from its own source instead."
+        );
+    }
     let exe = std::env::current_exe()?;
     let exe = exe.canonicalize().unwrap_or(exe);
     cleanup_old(&exe);
@@ -861,10 +867,17 @@ fn ask(latest: &str) -> Answer {
     }
 }
 
+/// Owl: the updater is off for good (see `on_start` and `run`).
+const OWL_UPDATES_OFF: bool = true;
+
 /// As an interactive session starts: offer or install a newer release found by an earlier
 /// check, and start a check in the background if one is due. Never waits on the network unless
 /// it's installing. Returns a notice for the session.
 pub async fn on_start(home: &Path) -> Option<String> {
+    // Owl never checks for or installs Proton's releases: they would replace Owl with Lumo Code.
+    if OWL_UPDATES_OFF {
+        return None;
+    }
     let policy = policy(home);
     // Source builds track commits and LUMO_REF or SSH builds another channel; `lumo update`
     // handles those when asked.

@@ -70,7 +70,7 @@ fn lumo_subcommand(command: &str) -> Option<&'static str> {
             .filter(|w| !w.is_empty())
             .collect();
         for (i, w) in words.iter().enumerate() {
-            if !(*w == "lumo" || w.ends_with("/lumo")) {
+            if !(matches!(*w, "lumo" | "owl") || w.ends_with("/lumo") || w.ends_with("/owl")) {
                 continue;
             }
             let rest = &words[i + 1..];

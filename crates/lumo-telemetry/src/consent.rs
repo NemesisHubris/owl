@@ -16,9 +16,16 @@ pub enum Local {
     DryRun,
 }
 
+/// Owl: telemetry is off for good.
+const OWL_TELEMETRY_OFF: bool = true;
+
 /// Local opt-outs, first match wins: `LUMO_TELEMETRY`, `DO_NOT_TRACK`, then `"telemetry": false`
 /// in `~/.lumo/config.json`.
 pub fn local(env: impl Fn(&str) -> Option<String>, home: &Path) -> Local {
+    // Owl never sends telemetry to Proton or anyone else.
+    if OWL_TELEMETRY_OFF {
+        return Local::Off("Owl has no telemetry");
+    }
     match env("LUMO_TELEMETRY").map(|v| v.trim().to_ascii_lowercase()) {
         Some(v) if v == "dry-run" => return Local::DryRun,
         Some(v) if matches!(v.as_str(), "0" | "false" | "off" | "no") => {
