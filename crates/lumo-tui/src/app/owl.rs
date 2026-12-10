@@ -16,6 +16,10 @@ pub(super) enum PickerKind {
     Extensions,
     Hooks,
     Permissions,
+    /// Options of one command: choosing one runs `/<command> <option>`.
+    Choice(&'static str),
+    Models,
+    Config,
 }
 
 fn ago(t: SystemTime) -> String {
@@ -38,7 +42,11 @@ impl App {
             "/plugins" => self.pick_plugins(),
             "/extensions" => self.pick_extensions(),
             "/hooks" => self.pick_hooks(),
-            "/permissions" if arg.is_empty() => self.pick_permissions(),
+            "/permissions" | "/mode" if arg.is_empty() => self.pick_permissions(),
+            "/model" if arg.is_empty() && !self.models.is_empty() => self.pick_models(),
+            "/config" if arg.is_empty() => self.pick_config(),
+            "/privacy" | "/terse" | "/details" | "/sign" | "/sound" | "/theme" | "/pane"
+                if arg.is_empty() && self.pick_choice(name) => {}
             "/permissions" => self.command(&format!("/mode {arg}")),
             "/plan" => {
                 self.send(Control::SetMode { mode: Mode::Plan });
@@ -241,6 +249,145 @@ impl App {
         );
     }
 
+    /// Options for a command that takes a few fixed words, one line each, current one marked.
+    /// Returns false if the command has none to offer.
+    fn pick_choice(&mut self, name: &str) -> bool {
+        let onoff = |now: bool, on: &str, off: &str| {
+            vec![("on", on.to_string(), now), ("off", off.to_string(), !now)]
+        };
+        let (cmd, title, rows): (&'static str, &str, Vec<(&str, String, bool)>) = match name {
+            "/privacy" => {
+                let now = self.info.as_ref().is_some_and(|i| i.privacy_guard);
+                (
+                    "privacy",
+                    "Privacy guard",
+                    onoff(
+                        now,
+                        "mask emails, cards, keys and names before anything is sent",
+                        "send text as it is",
+                    ),
+                )
+            }
+            "/terse" => {
+                let now = self.info.as_ref().is_some_and(|i| i.terse);
+                ("terse", "Short replies", onoff(now, "short replies, saves tokens", "full replies"))
+            }
+            "/details" => (
+                "details",
+                "Tool call details",
+                onoff(self.details, "show every tool call and its output", "fold them; ctrl+o shows one"),
+            ),
+            "/sign" => (
+                "sign",
+                "Sign commits",
+                onoff(
+                    lumo_tools::co_author::enabled(),
+                    "end commits Lumo makes with a Co-authored-by line",
+                    "no credit line in commits",
+                ),
+            ),
+            "/sound" => (
+                "sound",
+                "Sound",
+                onoff(self.sound.is_on(), "ambient music, key ticks and a chime", "silent"),
+            ),
+            "/theme" => {
+                let light = theme::light();
+                (
+                    "theme",
+                    "Theme",
+                    vec![
+                        ("dark", "for a dark terminal".to_string(), !light),
+                        ("light", "for a light terminal".to_string(), light),
+                        ("auto", "follow the terminal".to_string(), false),
+                    ],
+                )
+            }
+            "/pane" => {
+                let mut rows: Vec<(&str, String, bool)> = Vec::new();
+                for (n, title, _) in self.mods.panes() {
+                    rows.push((n.as_str(), title.clone(), false));
+                }
+                if rows.is_empty() {
+                    return false;
+                }
+                rows.push(("off", "close the side pane".to_string(), false));
+                ("pane", "Side pane", rows)
+            }
+            _ => return false,
+        };
+        let rows = rows
+            .into_iter()
+            .map(|(id, detail, current)| Row {
+                id: id.to_string(),
+                label: id.to_string(),
+                detail,
+                tag: String::new(),
+                current,
+            })
+            .collect();
+        self.open_picker(PickerKind::Choice(cmd), Picker::new(title, "choose", "", rows));
+        true
+    }
+
+    fn pick_models(&mut self) {
+        let rows = self
+            .models
+            .iter()
+            .map(|m| {
+                let mut facts = Vec::new();
+                if let Some(n) = m.context_length {
+                    facts.push(format!("{} context", context_size(n)));
+                }
+                if m.vision == Some(true) {
+                    facts.push("images".to_string());
+                }
+                if m.tools == Some(false) {
+                    facts.push("no tool calls".to_string());
+                }
+                if m.replaced_by.is_some() {
+                    facts.push("deprecated".to_string());
+                }
+                let label = sanitize(m.label());
+                Row {
+                    id: m.id.clone(),
+                    label: m.id.clone(),
+                    detail: if label == m.id { facts.join(" · ") } else { format!("{label}  {}", facts.join(" · ")) },
+                    tag: String::new(),
+                    current: m.answers_to(&self.model),
+                }
+            })
+            .collect();
+        self.open_picker(PickerKind::Models, Picker::new("Model", "switch", "", rows));
+    }
+
+    fn pick_config(&mut self) {
+        let onoff = |b: bool| if b { "on" } else { "off" };
+        let privacy = self.info.as_ref().is_some_and(|i| i.privacy_guard);
+        let terse = self.info.as_ref().is_some_and(|i| i.terse);
+        let model = self.info.as_ref().map_or(String::new(), |i| i.model.clone());
+        let rows = [
+            ("model", "model", model),
+            ("mode", "permission mode", self.mode.as_str().to_string()),
+            ("privacy", "privacy guard", onoff(privacy).to_string()),
+            ("terse", "short replies", onoff(terse).to_string()),
+            ("details", "tool call details", onoff(self.details).to_string()),
+            ("theme", "theme", if theme::light() { "light" } else { "dark" }.to_string()),
+            ("sound", "sound", onoff(self.sound.is_on()).to_string()),
+            ("sign", "sign commits", onoff(lumo_tools::co_author::enabled()).to_string()),
+        ]
+        .into_iter()
+        .map(|(id, label, now)| Row {
+            id: id.to_string(),
+            label: label.to_string(),
+            detail: now,
+            tag: String::new(),
+            current: false,
+        })
+        .collect();
+        self.open_picker(PickerKind::Config, Picker::new("Settings", "change", "", rows));
+    }
+
     /// A row was chosen in the open picker.
     pub(super) fn picked(&mut self, kind: PickerKind, id: &str) {
         match kind {
@@ -252,6 +399,13 @@ impl App {
                 self.relaunch(Some(id.to_string()));
             }
             PickerKind::Permissions => self.command(&format!("/mode {id}")),
+            PickerKind::Choice(cmd) => self.command(&format!("/{cmd} {id}")),
+            PickerKind::Models => self.command(&format!("/model {id}")),
+            PickerKind::Config => {
+                if !self.pick_choice(&format!("/{id}")) {
+                    self.command(&format!("/{id}"));
+                }
+            }
             PickerKind::Skills => {
                 let (is_prompt, name) = match id.split_once(':') {
                     Some(("prompt", n)) => (true, n),

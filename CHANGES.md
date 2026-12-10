@@ -26,6 +26,8 @@ This file lists every change Owl makes to upstream Lumo Code, as GPL-3.0 section
 - `/resume` and `/new` start Owl again with the same flags (`relaunch` in `crates/lumo-cli/src/main.rs`; new `Exit::Relaunch`).
 - The slash menu matches names that merely contain the typed letters (three or more letters may be spread out, `rsm` finds `/resume`), lists names that start with them first, and underlines the matched letters.
 - Fixes taken from patches posted in upstream issues #2 (cursor panic on a full-width or non-breaking space), #3 (`context_window` in providers.json ignored) and #4 (`bash__output` stuck on a line over 30,000 bytes).
+- Commands that take a few fixed words now open a one-line-per-option list when typed bare: `/mode`, `/model`, `/privacy`, `/terse`, `/details`, `/theme`, `/sign`, `/sound`, `/pane`, and `/config` (a settings list that opens each one). Typing the option after the command works as before; shift+tab still cycles the mode.
+- The privacy guard's "download the name model?" question is chosen with the arrow keys (yes, not now, never) instead of typing a word (`choose` in `crates/lumo-cli/src/privacy.rs`).
 - Tests and snapshots for the menu and `/skills` were updated for the new behaviour.
 
 ## Build status

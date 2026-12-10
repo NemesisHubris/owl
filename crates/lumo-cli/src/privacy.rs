@@ -401,12 +401,16 @@ pub async fn offer_model(cfg: &mut PrivacyConfig) -> Result<()> {
          don't fetch it again).",
         mb / 1_000_000
     );
-    eprint!("Download it now? [y] yes · [n] not now · [never] don't ask again: ");
-    let _ = std::io::stderr().flush();
-    let mut answer = String::new();
-    std::io::stdin().lock().read_line(&mut answer)?;
-    match answer.trim().to_lowercase().as_str() {
-        "y" | "yes" => {
+    let answer = choose(
+        "Download it now?",
+        &[
+            ("yes", "download it and mask names and places"),
+            ("not now", "ask again next time"),
+            ("never", "don't ask again"),
+        ],
+    )?;
+    match answer {
+        "yes" => {
             fetch_model(name).await?;
             set_user_key("ml", serde_json::json!({}))?;
             cfg.ml = Some(Default::default());
@@ -418,6 +422,63 @@ pub async fn offer_model(cfg: &mut PrivacyConfig) -> Result<()> {
         _ => {}
     }
     Ok(())
+}
+
+/// A question with a few answers, picked with the arrow keys (or the first letter) and enter.
+/// Owl addition: Lumo Code asked for typed words here. Falls back to a typed answer if the
+/// terminal can't be switched to raw mode. Esc or ctrl-c means the last-but-one answer, "not now".
+fn choose<'a>(question: &str, options: &[(&'a str, &str)]) -> Result<&'a str> {
+    use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
+    use crossterm::{cursor, execute, terminal};
+    let mut at = 0usize;
+    let draw = |at: usize, first: bool| {
+        let mut err = std::io::stderr();
+        if !first {
+            let _ = execute!(err, cursor::MoveUp(options.len() as u16 + 1));
+        }
+        let _ = execute!(err, terminal::Clear(terminal::ClearType::FromCursorDown));
+        eprint!("{question}  (↑↓ choose · enter confirm)\r\n");
+        for (n, (name, what)) in options.iter().enumerate() {
+            let mark = if n == at { "❯" } else { " " };
+            eprint!("  {mark} {name:<8} {what}\r\n");
+        }
+        let _ = err.flush();
+    };
+    if terminal::enable_raw_mode().is_err() {
+        eprint!("{question} [{}]: ", options.iter().map(|o| o.0).collect::<Vec<_>>().join("/"));
+        let _ = std::io::stderr().flush();
+        let mut line = String::new();
+        std::io::stdin().lock().read_line(&mut line)?;
+        let line = line.trim().to_lowercase();
+        return Ok(options
+            .iter()
+            .find(|o| o.0 == line || (line.len() == 1 && o.0.starts_with(&line)))
+            .map_or(options[1].0, |o| o.0));
+    }
+    draw(at, true);
+    let picked = loop {
+        let Ok(Event::Key(k)) = event::read() else { continue };
+        if k.kind == KeyEventKind::Release {
+            continue;
+        }
+        match k.code {
+            KeyCode::Up | KeyCode::Char('k') => at = at.saturating_sub(1),
+            KeyCode::Down | KeyCode::Char('j') => at = (at + 1).min(options.len() - 1),
+            KeyCode::Enter => break options[at].0,
+            KeyCode::Esc => break options[1].0,
+            KeyCode::Char('c') if k.modifiers.contains(KeyModifiers::CONTROL) => break options[1].0,
+            KeyCode::Char(c) => {
+                if let Some(n) = options.iter().position(|o| o.0.starts_with(c)) {
+                    at = n;
+                }
+            }
+            _ => {}
+        }
+        draw(at, false);
+    };
+    let _ = terminal::disable_raw_mode();
+    eprintln!();
+    Ok(picked)
 }
 
 /// Print `text` (or stdin) as the guard would send it.
