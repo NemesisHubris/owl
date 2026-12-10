@@ -81,9 +81,6 @@ impl<C: Commands> Commands for RememberModel<C> {
     fn save_model(&self, model: &str) -> std::result::Result<(), String> {
         save_model(&self.home, &self.provider, model).map_err(|e| format!("{e:#}"))
     }
-    fn save_theme(&self, theme: &str) -> std::result::Result<(), String> {
-        save(&self.home, &[("theme", theme)]).map_err(|e| format!("{e:#}"))
-    }
     fn connectors(&self) -> Option<std::sync::Arc<dyn lumo_tui::connectors::Connectors>> {
         self.connectors.clone()
     }

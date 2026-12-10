@@ -740,7 +740,6 @@ fn apply_preferences(cli: &mut Cli, home: &std::path::Path) -> Result<()> {
         provider: Option<String>,
         #[serde(default)]
         mouse_selection: MouseSelection,
-        theme: Option<String>,
         subagent_model: Option<String>,
         auto_model: Option<String>,
     }
@@ -761,9 +760,6 @@ fn apply_preferences(cli: &mut Cli, home: &std::path::Path) -> Result<()> {
     cli.subagent_model = cli.subagent_model.take().or(prefs.subagent_model);
     cli.auto_model = cli.auto_model.take().or(prefs.auto_model);
     cli.mouse_selection = prefs.mouse_selection;
-    if let Some(t) = prefs.theme.as_deref().and_then(|t| t.parse().ok()) {
-        lumo_tui::theme::prefer(t);
-    }
     Ok(())
 }
 

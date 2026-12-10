@@ -2199,8 +2199,7 @@ fn diff_preview_html() {
     let mut html = String::from(
         "<!doctype html><meta charset=utf-8><body style='margin:0;font:14px/1.45 Menlo,monospace'>",
     );
-    for (light, page, fg) in [(true, "#ffffff", "#1d1d1f"), (false, "#16161d", "#e7e5f0")] {
-        crate::theme::set_light(light);
+    for (page, fg) in [("#16161d", "#e7e5f0")] {
         html.push_str(&format!(
             "<pre style='margin:0;padding:12px;background:{page};color:{fg}'>"
         ));

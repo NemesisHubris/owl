@@ -4284,12 +4284,7 @@ impl App {
     }
 
     /// `/theme` is still accepted, as Lumo Code has it, but Owl is dark only: it changes nothing.
-    fn set_theme(&mut self, arg: &str) {
-        if !arg.is_empty()
-            && let Err(e) = arg.parse::<theme::Choice>()
-        {
-            return self.error(&e);
-        }
+    fn set_theme(&mut self, _arg: &str) {
         self.note("Owl only has the dark theme, so there is nothing to switch");
     }
 

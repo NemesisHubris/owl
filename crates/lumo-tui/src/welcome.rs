@@ -238,7 +238,6 @@ impl Drop for Welcome {
 
 fn enter() -> Result<()> {
     enable_raw_mode()?;
-    theme::detect(true);
     execute!(
         std::io::stdout(),
         EnterAlternateScreen,

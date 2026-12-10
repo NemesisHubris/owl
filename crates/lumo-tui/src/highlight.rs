@@ -20,13 +20,11 @@ fn syntaxes() -> &'static SyntaxSet {
 
 fn theme() -> &'static Theme {
     static DARK: OnceLock<Theme> = OnceLock::new();
-    static LIGHT: OnceLock<Theme> = OnceLock::new();
-    let (cell, name) = if crate::theme::light() {
-        (&LIGHT, two_face::theme::EmbeddedThemeName::OneHalfLight)
-    } else {
-        (&DARK, two_face::theme::EmbeddedThemeName::OneHalfDark)
-    };
-    cell.get_or_init(|| two_face::theme::extra().get(name).clone())
+    DARK.get_or_init(|| {
+        two_face::theme::extra()
+            .get(two_face::theme::EmbeddedThemeName::OneHalfDark)
+            .clone()
+    })
 }
 
 /// Load the grammars and theme ahead of the first code block (slow in debug builds).
@@ -87,7 +85,6 @@ fn spans(h: &mut HighlightLines, line: &str) -> Vec<Span<'static>> {
 
 struct Cached {
     syntax: String,
-    light: bool,
     lines: Vec<String>,
     spans: Vec<Vec<Span<'static>>>,
     state: (HighlightState, ParseState),
@@ -104,7 +101,6 @@ fn highlight_with(syntax: &'static SyntaxReference, lines: &[&str]) -> Vec<Vec<S
     CACHE.with_borrow_mut(|cache| {
         let reusable = cache.as_ref().is_some_and(|c| {
             c.syntax == syntax.name
-                && c.light == crate::theme::light()
                 && c.lines.len() <= complete.len()
                 && c.lines.iter().zip(complete).all(|(a, b)| a == b)
         });
@@ -112,7 +108,6 @@ fn highlight_with(syntax: &'static SyntaxReference, lines: &[&str]) -> Vec<Vec<S
             let h = HighlightLines::new(syntax, theme());
             *cache = Some(Cached {
                 syntax: syntax.name.clone(),
-                light: crate::theme::light(),
                 lines: Vec::new(),
                 spans: Vec::new(),
                 state: h.state(),

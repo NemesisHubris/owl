@@ -104,9 +104,6 @@ struct TerminalGuard {
 impl TerminalGuard {
     fn enter(fullscreen: bool, mouse: bool) -> Result<Self> {
         enable_raw_mode()?;
-        // Before focus reports are on: terminals send one as soon as they are, and it would
-        // arrive in the middle of the colour reply.
-        theme::detect(true);
         let mut out = std::io::stdout();
         // Focus reports tell whether a finished turn was seen (see `App::status`).
         execute!(out, EnableBracketedPaste, EnableFocusChange)?;

@@ -32,10 +32,6 @@ pub trait Commands: Send + Sync {
     fn save_model(&self, _model: &str) -> Result<(), String> {
         Ok(())
     }
-    /// Remember `/theme` (`light`, `dark` or `auto`) for later runs.
-    fn save_theme(&self, _theme: &str) -> Result<(), String> {
-        Ok(())
-    }
     /// What `/mcp` manages, when the front end can set MCP servers up.
     fn connectors(&self) -> Option<std::sync::Arc<dyn crate::connectors::Connectors>> {
         None
