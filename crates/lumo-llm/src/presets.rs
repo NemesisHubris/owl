@@ -22,6 +22,8 @@ pub struct Preset {
     pub api_key_env: Option<&'static str>,
     pub model: Option<&'static str>,
     pub lumo: bool,
+    /// How the endpoint takes a thinking level (see `EffortStyle::from_name`).
+    pub effort: &'static str,
 }
 
 pub const PRESETS: &[Preset] = &[
@@ -31,6 +33,7 @@ pub const PRESETS: &[Preset] = &[
         api_key_env: Some("LUMO_API_KEY"),
         model: Some("lumo-lite"),
         lumo: true,
+        effort: "none",
     },
     Preset {
         // Anthropic's OpenAI-compatible endpoint.
@@ -39,6 +42,7 @@ pub const PRESETS: &[Preset] = &[
         api_key_env: Some("ANTHROPIC_API_KEY"),
         model: None,
         lumo: false,
+        effort: "none",
     },
     Preset {
         name: "openai",
@@ -46,6 +50,7 @@ pub const PRESETS: &[Preset] = &[
         api_key_env: Some("OPENAI_API_KEY"),
         model: None,
         lumo: false,
+        effort: "reasoning_effort",
     },
     Preset {
         name: "openrouter",
@@ -53,6 +58,32 @@ pub const PRESETS: &[Preset] = &[
         api_key_env: Some("OPENROUTER_API_KEY"),
         model: None,
         lumo: false,
+        effort: "openrouter",
+    },
+    Preset {
+        // Google's OpenAI-compatible endpoint.
+        name: "gemini",
+        base_url: "https://generativelanguage.googleapis.com/v1beta/openai",
+        api_key_env: Some("GEMINI_API_KEY"),
+        model: None,
+        lumo: false,
+        effort: "reasoning_effort",
+    },
+    Preset {
+        name: "deepseek",
+        base_url: "https://api.deepseek.com",
+        api_key_env: Some("DEEPSEEK_API_KEY"),
+        model: None,
+        lumo: false,
+        effort: "reasoning_effort",
+    },
+    Preset {
+        name: "groq",
+        base_url: "https://api.groq.com/openai/v1",
+        api_key_env: Some("GROQ_API_KEY"),
+        model: None,
+        lumo: false,
+        effort: "reasoning_effort",
     },
     Preset {
         name: "ollama",
@@ -60,6 +91,7 @@ pub const PRESETS: &[Preset] = &[
         api_key_env: None,
         model: None,
         lumo: false,
+        effort: "reasoning_effort",
     },
     Preset {
         name: "lmstudio",
@@ -67,6 +99,7 @@ pub const PRESETS: &[Preset] = &[
         api_key_env: None,
         model: None,
         lumo: false,
+        effort: "none",
     },
 ];
 
@@ -93,6 +126,10 @@ pub struct ProviderConfig {
     /// They may not name a field Lumo Code sets itself (see [`ProviderConfig::validate`]).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub extra_body: BTreeMap<String, serde_json::Value>,
+    /// How `--effort` is sent: `reasoning_effort`, `openrouter` or `none`. A provider of your own
+    /// gets `reasoning_effort`, which most servers take.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
 }
 
 impl ProviderConfig {
@@ -129,6 +166,13 @@ impl ProviderConfig {
                 if clash.len() == 1 { "it" } else { "them" }
             ))
         }
+    }
+
+    /// The style `--effort` is sent in; a provider of your own, or a typo, gets `reasoning_effort`.
+    pub fn effort_style(&self) -> crate::EffortStyle {
+        (self.effort.as_deref())
+            .and_then(crate::EffortStyle::from_name)
+            .unwrap_or(crate::EffortStyle::ReasoningEffort)
     }
 
     pub fn build(&self, name: &str, api_key: Option<String>, u2l: bool) -> ChatCompletions {
@@ -168,6 +212,7 @@ pub fn load_providers(path: &Path) -> Result<BTreeMap<String, ProviderConfig>, L
                     lumo: p.lumo,
                     headers: BTreeMap::new(),
                     extra_body: BTreeMap::new(),
+                    effort: Some(p.effort.into()),
                 },
             )
         })

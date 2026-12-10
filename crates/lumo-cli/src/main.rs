@@ -160,10 +160,12 @@ struct Cli {
     #[arg(long, value_name = "MODE", value_parser = parse_permission_mode)]
     permission_mode: Option<Mode>,
 
-    /// How hard to think. Lumo thinks on or off, so low, medium, high, xhigh and max all turn
-    /// `--reasoning` on, and `off` leaves it off.
+    /// How hard to think. Lumo thinks on or off, so any level turns `--reasoning` on and `off`
+    /// leaves it off. Other providers get the level as written (`off` is sent as `none`), in the
+    /// field they use for it; a model that has no such setting is asked once, told, and left alone.
+    /// Without `--effort` nothing about thinking is sent.
     #[arg(long, value_name = "LEVEL", value_parser = parse_effort)]
-    effort: Option<bool>,
+    effort: Option<String>,
 
     /// Override the provider's OpenAI-compatible base URL (`/chat/completions` is appended).
     #[arg(long, global = true)]
@@ -720,12 +722,13 @@ fn parse_permission_mode(s: &str) -> Result<Mode, String> {
     }
 }
 
-/// `--effort`: whether it turns thinking on.
-fn parse_effort(s: &str) -> Result<bool, String> {
+/// `--effort`: how hard to think. Lumo takes thinking on or off; other providers get the level
+/// as written (see `EffortStyle`).
+fn parse_effort(s: &str) -> Result<String, String> {
     match s.to_ascii_lowercase().as_str() {
-        "off" | "none" => Ok(false),
-        "low" | "medium" | "high" | "xhigh" | "max" => Ok(true),
-        _ => Err(format!("`{s}` isn't an effort level: use off, low, medium, high, xhigh or max")),
+        "off" | "none" => Ok("off".into()),
+        l @ ("minimal" | "low" | "medium" | "high" | "xhigh" | "max") => Ok(l.into()),
+        _ => Err(format!("`{s}` isn't an effort level: use off, minimal, low, medium, high, xhigh or max")),
     }
 }
 
@@ -918,8 +921,14 @@ fn provider(cli: &Cli, account: Option<&lumo_auth::Account>) -> Result<Chosen> {
     if let Some(w) = cfg.context_window.filter(|_| cli.context_window.is_none()) {
         lumo_core::compaction::set_window(w);
     }
+    let mut built = cfg.build(&name, key, !cli.no_u2l);
+    if !cfg.lumo
+        && let Some(level) = &cli.effort
+    {
+        built = built.with_effort(cfg.effort_style(), level);
+    }
     Ok(Chosen {
-        provider: Arc::new(cfg.build(&name, key, !cli.no_u2l)),
+        provider: Arc::new(built),
         model,
         via_account,
         shown_account: None,
@@ -1012,9 +1021,9 @@ fn lumo_main() -> Result<()> {
     if cli.yolo {
         cli.mode = Mode::Yolo;
     }
-    match cli.effort {
-        Some(true) => cli.reasoning = true,
-        Some(false) => cli.reasoning = false,
+    match cli.effort.as_deref() {
+        Some("off") => cli.reasoning = false,
+        Some(_) => cli.reasoning = true,
         None => {}
     }
     // Without an absolute home, the user's settings would be read from the project.

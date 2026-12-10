@@ -1377,7 +1377,7 @@ impl Agent {
             if calls.is_empty() {
                 if self.steers.is_empty() {
                     if hook_rounds < MAX_HOOK_ROUNDS
-                        && let Some(feedback) = self.turn_end_hooks().await
+                        && let Some(feedback) = self.turn_end_hooks(hook_rounds > 0).await
                     {
                         hook_rounds += 1;
                         self.steers.push_back(Input {
@@ -1385,6 +1385,15 @@ impl Agent {
                             images: vec![],
                         });
                         continue;
+                    }
+                    if hook_rounds >= MAX_HOOK_ROUNDS {
+                        // Owl: a hook that keeps saying "not finished" cannot hold the turn open
+                        // for ever, and the user is told it was overridden.
+                        self.emit(Event::Notice {
+                            message: format!(
+                                "a turn_end hook held the turn open {MAX_HOOK_ROUNDS} times; ending it anyway (a hook can check stop_hook_active in its input and stand down)"
+                            ),
+                        });
                     }
                     return;
                 }
@@ -1467,13 +1476,13 @@ impl Agent {
         out
     }
 
-    async fn turn_end_hooks(&mut self) -> Option<String> {
+    async fn turn_end_hooks(&mut self, active: bool) -> Option<String> {
         let last = self.messages.iter().rev().find_map(|m| match m {
             ChatMessage::Assistant { content, .. } => Some(content.clone()),
             _ => None,
         });
         let stop = self
-            .run_hooks(HookEvent::TurnEnd, None, json!({ "last_message": last }))
+            .run_hooks(HookEvent::TurnEnd, None, json!({ "last_message": last, "stop_hook_active": active }))
             .await
             .stop;
         (!stop.is_empty()).then(|| {
@@ -1797,6 +1806,7 @@ impl Agent {
                         StreamEvent::Reasoning(t) => { reasoning.push_str(&t); self.emit(Event::Reasoning { delta: t }); }
                         StreamEvent::ToolCallStarted { id, name } => self.emit(Event::ToolStreaming { id, name }),
                         StreamEvent::ServerTool { name } => self.emit(Event::ServerTool { name }),
+                        StreamEvent::Notice(message) => self.emit(Event::Notice { message }),
                         StreamEvent::Model(m) => { served_by = Some(m.clone()); self.emit(Event::Model { model: m }); }
                         StreamEvent::Usage(usage) => {
                             if usage.prompt_tokens.is_some() || usage.completion_tokens.is_some() {

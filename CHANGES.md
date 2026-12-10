@@ -60,4 +60,11 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - A prompt a command wrote for the agent (`/vet fix`, `/init`, `/recap`) shows in the conversation as the command, not as pages of text.
 - Changes made in `/config` no longer print a confirming note (turning privacy off still does).
 - README: an "About Owl" section.
+- `/details compact | regular | full` (the settings panel too) replaces the on/off switch: compact folds a run of tool calls into one line (click it, or ctrl+o, to open), regular keeps one line per call, full shows every call with its output. `on` and `off` still work.
+- One rule for what a slash command prints: up to 8 lines go into the conversation; more opens in the scrolling panel (j/k, space, q to close), so `/help` and the like no longer fill the chat.
+- Text with no colour of its own is drawn in a clear white on the dark theme (near black on the light one) instead of the terminal's default grey.
+- `/reload` shows one line when it finds many warnings (`/vet` lists them) and a shorter summary.
+- `--effort` now reaches providers other than Lumo, in the field each one uses: `reasoning_effort` (OpenAI, Gemini, Ollama, DeepSeek, Groq and your own providers) or `reasoning: {effort}` (OpenRouter); Anthropic's and LM Studio's chat endpoints have no such field, so nothing is sent. Set `"effort"` in a provider of `providers.json` to `reasoning_effort`, `openrouter` or `none` to change that. Without `--effort` nothing about thinking is sent. A model that answers the field with an error is told so once and asked again without it.
+- New provider presets: `gemini`, `deepseek`, `groq`.
+- A `turn_end` hook that keeps saying the task is not finished is cut off after 3 rounds (as before), and now the user is told; the hook's input also carries `stop_hook_active`, true on the second and later rounds, so a hook can stand down.
 

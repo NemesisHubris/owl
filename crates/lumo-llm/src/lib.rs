@@ -11,7 +11,7 @@ mod presets;
 pub mod privacy;
 mod sse;
 
-pub use chat::{ChatCompletions, LumoExtensions, RESERVED_BODY_FIELDS, RESERVED_LUMO_BODY_FIELDS};
+pub use chat::{ChatCompletions, EffortStyle, LumoExtensions, RESERVED_BODY_FIELDS, RESERVED_LUMO_BODY_FIELDS};
 pub use hermes::HermesProvider;
 pub use mock::{MockProvider, MockScript};
 pub use models::{ModelInfo, parse_models};
@@ -156,6 +156,8 @@ pub enum StreamEvent {
     Model(String),
     Text(String),
     Reasoning(String),
+    /// Something the user should be told, such as a setting the provider turned down.
+    Notice(String),
     /// A client tool call has started streaming (its name is known).
     ToolCallStarted {
         id: String,
