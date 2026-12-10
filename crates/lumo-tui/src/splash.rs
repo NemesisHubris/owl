@@ -1,4 +1,4 @@
-//! The start-up splash: the 8-bit Lumo cat drawn with half-block characters (two pixels per
+//! The start-up splash: the pixel-art Owl drawn with half-block characters (two pixels per
 //! cell), then a block of facts about the session.
 
 use ratatui::style::{Color, Style};
@@ -9,169 +9,180 @@ use crate::theme;
 
 type Frame = [&'static str; 32];
 
-/// The Lumo cat sitting: the 8-bit brand cat. `.` is transparent. A blank row on top keeps the
-/// height even, so half blocks pair up.
+/// The Owl, sitting on a branch: Owl's own pixel art, drawn with half-block characters. `.` is
+/// transparent.
 const PIXELS: Frame = [
     "........................",
-    "..oo.............oo.....",
-    ".obbo...........obbo....",
-    ".obbbo.........obbbo....",
-    ".obsbbo.......obbsbo....",
-    ".obssbbooooooobbssbo....",
-    ".obbbbbbbbbbbbbbbbbo....",
-    ".obbwwwwbbbbbwwwwbbo....",
-    "obbwoowwwbbbwoowwwbbo...",
-    "obbwoowwwbbbwoowwwbbo...",
-    "obbwoowwwbbbwoowwwbbo...",
-    "obbbwwwwbbbbbwwwwbbbo...",
-    "obbbbbbbbbobbbbbbbbbo...",
-    "obbbbbbbbbbbbbbbbbbbo...",
-    ".osbbbbbbbbbbbbbbbso....",
-    "..oobbbbbbbbbbbbboo.....",
-    "....ooooooooooooo.......",
-    ".....obbbgygbbbo........",
-    ".....obbbyoybbbo........",
-    "....obbbbgygbbbbo.......",
-    "....obbbbbbbbbbbo...oo..",
-    "....obbbbbbbbbbbo..obbo.",
-    "...obbbbbbbbbbbbbo.obbo.",
-    "...obbbbbbbbbbbbbo.obbo.",
-    "...obbbbbbbbbbbbbo..obbo",
-    "..ossbbbbbbbbbbbssooobbo",
-    "..ossobbbobobbbossobbbbo",
-    "..ossobbbobobbbossobbbo.",
-    "..ossobbbobobbbossooooo.",
-    "..ossobbbobobbbosso.....",
-    "...ooosbsososbsoooo.....",
-    ".....ooooo.ooooo........",
+    "..oo................oo..",
+    "..obo..............obo..",
+    ".obabo............obabo.",
+    ".obabbo..........obbabo.",
+    ".obbbbboooooooooobbbbbo.",
+    "obbbbbbbbbbbbbbbbbbbbbbo",
+    "obbbbbbbbbbbbbbbbbbbbbbo",
+    "obbbfffffffoofffffffbbbo",
+    "obbfyyyyyyffffyyyyyyfbbo",
+    "obbfyzzzzyffffyzzzzyfbbo",
+    "obbfyzppphyffyhpppzyfbbo",
+    "obbfyzppppyffyppppzyfbbo",
+    "obbfyzppppyffyppppzyfbbo",
+    ".obfyzzzzyffffyzzzzyfbo.",
+    ".obbfyyyyffffffyyyyfbbo.",
+    ".obbbffffffkkffffffbbbo.",
+    ".obbbbbbbfkkkkfbbbbbbbo.",
+    "obsbbbbbbbbkkbbbbbbbbsbo",
+    "obsblbclbclbblcblcblbsbo",
+    "osssllclllcllclllcllssso",
+    "osssbllllllccllllllbssso",
+    "osssbclbllbllbllblcbssso",
+    "osssbblllcllllclllbbssso",
+    "obsssbbllllccllllbbsssbo",
+    ".osssbbbllcllcllbbbssso.",
+    ".ossbbbbbbllllbbbbbbsso.",
+    "..oosbbbbbbbbbbbbbbsoo..",
+    "...gggoobbggggbbooggg...",
+    "..gggggbrrggggrrbggggg..",
+    "rrrrrrrrrrrrrrrrrrrrrrrr",
+    "dddddddddddeeddddddddddd",
 ];
 
 const BLINK: Frame = [
     "........................",
-    "..oo.............oo.....",
-    ".obbo...........obbo....",
-    ".obbbo.........obbbo....",
-    ".obsbbo.......obbsbo....",
-    ".obssbbooooooobbssbo....",
-    ".obbbbbbbbbbbbbbbbbo....",
-    ".obbbbbbbbbbbbbbbbbo....",
-    "obbbbbbbbbbbbbbbbbbbo...",
-    "obboooooobbboooooobbo...",
-    "obbbbbbbbbbbbbbbbbbbo...",
-    "obbbbbbbbbbbbbbbbbbbo...",
-    "obbbbbbbbbobbbbbbbbbo...",
-    "obbbbbbbbbbbbbbbbbbbo...",
-    ".osbbbbbbbbbbbbbbbso....",
-    "..oobbbbbbbbbbbbboo.....",
-    "....ooooooooooooo.......",
-    ".....obbbgygbbbo........",
-    ".....obbbyoybbbo........",
-    "....obbbbgygbbbbo.......",
-    "....obbbbbbbbbbbo...oo..",
-    "....obbbbbbbbbbbo..obbo.",
-    "...obbbbbbbbbbbbbo.obbo.",
-    "...obbbbbbbbbbbbbo.obbo.",
-    "...obbbbbbbbbbbbbo..obbo",
-    "..ossbbbbbbbbbbbssooobbo",
-    "..ossobbbobobbbossobbbbo",
-    "..ossobbbobobbbossobbbo.",
-    "..ossobbbobobbbossooooo.",
-    "..ossobbbobobbbosso.....",
-    "...ooosbsososbsoooo.....",
-    ".....ooooo.ooooo........",
+    "..oo................oo..",
+    "..obo..............obo..",
+    ".obabo............obabo.",
+    ".obabbo..........obbabo.",
+    ".obbbbboooooooooobbbbbo.",
+    "obbbbbbbbbbbbbbbbbbbbbbo",
+    "obbbbbbbbbbbbbbbbbbbbbbo",
+    "obbbfffffffoofffffffbbbo",
+    "obbffffffffffffffffffbbo",
+    "obbffffffffffffffffffbbo",
+    "obbffffffffffffffffffbbo",
+    "obbfooooooffffoooooofbbo",
+    "obbffffffffffffffffffbbo",
+    ".obffffffffffffffffffbo.",
+    ".obbffffffffffffffffbbo.",
+    ".obbbffffffkkffffffbbbo.",
+    ".obbbbbbbfkkkkfbbbbbbbo.",
+    "obsbbbbbbbbkkbbbbbbbbsbo",
+    "obsblbclbclbblcblcblbsbo",
+    "osssllclllcllclllcllssso",
+    "osssbllllllccllllllbssso",
+    "osssbclbllbllbllblcbssso",
+    "osssbblllcllllclllbbssso",
+    "obsssbbllllccllllbbsssbo",
+    ".osssbbbllcllcllbbbssso.",
+    ".ossbbbbbbllllbbbbbbsso.",
+    "..oosbbbbbbbbbbbbbbsoo..",
+    "...gggoobbggggbbooggg...",
+    "..gggggbrrggggrrbggggg..",
+    "rrrrrrrrrrrrrrrrrrrrrrrr",
+    "dddddddddddeeddddddddddd",
 ];
 
-const TAIL_OUT: Frame = [
+const LOOK_LEFT: Frame = [
     "........................",
-    "..oo.............oo.....",
-    ".obbo...........obbo....",
-    ".obbbo.........obbbo....",
-    ".obsbbo.......obbsbo....",
-    ".obssbbooooooobbssbo....",
-    ".obbbbbbbbbbbbbbbbbo....",
-    ".obbwwwwbbbbbwwwwbbo....",
-    "obbwoowwwbbbwoowwwbbo...",
-    "obbwoowwwbbbwoowwwbbo...",
-    "obbwoowwwbbbwoowwwbbo...",
-    "obbbwwwwbbbbbwwwwbbbo...",
-    "obbbbbbbbbobbbbbbbbbo...",
-    "obbbbbbbbbbbbbbbbbbbo...",
-    ".osbbbbbbbbbbbbbbbso....",
-    "..oobbbbbbbbbbbbboo.....",
-    "....ooooooooooooo.......",
-    ".....obbbgygbbbo........",
-    ".....obbbyoybbbo........",
-    "....obbbbgygbbbbo.......",
-    "....obbbbbbbbbbbo....oo.",
-    "....obbbbbbbbbbbo...obbo",
-    "...obbbbbbbbbbbbbo..obbo",
-    "...obbbbbbbbbbbbbo..obbo",
-    "...obbbbbbbbbbbbbo..obbo",
-    "..ossbbbbbbbbbbbssooobbo",
-    "..ossobbbobobbbossobbbbo",
-    "..ossobbbobobbbossobbbo.",
-    "..ossobbbobobbbossooooo.",
-    "..ossobbbobobbbosso.....",
-    "...ooosbsososbsoooo.....",
-    ".....ooooo.ooooo........",
+    "..oo................oo..",
+    "..obo..............obo..",
+    ".obabo............obabo.",
+    ".obabbo..........obbabo.",
+    ".obbbbboooooooooobbbbbo.",
+    "obbbbbbbbbbbbbbbbbbbbbbo",
+    "obbbbbbbbbbbbbbbbbbbbbbo",
+    "obbbfffffffoofffffffbbbo",
+    "obbfyyyyyyffffyyyyyyfbbo",
+    "obbfyzzzzyffffyzzzzyfbbo",
+    "obbfyppphzyffhpppzzyfbbo",
+    "obbfyppppzyffppppzzyfbbo",
+    "obbfyppppzyffppppzzyfbbo",
+    ".obfyzzzzyffffyzzzzyfbo.",
+    ".obbfyyyyffffffyyyyfbbo.",
+    ".obbbffffffkkffffffbbbo.",
+    ".obbbbbbbfkkkkfbbbbbbbo.",
+    "obsbbbbbbbbkkbbbbbbbbsbo",
+    "obsblbclbclbblcblcblbsbo",
+    "osssllclllcllclllcllssso",
+    "osssbllllllccllllllbssso",
+    "osssbclbllbllbllblcbssso",
+    "osssbblllcllllclllbbssso",
+    "obsssbbllllccllllbbsssbo",
+    ".osssbbbllcllcllbbbssso.",
+    ".ossbbbbbbllllbbbbbbsso.",
+    "..oosbbbbbbbbbbbbbbsoo..",
+    "...gggoobbggggbbooggg...",
+    "..gggggbrrggggrrbggggg..",
+    "rrrrrrrrrrrrrrrrrrrrrrrr",
+    "dddddddddddeeddddddddddd",
 ];
 
-const TAIL_IN: Frame = [
+const LOOK_RIGHT: Frame = [
     "........................",
-    "..oo.............oo.....",
-    ".obbo...........obbo....",
-    ".obbbo.........obbbo....",
-    ".obsbbo.......obbsbo....",
-    ".obssbbooooooobbssbo....",
-    ".obbbbbbbbbbbbbbbbbo....",
-    ".obbwwwwbbbbbwwwwbbo....",
-    "obbwoowwwbbbwoowwwbbo...",
-    "obbwoowwwbbbwoowwwbbo...",
-    "obbwoowwwbbbwoowwwbbo...",
-    "obbbwwwwbbbbbwwwwbbbo...",
-    "obbbbbbbbbobbbbbbbbbo...",
-    "obbbbbbbbbbbbbbbbbbbo...",
-    ".osbbbbbbbbbbbbbbbso....",
-    "..oobbbbbbbbbbbbboo.....",
-    "....ooooooooooooo.......",
-    ".....obbbgygbbbo........",
-    ".....obbbyoybbbo........",
-    "....obbbbgygbbbbo.......",
-    "....obbbbbbbbbbbo..oo...",
-    "....obbbbbbbbbbbo.obbo..",
-    "...obbbbbbbbbbbbboobbo..",
-    "...obbbbbbbbbbbbboobbo..",
-    "...obbbbbbbbbbbbbo..obbo",
-    "..ossbbbbbbbbbbbssooobbo",
-    "..ossobbbobobbbossobbbbo",
-    "..ossobbbobobbbossobbbo.",
-    "..ossobbbobobbbossooooo.",
-    "..ossobbbobobbbosso.....",
-    "...ooosbsososbsoooo.....",
-    ".....ooooo.ooooo........",
+    "..oo................oo..",
+    "..obo..............obo..",
+    ".obabo............obabo.",
+    ".obabbo..........obbabo.",
+    ".obbbbboooooooooobbbbbo.",
+    "obbbbbbbbbbbbbbbbbbbbbbo",
+    "obbbbbbbbbbbbbbbbbbbbbbo",
+    "obbbfffffffoofffffffbbbo",
+    "obbfyyyyyyffffyyyyyyfbbo",
+    "obbfyzzzzyffffyzzzzyfbbo",
+    "obbfyzzppphffyzhpppyfbbo",
+    "obbfyzzppppffyzppppyfbbo",
+    "obbfyzzppppffyzppppyfbbo",
+    ".obfyzzzzyffffyzzzzyfbo.",
+    ".obbfyyyyffffffyyyyfbbo.",
+    ".obbbffffffkkffffffbbbo.",
+    ".obbbbbbbfkkkkfbbbbbbbo.",
+    "obsbbbbbbbbkkbbbbbbbbsbo",
+    "obsblbclbclbblcblcblbsbo",
+    "osssllclllcllclllcllssso",
+    "osssbllllllccllllllbssso",
+    "osssbclbllbllbllblcbssso",
+    "osssbblllcllllclllbbssso",
+    "obsssbbllllccllllbbsssbo",
+    ".osssbbbllcllcllbbbssso.",
+    ".ossbbbbbbllllbbbbbbsso.",
+    "..oosbbbbbbbbbbbbbbsoo..",
+    "...gggoobbggggbbooggg...",
+    "..gggggbrrggggrrbggggg..",
+    "rrrrrrrrrrrrrrrrrrrrrrrr",
+    "dddddddddddeeddddddddddd",
 ];
 
-/// The sitting loop: each frame and how long it shows, in milliseconds. Lumo in Mail's loop with the
-/// blink brought forward and the tail flicked twice, so it shows while the splash is still up.
+/// The sitting loop: each frame and how long it shows, in milliseconds. A blink early on, so it
+/// shows while the splash is still up, then a look to each side.
 const LOOP: [(&Frame, u128); 8] = [
     (&PIXELS, 1500),
     (&BLINK, 150),
     (&PIXELS, 1200),
-    (&TAIL_OUT, 400),
-    (&TAIL_IN, 400),
-    (&TAIL_OUT, 400),
-    (&TAIL_IN, 400),
-    (&PIXELS, 1600),
+    (&LOOK_LEFT, 900),
+    (&PIXELS, 800),
+    (&LOOK_RIGHT, 900),
+    (&PIXELS, 1400),
+    (&BLINK, 150),
 ];
 
 fn colour(c: u8) -> Option<Color> {
     let (r, g, b) = match c {
-        b'o' => (27, 19, 64),
-        b'b' => (109, 75, 255),
-        b's' => (74, 45, 197),
-        b'w' => (253, 253, 253),
-        b'y' => (251, 219, 106),
-        b'g' => (238, 182, 63),
+        b'o' => (58, 44, 56),    // outline
+        b'b' => (150, 112, 82),  // feathers
+        b's' => (104, 76, 60),   // wing shadow
+        b't' => (188, 148, 108), // feather highlight
+        b'c' => (176, 136, 100), // belly marks
+        b'a' => (226, 184, 140), // inside the ear tufts
+        b'l' => (232, 214, 184), // chest
+        b'f' => (214, 192, 158), // face disc
+        b'y' => (255, 196, 64),  // eye ring
+        b'z' => (214, 138, 30),  // iris
+        b'p' => (14, 10, 18),    // pupil
+        b'h' => (255, 255, 255), // shine
+        b'k' => (244, 150, 48),  // beak
+        b'g' => (226, 164, 58),  // feet
+        b'r' => (96, 66, 46),    // branch
+        b'd' => (64, 44, 34),    // branch shadow
+        b'e' => (120, 86, 62),   // branch highlight
         _ => return None,
     };
     Some(Color::Rgb(r, g, b))
@@ -193,18 +204,18 @@ pub fn frame_at(elapsed: std::time::Duration) -> usize {
         .unwrap_or(0)
 }
 
-/// The cat at step `frame` of the sitting loop, `LOGO_WIDTH`×`LOGO_HEIGHT` cells.
+/// The owl at step `frame` of the sitting loop, `LOGO_WIDTH`×`LOGO_HEIGHT` cells.
 fn drawn(frame: usize) -> Vec<Line<'static>> {
     let (rows, _) = LOOP[frame % LOOP.len()];
     let pixels: Vec<Vec<u8>> = rows.iter().map(|r| r.as_bytes().to_vec()).collect();
     half_blocks(&pixels)
 }
 
-/// Columns between the cat and the facts when they sit side by side.
+/// Columns between the owl and the facts when they sit side by side.
 const BESIDE_GAP: usize = 4;
 
 /// The facts block plus the logo, padded with blank rows so it fills `rows` and sits in the
-/// middle. The cat goes above the facts, or beside them on a short terminal, and is left out
+/// middle. The owl goes above the facts, or beside them on a short terminal, and is left out
 /// when there isn't room for either.
 pub fn screen(
     facts: Vec<Line<'static>>,
@@ -232,7 +243,7 @@ pub fn screen(
     out
 }
 
-/// The cat with the facts to its right, the facts centred against it.
+/// The owl with the facts to its right, the facts centred against it.
 fn beside(
     cat: Vec<Line<'static>>,
     cat_width: usize,
@@ -259,7 +270,7 @@ fn beside(
 /// Two pixels per cell. A cell with both halves coloured is a lower half block on the upper
 /// colour, never an upper one: terminals that take block glyphs from the font (Terminal.app among
 /// them) draw them a little low, and an upper block then shows a sliver of its background along
-/// the top of the cell, which across the cat reads as stray lines through the eyes and collar. A
+/// the top of the cell, which across the owl reads as stray lines through the eyes and collar. A
 /// lower block that sits low only nudges where the halves meet. Reverse video can't stand in for a
 /// lower block over an empty top: some terminals paint the reversed default background a shade off
 /// the window's. So a cell with only its top coloured keeps the upper block; those are almost all
@@ -360,25 +371,18 @@ mod tests {
         }
     }
 
-    /// The cell rows where `frame` differs from the cat sitting still.
+    /// The cell rows where `frame` differs from the owl sitting still.
     fn changed_rows(frame: usize) -> Vec<usize> {
         let (still, moved) = (drawn(0), drawn(frame));
         (0..LOGO_HEIGHT).filter(|&i| still[i] != moved[i]).collect()
     }
 
     #[test]
-    fn a_blink_only_changes_the_eyes() {
-        let changed = changed_rows(1);
-        assert!(!changed.is_empty());
-        assert!(changed.iter().all(|r| (3..=5).contains(r)), "{changed:?}");
-    }
-
-    #[test]
-    fn a_tail_flick_only_changes_the_tail() {
-        for frame in [3, 4] {
+    fn a_blink_or_a_look_only_changes_the_eyes() {
+        for frame in [1, 3, 5] {
             let changed = changed_rows(frame);
-            assert!(!changed.is_empty());
-            assert!(changed.iter().all(|&r| r >= 8), "{changed:?}");
+            assert!(!changed.is_empty(), "frame {frame}");
+            assert!(changed.iter().all(|r| (4..=8).contains(r)), "{frame}: {changed:?}");
         }
     }
 
@@ -387,7 +391,7 @@ mod tests {
         use std::time::Duration;
         let shut = (0..60_000u64)
             .step_by(10)
-            .filter(|&ms| frame_at(Duration::from_millis(ms)) == 1)
+            .filter(|&ms| matches!(frame_at(Duration::from_millis(ms)), 1 | 7))
             .count();
         assert_eq!(frame_at(Duration::ZERO), 0);
         assert!((100..300).contains(&shut), "{shut} of 6000 samples shut");
@@ -398,7 +402,7 @@ mod tests {
         let facts = vec![Line::raw("a"), Line::raw("b")];
         assert_eq!(screen(facts.clone(), 120, 60, 0).len(), 60);
         assert_eq!(screen(facts.clone(), 120, 20, 0).len(), 20);
-        // Too small for any cat: just the facts.
+        // Too small for any owl: just the facts.
         assert_eq!(screen(facts, 20, 4, 0).len(), 4);
     }
 
@@ -414,14 +418,14 @@ mod tests {
         let with_fact = text.iter().filter(|l| l.contains("fact")).count();
         assert_eq!(with_fact, 8);
         let fact_0 = text.iter().position(|l| l.contains("fact 0")).unwrap();
-        assert!(has_cat(&out[fact_0]), "the cat should be on the same rows");
+        assert!(has_owl(&out[fact_0]), "the owl should be on the same rows");
         assert!(out.iter().all(|l| line_width(l) <= 100));
         // Narrow and short: no room either way.
         let text_only = screen(facts, 30, 20, 0);
-        assert!(!text_only.iter().any(has_cat));
+        assert!(!text_only.iter().any(has_owl));
     }
 
-    fn has_cat(line: &Line) -> bool {
+    fn has_owl(line: &Line) -> bool {
         line.spans
             .iter()
             .any(|s| s.style.fg.is_some() || s.style.bg.is_some())

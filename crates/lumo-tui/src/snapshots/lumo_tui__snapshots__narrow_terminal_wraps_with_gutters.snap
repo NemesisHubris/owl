@@ -2,7 +2,8 @@
 source: crates/lumo-tui/src/snapshots.rs
 expression: t.text()
 ---
-[Version]   Lumo Code X.Y.Z
+[Version]   Owl X.Y.Z · unofficial fork
+of Lumo Code
 [Model]     lumo-lite · lumo ·
 U2L-encrypted to Lumo
 [Privacy]   off · /privacy on to mask
@@ -25,6 +26,6 @@ image · shift+tab mode · ctrl+c exit
   edge
 
 ────────────────────────────────────────
-› █ask Lumo to do something…
+› █ask Owl to do something…
 ────────────────────────────────────────
 lumo-lite · ask · 🔒 U2L · ⛓ 0

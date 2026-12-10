@@ -208,7 +208,7 @@ fn completion_steps(line: &Line) -> Option<Action> {
     if text == "the prompt is empty" {
         return Some(Box::new(|world: &mut World| {
             let s = world.get_mut::<Session>()?;
-            if !s.term.text().contains("ask Lumo to do something") {
+            if !s.term.text().contains("ask Owl to do something") {
                 return Err(Failure::new(format!(
                     "the prompt still holds text:\n{}",
                     s.term.text()

@@ -26,8 +26,9 @@ This file lists every change Owl makes to upstream Lumo Code, as GPL-3.0 section
 - `/resume` and `/new` start Owl again with the same flags (`relaunch` in `crates/lumo-cli/src/main.rs`; new `Exit::Relaunch`).
 - The slash menu matches names that merely contain the typed letters (three or more letters may be spread out, `rsm` finds `/resume`), lists names that start with them first, and underlines the matched letters.
 - Fixes taken from patches posted in upstream issues #2 (cursor panic on a full-width or non-breaking space), #3 (`context_window` in providers.json ignored) and #4 (`bash__output` stuck on a line over 30,000 bytes).
-- Commands that take a few fixed words now open a one-line-per-option list when typed bare: `/mode`, `/model`, `/privacy`, `/terse`, `/details`, `/theme`, `/sign`, `/sound`, `/pane`, and `/config` (a settings list that opens each one). Typing the option after the command works as before; shift+tab still cycles the mode.
+- Commands that take a few fixed words (`/mode`, `/permissions`, `/privacy`, `/terse`, `/details`, `/sign`, `/sound`, `/theme`, `/peers`, `/vet`, `/pane`) list their words under the prompt as you type, with what each does and the current one marked, like `/model` already did. Enter on a word runs the command. `/config` opens a settings screen (`crates/lumo-tui/src/settings.rs`): up and down, space to change, applied at once. Typing the whole command still works as before.
 - The privacy guard's "download the name model?" question is chosen with the arrow keys (yes, not now, never) instead of typing a word (`choose` in `crates/lumo-cli/src/privacy.rs`).
+- New start-up picture: a pixel-art owl on a branch (blinks and looks left and right) replaces the Lumo cat. The version line reads `Owl x.y.z · unofficial fork of Lumo Code`, and the prompt says `ask Owl to do something…`. Model names (`lumo-lite` and so on) and everything plugins read stay as they were.
 - Tests and snapshots for the menu and `/skills` were updated for the new behaviour.
 
 ## Build status

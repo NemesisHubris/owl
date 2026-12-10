@@ -341,6 +341,7 @@ pub struct App {
     servers_tx: Option<UnboundedSender<crate::connectors::Update>>,
     /// Owl's list overlay (`/resume`, `/skills`, ...), and what choosing a row does.
     picker: Option<(owl::PickerKind, crate::picker::Picker)>,
+    settings: Option<crate::settings::Settings>,
     /// The assistant's finished replies, newest last, for `/copy`.
     replies: Vec<String>,
     /// The reply being streamed.
@@ -479,6 +480,7 @@ impl App {
             servers: None,
             servers_tx: None,
             picker: None,
+            settings: None,
             replies: Vec::new(),
             reply: String::new(),
             pending_warning: None,
@@ -1676,8 +1678,9 @@ impl App {
         let mut rows = vec![(
             "Version",
             vec![
-                Span::styled("Lumo Code ", theme::bold().fg(theme::ACCENT)),
+                Span::styled("Owl ", theme::bold().fg(theme::ACCENT)),
                 Span::styled(env!("CARGO_PKG_VERSION"), theme::muted()),
+                Span::styled(" · unofficial fork of Lumo Code", theme::muted()),
             ],
         )];
         if let Some(a) = &self.account {
@@ -2404,6 +2407,18 @@ impl App {
             TermEvent::Key(_) | TermEvent::Mouse(_) | TermEvent::Paste(_) => self.seen(),
             _ => {}
         }
+        if let Some(st) = &mut self.settings {
+            if let TermEvent::Key(k) = ev {
+                match st.on_key(k) {
+                    crate::settings::Outcome::Stay => {}
+                    crate::settings::Outcome::Close => self.settings = None,
+                    crate::settings::Outcome::Set(cmd, value) => {
+                        self.command(&format!("/{cmd} {value}"))
+                    }
+                }
+            }
+            return;
+        }
         if let Some((kind, p)) = &mut self.picker {
             match ev {
                 TermEvent::Key(k) if k.kind != KeyEventKind::Release => match p.on_key(k) {
@@ -2626,7 +2641,9 @@ impl App {
         let mut extra = self.extra_items();
         extra.extend(self.template_items());
         let mut next =
-            complete::popup(text, cursor, index, &extra).or_else(|| self.model_popup(text, cursor));
+            complete::popup(text, cursor, index, &extra)
+                .or_else(|| self.model_popup(text, cursor))
+                .or_else(|| self.args_popup(text, cursor));
         if let (Some(n), Some(old)) = (&mut next, &self.popup)
             && old.kind == n.kind
             && old.range.0 == n.range.0
@@ -2673,6 +2690,96 @@ impl App {
             })
             .collect();
         Some(Popup::new(items, (start, end), PopupKind::Command, text))
+    }
+
+    /// The words a command takes, for `/privacy <on|off>` and the like, listed as you type, with
+    /// what each does. Owl addition, the same menu `/model` has.
+    fn args_popup(&self, text: &str, cursor: usize) -> Option<Popup> {
+        let (cmd, rest) = text.split_once(' ')?;
+        let start = cmd.len() + 1;
+        if cursor < start || rest.contains(char::is_whitespace) {
+            return None;
+        }
+        let end = text.len();
+        if cursor > end {
+            return None;
+        }
+        let onoff = |now: bool, on: &str, off: &str| {
+            vec![("on", on.to_string(), now), ("off", off.to_string(), !now)]
+        };
+        let info = self.info.as_ref();
+        let modes = |now: &str| {
+            [
+                ("ask", "asks before it edits files or runs commands"),
+                ("auto-edit", "edits files by itself, asks before commands"),
+                ("plan", "read-only: looks and plans, changes nothing"),
+                ("yolo", "never asks (only in a project you can restore)"),
+            ]
+            .map(|(m, d)| (m, d.to_string(), m == now))
+            .to_vec()
+        };
+        let options: Vec<(&str, String, bool)> = match cmd {
+            "/mode" | "/permissions" => modes(self.mode.as_str()),
+            "/privacy" => onoff(
+                info.is_some_and(|i| i.privacy_guard),
+                "mask emails, cards, keys and names before sending",
+                "send text as it is",
+            ),
+            "/terse" => onoff(info.is_some_and(|i| i.terse), "short replies, saves tokens", "full replies"),
+            "/details" => onoff(self.details, "show every tool call and its output", "fold them; ctrl+o shows one"),
+            "/sign" => onoff(lumo_tools::co_author::enabled(), "end commits with a Co-authored-by line", "no credit line"),
+            "/sound" => onoff(self.sound.is_on(), "ambient music, key ticks and a chime", "silent"),
+            "/theme" => {
+                let light = theme::light();
+                vec![
+                    ("dark", "for a dark terminal".to_string(), !light),
+                    ("light", "for a light terminal".to_string(), light),
+                    ("auto", "follow the terminal".to_string(), false),
+                ]
+            }
+            "/peers" => vec![
+                ("accept", "messages from other sessions go to the model, in every mode".to_string(), self.peers.inbound == crate::peers::Inbound::Accept),
+                ("hold", "they wait for you".to_string(), self.peers.inbound == crate::peers::Inbound::Hold),
+                ("refuse", "they aren't taken".to_string(), self.peers.inbound == crate::peers::Inbound::Refuse),
+                ("auto", "go to the model, but wait in yolo mode".to_string(), self.peers.inbound == crate::peers::Inbound::Auto),
+            ],
+            "/vet" => vec![("fix", "have the agent fix what it finds".to_string(), false)],
+            "/pane" => {
+                let mut v: Vec<(&str, String, bool)> = self
+                    .mods
+                    .panes()
+                    .iter()
+                    .map(|(n, t, _)| (n.as_str(), t.clone(), false))
+                    .collect();
+                if v.is_empty() {
+                    return None;
+                }
+                v.push(("off", "close the side pane".to_string(), false));
+                v
+            }
+            _ => return None,
+        };
+        let query = text[start..cursor].to_lowercase();
+        let options: Vec<_> = options
+            .into_iter()
+            .filter(|(name, ..)| name.contains(&query))
+            .collect();
+        if options.is_empty() {
+            return None;
+        }
+        // Start on the one in force, so a quick enter changes nothing by accident.
+        let now = options.iter().position(|o| o.2).unwrap_or(0);
+        let items: Vec<complete::Item> = options
+            .into_iter()
+            .map(|(name, detail, current)| complete::Item {
+                label: name.to_string(),
+                detail: if current { format!("{detail}  · now") } else { detail },
+                insert: name.to_string(),
+            })
+            .collect();
+        let mut popup = Popup::new(items, (start, end), PopupKind::Command, text);
+        popup.selected = now;
+        Some(popup)
     }
 
     /// Keys the completion popup consumes. Returns false to let the editor handle the key.
@@ -2723,7 +2830,8 @@ impl App {
                         .template(&item.insert)
                         .is_some_and(|t| t.takes_arguments());
                 match p.kind {
-                    PopupKind::Command if k.code == KeyCode::Enter && !takes_args => {
+                    // Picking a word for a command (`/privacy on`) runs it, as `/model max` does.
+                    PopupKind::Command if k.code == KeyCode::Enter && (!takes_args || p.range.0 > 0) => {
                         self.editor.replace(p.range, &item.insert);
                         self.submit(false);
                         return true;
@@ -3974,6 +4082,9 @@ impl App {
 
     /// What's drawn full screen over the conversation, if anything: the review, or the pager.
     pub fn overlay_view(&mut self, width: usize, height: usize) -> Option<crate::review::Frame> {
+        if let Some(st) = &self.settings {
+            return Some(st.render(width, height));
+        }
         if let Some((_, p)) = &self.picker {
             return Some(p.render(width, height));
         }
@@ -4957,7 +5068,7 @@ impl App {
         } else if self.running {
             "type to steer the agent…"
         } else {
-            "ask Lumo to do something…"
+            "ask Owl to do something…"
         };
         self.prompt_layout = (
             width,

@@ -18,6 +18,7 @@ mod pager;
 mod paste;
 mod peers;
 mod picker;
+mod settings;
 mod review;
 mod screen;
 mod search;
@@ -1029,10 +1030,6 @@ mod tests {
             app.on_input(Term::Key(KeyEvent::from(KeyCode::Enter)));
         };
         type_line(&mut app, "/model");
-        // Owl: a bare /model opens the model picker; Esc closes it without choosing.
-        assert!(app.overlay_view(80, 24).is_some(), "the model picker opens");
-        app.on_input(Term::Key(KeyEvent::from(KeyCode::Esc)));
-        assert!(app.overlay_view(80, 24).is_none());
         type_line(&mut app, "/model invalid");
         assert!(saved.lock().unwrap().is_empty());
         type_line(&mut app, "/model max");
