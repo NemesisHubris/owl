@@ -2780,12 +2780,8 @@ impl App {
         };
         let info = self.info.as_ref();
         let modes = |now: &str| {
-            [
-                ("ask", "asks before it edits files or runs commands"),
-                ("auto-edit", "edits files by itself, asks before commands"),
-                ("plan", "read-only: looks and plans, changes nothing"),
-                ("yolo", "never asks (only in a project you can restore)"),
-            ]
+            Mode::ALL
+                .map(|m| (m.as_str(), m.explain()))
             .map(|(m, d)| (m, d.to_string(), m == now))
             .to_vec()
         };
@@ -3240,7 +3236,7 @@ impl App {
                     ),
                     (
                         "shift+tab",
-                        "cycle permission mode: ask → auto-edit → plan → yolo",
+                        "cycle permission mode: ask → auto-edit → auto → plan → yolo",
                     ),
                     (
                         "esc",
@@ -4706,6 +4702,7 @@ impl App {
         let mode_style = match self.mode {
             Mode::Ask => theme::muted(),
             Mode::AutoEdit => Style::default().fg(theme::accent_soft()),
+            Mode::Auto => Style::default().fg(theme::ok()),
             Mode::Plan => Style::default().fg(theme::inline_code()),
             Mode::Yolo => Style::default()
                 .fg(theme::err())

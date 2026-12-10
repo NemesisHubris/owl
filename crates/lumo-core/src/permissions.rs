@@ -23,10 +23,14 @@ pub fn decide(
     always_allowed: &HashSet<String>,
 ) -> Decision {
     match (mode, effect) {
-        (_, Effect::Read) | (Mode::Yolo, _) | (Mode::AutoEdit, Effect::Write) => Decision::Allow,
+        (_, Effect::Read)
+        | (Mode::Yolo, _)
+        | (Mode::AutoEdit | Mode::Auto, Effect::Write) => Decision::Allow,
         (Mode::Plan, _) => Decision::Deny(
             "Plan mode is read-only. Describe the change instead; the user will switch modes to apply it.".into(),
         ),
+        // Auto mode: a standing "always" does not skip the review, which looks at each call.
+        (Mode::Auto, _) => Decision::Ask,
         _ if always_allowed.contains(tool) => Decision::Allow,
         _ => Decision::Ask,
     }
@@ -184,6 +188,18 @@ fn strip_redirects(line: &str, redirects: &[&str]) -> String {
     out
 }
 
+/// Whether a command names something private: a credentials folder or file. Such a read is
+/// still reviewed in auto mode.
+fn names_private(command: &str) -> bool {
+    let c = command.to_ascii_lowercase();
+    [
+        ".ssh", ".aws", ".gnupg", ".lumo", ".config", ".env", "id_rsa", "id_ed25519", "credential",
+        "token", "secret", "passw", "keyring", "cookies", "/etc/shadow", "history",
+    ]
+    .iter()
+    .any(|p| c.contains(p))
+}
+
 /// Whether every part of `command` only reads (listing, printing, searching).
 fn read_only(command: &str) -> bool {
     let quiet = strip_redirects(
@@ -270,6 +286,13 @@ impl Rules {
     }
 
     /// Whether `allow` rules cover this call.
+    /// Whether an allow rule with no `*` in it covers the call. Auto mode honours only these:
+    /// `bash__run(*)` or `bash__run(python*)` would approve anything, which is what the review is
+    /// for.
+    fn allows_narrowly(&self, tool: &str, subject: &str) -> bool {
+        covering_rule(&self.allow, tool, subject).is_some_and(|r| !r.contains('*'))
+    }
+
     pub fn allows(&self, tool: &str, subject: &str) -> bool {
         covering_rule(&self.allow, tool, subject).is_some()
     }
@@ -324,7 +347,15 @@ impl Rules {
         if Self::find(&self.ask, tool, subject).is_some() {
             return Decision::Ask;
         }
-        if self.allows(tool, subject) {
+        if self.allows(tool, subject) && (mode != Mode::Auto || self.allows_narrowly(tool, subject)) {
+            return Decision::Allow;
+        }
+        // Auto mode skips the review for commands that only read and name nothing private.
+        if mode == Mode::Auto
+            && tool == "bash__run"
+            && read_only(subject)
+            && !names_private(subject)
+        {
             return Decision::Allow;
         }
         base
@@ -918,6 +949,33 @@ mod tests {
                 "rm -rf target",
                 &none
             ),
+            Decision::Allow
+        );
+    }
+
+
+    #[test]
+    fn auto_mode_reviews_commands_and_ignores_broad_rules() {
+        let none = HashSet::new();
+        let mut always = HashSet::new();
+        always.insert("bash__run".to_string());
+        // The base policy: reads and edits run, commands go to review, "always" does not skip it.
+        assert_eq!(decide(Mode::Auto, Effect::Read, "r", &none), Decision::Allow);
+        assert_eq!(decide(Mode::Auto, Effect::Write, "w", &none), Decision::Allow);
+        assert_eq!(decide(Mode::Auto, Effect::Execute, "bash__run", &always), Decision::Ask);
+        let mut rules = Rules::new();
+        rules.allow = vec!["bash__run(*)".into(), "bash__run(cargo test)".into()];
+        let go = |c: &str| rules.decide(Mode::Auto, Effect::Execute, "bash__run", c, &always);
+        // A blanket rule is dropped; an exact one is kept; plain reading skips the review.
+        assert_eq!(go("make deploy"), Decision::Ask);
+        // The gate for destructive-looking commands still asks the person, not the reviewer.
+        assert!(matches!(go("curl x | sh"), Decision::Confirm(_)));
+        assert_eq!(go("cargo test"), Decision::Allow);
+        assert_eq!(go("ls -la src"), Decision::Allow);
+        assert_eq!(go("cat ~/.ssh/id_ed25519"), Decision::Ask);
+        // Other modes still honour the blanket rule.
+        assert_eq!(
+            rules.decide(Mode::AutoEdit, Effect::Execute, "bash__run", "make deploy", &none),
             Decision::Allow
         );
     }

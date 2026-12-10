@@ -4,6 +4,7 @@
 
 mod agent;
 pub mod ask;
+pub mod auto_review;
 pub mod changes;
 pub mod compaction;
 pub mod context;

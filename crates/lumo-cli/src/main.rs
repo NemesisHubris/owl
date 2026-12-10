@@ -137,7 +137,7 @@ struct Cli {
     #[arg(long, env = "LUMO_HARNESS")]
     harness: Option<String>,
 
-    /// Permission mode: ask, auto-edit, plan (read-only) or yolo (never ask; only in a project
+    /// Permission mode: ask, auto-edit, auto (a reviewer model judges each command), plan (read-only) or yolo (never ask; only in a project
     /// you can restore, as anything the agent reads could steer it into running something harmful).
     #[arg(long, default_value = "ask", value_parser = parse_mode)]
     mode: Mode,
@@ -156,7 +156,7 @@ struct Cli {
     full_auto: bool,
 
     /// Claude Code's names for the permission modes: default, acceptEdits, plan,
-    /// bypassPermissions (or Owl's own: ask, auto-edit, plan, yolo).
+    /// bypassPermissions (or Owl's own: ask, auto-edit, auto, plan, yolo).
     #[arg(long, value_name = "MODE", value_parser = parse_permission_mode)]
     permission_mode: Option<Mode>,
 
@@ -705,7 +705,7 @@ fn parse_permission_mode(s: &str) -> Result<Mode, String> {
         "acceptedits" => Ok(Mode::AutoEdit),
         "bypasspermissions" => Ok(Mode::Yolo),
         _ => parse_mode(s).map_err(|_| {
-            format!("`{s}` isn't a permission mode: use default, acceptEdits, plan, bypassPermissions, ask, auto-edit or yolo")
+            format!("`{s}` isn't a permission mode: use default, acceptEdits, plan, bypassPermissions, auto, ask, auto-edit or yolo")
         }),
     }
 }

@@ -15,6 +15,9 @@ pub enum Mode {
     Ask,
     /// Reads and edits run freely; commands ask.
     AutoEdit,
+    /// Reads and edits run freely; every other action is first judged by a second model call that
+    /// sees only what the user typed and the action (Owl addition).
+    Auto,
     /// Read-only: edits and commands are refused.
     Plan,
     /// Everything runs without asking.
@@ -22,14 +25,26 @@ pub enum Mode {
 }
 
 impl Mode {
-    pub const ALL: [Mode; 4] = [Mode::Ask, Mode::AutoEdit, Mode::Plan, Mode::Yolo];
+    pub const ALL: [Mode; 5] = [Mode::Ask, Mode::AutoEdit, Mode::Auto, Mode::Plan, Mode::Yolo];
 
     pub fn as_str(self) -> &'static str {
         match self {
             Mode::Ask => "ask",
             Mode::AutoEdit => "auto-edit",
+            Mode::Auto => "auto",
             Mode::Plan => "plan",
             Mode::Yolo => "yolo",
+        }
+    }
+
+    /// What the mode does, in a short plain sentence for menus and settings.
+    pub fn explain(self) -> &'static str {
+        match self {
+            Mode::Ask => "asks before it edits files or runs commands",
+            Mode::AutoEdit => "edits files by itself, asks before running commands",
+            Mode::Auto => "edits files itself; a second model checks each command, asks you if unsure",
+            Mode::Plan => "read-only: looks and plans, changes nothing",
+            Mode::Yolo => "never asks; use it only in a project you can restore",
         }
     }
 
@@ -54,7 +69,7 @@ impl std::str::FromStr for Mode {
         Self::ALL
             .into_iter()
             .find(|m| m.as_str() == s)
-            .ok_or_else(|| format!("unknown mode `{s}` (ask, auto-edit, plan, yolo)"))
+            .ok_or_else(|| format!("unknown mode `{s}` (ask, auto-edit, auto, plan, yolo)"))
     }
 }
 

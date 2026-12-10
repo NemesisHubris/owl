@@ -16,6 +16,8 @@ pub struct Setting {
     pub command: &'static str,
     pub label: &'static str,
     pub hint: &'static str,
+    /// A sentence for each value, shown instead of `hint` while that value is the current one.
+    pub notes: Vec<&'static str>,
     pub values: Vec<String>,
     pub at: usize,
     /// The value when the panel opened, so closing applies only what changed.
@@ -110,7 +112,7 @@ impl Settings {
                 Span::styled(format!("{:<value_w$}", sanitize(value)), st),
             ];
             if on {
-                spans.push(Span::styled(r.hint, theme::muted()));
+                spans.push(Span::styled(r.notes.get(r.at).copied().unwrap_or(r.hint), theme::muted()));
             }
             out.push(truncate(Line::from(spans), width));
         }
@@ -131,8 +133,8 @@ mod tests {
 
     fn rows() -> Vec<Setting> {
         vec![
-            Setting { command: "privacy", label: "Privacy guard", hint: "", values: vec!["off".into(), "on".into()], at: 0, start: 0 },
-            Setting { command: "theme", label: "Theme", hint: "", values: vec!["dark".into(), "light".into(), "auto".into()], at: 0, start: 0 },
+            Setting { command: "privacy", label: "Privacy guard", hint: "", values: vec!["off".into(), "on".into()], at: 0, start: 0, notes: vec![] },
+            Setting { command: "theme", label: "Theme", hint: "", values: vec!["dark".into(), "light".into(), "auto".into()], at: 0, start: 0, notes: vec![] },
         ]
     }
 

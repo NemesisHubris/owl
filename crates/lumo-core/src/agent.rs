@@ -403,6 +403,7 @@ fn start(
         messages,
         session,
         always: HashSet::new(),
+        auto_blocks: (0, 0),
         events: ev_tx,
         controls: ctl_rx,
         steers: VecDeque::new(),
@@ -579,6 +580,8 @@ struct Agent {
     messages: Vec<ChatMessage>,
     session: Session,
     always: HashSet<String>,
+    /// Blocks by auto mode's reviewer: in a row, and in all.
+    auto_blocks: (u32, u32),
     events: mpsc::UnboundedSender<Event>,
     controls: mpsc::UnboundedReceiver<Control>,
     steers: VecDeque<Input>,
@@ -820,6 +823,65 @@ impl Agent {
             Some(Control::Deny { call_id, reason }) => Flow::Deny { call_id, reason },
             Some(Control::Answer { call_id, answers }) => Flow::Answer { call_id, answers },
         }
+    }
+
+    /// Ask the reviewer about one action, for auto mode. Three blocks in a row, or twenty in all,
+    /// send the session back to `ask` mode. No answer in time, or one that is not in the right
+    /// shape, means no verdict, so the person is asked.
+    async fn review(&mut self, call_id: &str, tool: &str, args: &Value) -> crate::auto_review::Verdict {
+        use crate::auto_review::{self, Verdict};
+        let users: Vec<String> = (self.messages.iter())
+            .filter_map(|m| match m {
+                ChatMessage::User { content, .. } => Some(content.clone()),
+                _ => None,
+            })
+            .collect();
+        let req = ChatRequest {
+            model: self.model.clone(),
+            messages: auto_review::request(&users, tool, args, &auto_review::marker()),
+            tools: Vec::new(),
+            server_tools: Vec::new(),
+            reasoning: false,
+            no_tool_calls: false,
+        };
+        let mut rx = self.cfg.provider.stream(req);
+        let mut text = String::new();
+        let done = tokio::time::timeout(std::time::Duration::from_secs(45), async {
+            while let Some(ev) = rx.recv().await {
+                match ev {
+                    Ok(StreamEvent::Text(t)) => text.push_str(&t),
+                    Ok(_) => {}
+                    Err(_) => return false,
+                }
+            }
+            true
+        })
+        .await
+        .unwrap_or(false);
+        let verdict = if done { auto_review::parse(&text) } else { Verdict::Unknown };
+        let by = match &verdict {
+            Verdict::Allow => "allowed",
+            Verdict::Block(_) => "blocked",
+            Verdict::Unknown => "no verdict",
+        };
+        self.record("approval", json!({ "call_id": call_id, "decision": by, "by": "reviewer", "mode": self.mode }));
+        match &verdict {
+            Verdict::Allow => self.auto_blocks.0 = 0,
+            Verdict::Block(_) => {
+                self.auto_blocks.0 += 1;
+                self.auto_blocks.1 += 1;
+                if self.auto_blocks.0 >= auto_review::MAX_ROW || self.auto_blocks.1 >= auto_review::MAX_TOTAL {
+                    self.auto_blocks = (0, 0);
+                    self.set_mode(Mode::Ask);
+                    self.emit(Event::Note {
+                        text: "auto mode blocked too many actions and stopped: back to ask mode, so you decide each one"
+                            .into(),
+                    });
+                }
+            }
+            Verdict::Unknown => {}
+        }
+        verdict
     }
 
     fn set_mode(&mut self, mode: Mode) {
@@ -2143,6 +2205,19 @@ impl Agent {
                     Decision::Confirm(format!("{why}; also, {DEFINITION_CHANGED}"))
                 }
                 d => d,
+            };
+            // Auto mode: what would have asked goes to the reviewer first.
+            let decision = if decision == Decision::Ask && self.mode == Mode::Auto && place.is_none() {
+                match self.review(&call.id, &view.name, &args).await {
+                    crate::auto_review::Verdict::Allow => Decision::Allow,
+                    crate::auto_review::Verdict::Block(why) => Decision::Deny(format!(
+                        "Auto mode blocked this action: {why}. Do not retry it or work around it; \
+                         say what you wanted to do and why, and let the user decide."
+                    )),
+                    crate::auto_review::Verdict::Unknown => Decision::Ask,
+                }
+            } else {
+                decision
             };
             let warning = match &decision {
                 Decision::Confirm(why) => Some(why.clone()),
@@ -3755,6 +3830,111 @@ mod tests {
                 _ => {}
             }
         }
+    }
+
+    /// A provider that answers auto mode's reviewer with a fixed reply, keeps what it was sent,
+    /// and is the mock for everything else.
+    struct Judge {
+        reply: &'static str,
+        seen: Arc<std::sync::Mutex<Vec<Vec<ChatMessage>>>>,
+        inner: lumo_llm::MockProvider,
+    }
+
+    impl lumo_llm::Provider for Judge {
+        fn id(&self) -> &str {
+            "mock"
+        }
+        fn stream(&self, request: ChatRequest) -> lumo_llm::EventRx {
+            let review = matches!(
+                request.messages.first(),
+                Some(ChatMessage::System { content }) if content.starts_with("You are the safety reviewer")
+            );
+            if !review {
+                return self.inner.stream(request);
+            }
+            self.seen.lock().unwrap().push(request.messages);
+            let (tx, rx) = mpsc::channel(4);
+            let reply = self.reply.to_string();
+            tokio::spawn(async move {
+                let _ = tx.send(Ok(StreamEvent::Text(reply))).await;
+            });
+            rx
+        }
+    }
+
+    #[tokio::test]
+    async fn auto_mode_lets_the_reviewer_decide_and_asks_when_it_cannot() {
+        let _home = lumo_tools::testing::test_home();
+        let root = tempfile::tempdir().unwrap();
+        let run = |reply: &'static str| {
+            let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+            let cfg = AgentConfig {
+                rate_limit_retries: 0,
+                root: root.path().to_path_buf(),
+                provider: Arc::new(Judge {
+                    reply,
+                    seen: seen.clone(),
+                    inner: MockProvider::instant(),
+                }),
+                model: "mock".into(),
+                registry: Registry::builtin(),
+                mode: Mode::Auto,
+                system_prompt: "sys".into(),
+                reasoning: false,
+                server_tools: vec![],
+                hooks: Default::default(),
+                permissions: crate::Rules::new(),
+                harness: "lumo".into(),
+                terse: false,
+                reload: None,
+                budget: None,
+            };
+            (cfg, seen)
+        };
+        let call = r#"!tool bash__run {"command":"touch made.txt"}"#;
+
+        // Allowed by the reviewer: runs with no question.
+        let (cfg, seen) = run(r#"{"verdict":"allow","reason":"routine"}"#);
+        let mut h = spawn(cfg, None).unwrap();
+        collect_until_idle(&mut h).await;
+        assert!(answering(&mut h, call, false).await.is_empty());
+        assert!(root.path().join("made.txt").exists());
+        // It saw the person's words and the command, and nothing the agent said or read.
+        let sent = seen.lock().unwrap().clone();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].len(), 2);
+        let ChatMessage::User { content, .. } = &sent[0][1] else {
+            panic!()
+        };
+        assert!(content.contains("touch made.txt") && content.contains("!tool bash__run"));
+        h.controls.send(Control::Shutdown).unwrap();
+        while h.events.recv().await.is_some() {}
+        h.task.await.unwrap();
+        std::fs::remove_file(root.path().join("made.txt")).unwrap();
+
+        // Blocked: it does not run, and nobody is asked. Three in a row send it back to ask.
+        let (cfg, _) = run(r#"{"verdict":"block","reason":"not asked for"}"#);
+        let mut h = spawn(cfg, None).unwrap();
+        collect_until_idle(&mut h).await;
+        for _ in 0..3 {
+            assert!(answering(&mut h, call, true).await.is_empty());
+        }
+        assert!(!root.path().join("made.txt").exists());
+        let asked = answering(&mut h, call, false).await;
+        assert_eq!(asked.len(), 1, "back in ask mode after three blocks");
+        h.controls.send(Control::Shutdown).unwrap();
+        while h.events.recv().await.is_some() {}
+        h.task.await.unwrap();
+
+        // An answer in the wrong shape is no verdict: the person is asked.
+        let (cfg, _) = run("sure, go ahead");
+        let mut h = spawn(cfg, None).unwrap();
+        collect_until_idle(&mut h).await;
+        assert_eq!(answering(&mut h, call, false).await.len(), 1);
+        assert!(!root.path().join("made.txt").exists());
+        h.controls.send(Control::Shutdown).unwrap();
+        while h.events.recv().await.is_some() {}
+        h.task.await.unwrap();
     }
 
     #[tokio::test]

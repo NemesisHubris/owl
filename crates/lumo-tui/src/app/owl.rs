@@ -316,12 +316,7 @@ impl App {
     }
 
     fn pick_permissions(&mut self) {
-        let rows = [
-            ("ask", "asks before it edits files or runs commands"),
-            ("auto-edit", "edits files by itself, asks before commands"),
-            ("plan", "read-only: looks and plans, changes nothing"),
-            ("yolo", "never asks (only in a project you can restore)"),
-        ]
+        let rows = Mode::ALL.map(|m| (m.as_str(), m.explain()))
         .iter()
         .map(|(m, d)| Row {
             id: m.to_string(),
@@ -374,14 +369,14 @@ impl App {
         let onoff = |now: bool| usize::from(now);
         let privacy = self.info.as_ref().is_some_and(|i| i.privacy_guard);
         let terse = self.info.as_ref().is_some_and(|i| i.terse);
-        let modes = strs(&["ask", "auto-edit", "plan", "yolo"]);
+        let modes: Vec<String> = Mode::ALL.iter().map(|m| m.as_str().to_string()).collect();
         let themes = strs(&["dark", "light", "auto"]);
         let flip = || strs(&["off", "on"]);
         let mut rows = Vec::new();
         if !self.models.is_empty() {
             let ids: Vec<String> = self.models.iter().map(|m| m.id.clone()).collect();
             let now = self.models.iter().position(|m| m.answers_to(&self.model)).unwrap_or(0);
-            rows.push(Setting { command: "model", label: "Model", hint: "the model that answers", values: ids, at: now, start: 0 });
+            rows.push(Setting { command: "model", label: "Model", hint: "the model that answers", values: ids, at: now, start: 0, notes: vec![] });
         }
         rows.push(Setting {
             command: "mode",
@@ -389,20 +384,26 @@ impl App {
             hint: "how much it may do without asking",
             at: at(&modes, self.mode.as_str()),
             start: 0,
+            notes: Mode::ALL.iter().map(|m| m.explain()).collect(),
             values: modes,
         });
-        rows.push(Setting { command: "privacy", label: "Privacy guard", hint: "mask emails, cards, keys and names before sending", values: flip(), at: onoff(privacy), start: 0 });
-        rows.push(Setting { command: "terse", label: "Short replies", hint: "fewer words, fewer tokens", values: flip(), at: onoff(terse), start: 0 });
-        rows.push(Setting { command: "details", label: "Tool call details", hint: "show every tool call and its output", values: flip(), at: onoff(self.details), start: 0 });
+        rows.push(Setting { command: "privacy", label: "Privacy guard", hint: "mask emails, cards, keys and names before sending", values: flip(), at: onoff(privacy), start: 0, notes: vec![] });
+        rows.push(Setting { command: "terse", label: "Short replies", hint: "fewer words, fewer tokens", values: flip(), at: onoff(terse), start: 0, notes: vec![] });
+        rows.push(Setting { command: "details", label: "Tool call details", hint: "show every tool call and its output", values: flip(), at: onoff(self.details), start: 0, notes: vec![] });
         rows.push(Setting {
             command: "theme",
             label: "Theme",
             hint: "colours for a dark or light terminal",
             at: at(&themes, if theme::light() { "light" } else { "dark" }),
             start: 0,
+            notes: vec![
+                "text colours for a dark terminal",
+                "text colours for a light terminal",
+                "follow the terminal's own background",
+            ],
             values: themes,
         });
-        rows.push(Setting { command: "sign", label: "Sign commits", hint: "end commits with a Co-authored-by line", values: flip(), at: onoff(lumo_tools::co_author::enabled()), start: 0 });
+        rows.push(Setting { command: "sign", label: "Sign commits", hint: "end commits with a Co-authored-by line", values: flip(), at: onoff(lumo_tools::co_author::enabled()), start: 0, notes: vec![] });
         self.settings = Some(Settings::new(rows));
     }
 

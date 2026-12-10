@@ -475,6 +475,7 @@ fn mode_name(m: Mode) -> &'static str {
     match m {
         Mode::Ask => "Ask",
         Mode::AutoEdit => "Auto-edit",
+        Mode::Auto => "Auto",
         Mode::Plan => "Plan",
         Mode::Yolo => "Yolo",
     }
@@ -484,6 +485,7 @@ fn mode_description(m: Mode) -> &'static str {
     match m {
         Mode::Ask => "Reads run freely; edits and commands ask",
         Mode::AutoEdit => "Reads and edits run freely; commands ask",
+        Mode::Auto => "Reads and edits run freely; a reviewer model judges the rest",
         Mode::Plan => "Read-only: edits and commands are refused",
         Mode::Yolo => "Everything runs without asking",
     }
