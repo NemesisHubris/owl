@@ -2,10 +2,10 @@
 source: crates/lumo-tui/src/snapshots.rs
 expression: "plain.join(\"\\n\")"
 ---
-[Session]   0f1e2d3c · signed with a1b2c3d4
-[Context]   none yet · /memory /skills /extensions
-[Keys]      /help · @ files · ctrl+v image · shift+tab mode · ctrl+c
-exit
+shift+tab to change mode
+
+
+
 
 
 
@@ -20,4 +20,4 @@ exit
   +41 more
 › /
 ────────────────────────────────────────────────────────────────────────
-lumo-lite · ask · 🔒 U2L · ⛓ 0                    shift+tab mode · /help
+lumo-lite · ask · U2L encrypted · 0 steps         shift+tab mode · /help

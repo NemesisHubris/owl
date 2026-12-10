@@ -199,7 +199,7 @@ fn splash_shows_the_account_and_plan() {
     let rows: Vec<String> = commit.iter().map(|l| crate::text::plain(l)).collect();
     assert!(
         rows.iter()
-            .any(|l| l.contains("[Account]") && l.contains("ada@proton.me · Lumo Plus")),
+            .any(|l| l.contains("ada@proton.me · Lumo Plus")),
         "{rows:?}"
     );
 }
@@ -814,7 +814,7 @@ fn the_status_line_says_when_privacy_mode_is_on() {
             ..info()
         },
     });
-    let on = "🔒 U2L · \u{1F6E1}\u{FE0F} Privacy mode on";
+    let on = "U2L encrypted · Privacy mode on";
     assert!(t.text().contains(on), "{}", t.text());
     assert!(!t.text().contains("Advanced Privacy mode on"));
     t.event(Event::PrivacyChanged { on: false });
@@ -839,7 +839,7 @@ fn privacy_mode_says_when_a_model_is_used() {
     );
     let text = t.text();
     assert!(
-        text.contains("🔒 U2L · \u{1F6E1}\u{FE0F} Advanced Privacy mode on"),
+        text.contains("U2L encrypted · Advanced Privacy mode on"),
         "{text}"
     );
     assert!(text.contains("Advanced Privacy mode on"), "{text}");
@@ -891,7 +891,7 @@ fn splash_screen() {
 }
 
 #[test]
-fn the_splash_cat_blinks_and_flicks_its_tail() {
+fn the_splash_owl_blinks() {
     use std::time::Duration;
     let mut t = Term::sized(100, 40);
     let mut at = |ms: u64| {
@@ -899,11 +899,9 @@ fn the_splash_cat_blinks_and_flicks_its_tail() {
         t.frame();
         t.text()
     };
-    let (still, blink, flick) = (at(1000), at(1550), at(2900));
+    let (still, blink) = (at(1000), at(1850));
     assert_ne!(still, blink, "the eyes should shut");
-    assert_ne!(still, flick, "the tail should move");
-    assert_ne!(blink, flick);
-    assert_eq!(at(6100), still, "the loop should start again");
+    assert_eq!(at(6300), still, "the loop should start again");
 }
 
 #[test]
@@ -919,7 +917,7 @@ fn start_up_notices_dont_stop_the_cat() {
         t.frame();
         t.text()
     };
-    let (still, blink) = (at(1000), at(1550));
+    let (still, blink) = (at(1000), at(1850));
     assert_ne!(still, blink);
     assert!(still.contains("couldn't connect"), "{still}");
 
@@ -932,7 +930,7 @@ fn start_up_notices_dont_stop_the_cat() {
     let after = t.text();
     assert_eq!(after.matches("couldn't connect").count(), 1, "{after}");
     let (cat, note, hi) = (
-        after.find("[Version]").unwrap(),
+        after.find("unofficial fork of Lumo Code").unwrap(),
         after.find("couldn't connect").unwrap(),
         after.find("▌ hi").unwrap(),
     );
@@ -968,7 +966,7 @@ fn the_splash_says_mcp_servers_are_connecting_until_they_are() {
         let (commit, live, _) = app.view(100, 40);
         (commit.iter().chain(live.iter()))
             .map(|l| crate::text::plain(l))
-            .find(|l| l.contains("[Context]"))
+            .find(|l| l.contains("Loaded:"))
             .unwrap_or_default()
     };
     app.on_event(Event::Session { info: info() });
@@ -1001,13 +999,13 @@ fn the_splash_stays_live_until_something_else_is_shown() {
     t.event(Event::Idle);
     assert!(!t.app.animating());
     let after = t.text();
-    assert_eq!(after.matches("[Version]").count(), 1);
+    assert_eq!(after.matches("unofficial fork of Lumo Code").count(), 1);
     let cat = |s: &str| {
         s.lines()
             .filter(|l| l.contains('▀') || l.contains('▄'))
             .count()
     };
-    assert_eq!(cat(&before), cat(&after));
+    assert_eq!(cat(&before), cat(&after), "{before}\n=====\n{after}");
     assert!(after.contains("▌ hi"), "{after}");
 }
 

@@ -398,6 +398,9 @@ pub async fn run(
                     (Some(Ok(Event::Mouse(m))), Some(v)) if mouse && !reviewing => {
                         app.seen();
                         let mut text = v.on_mouse(m);
+                        if let Some(cmd) = v.take_button() {
+                            app.click_button(cmd);
+                        }
                         if let Some((kind, row, col)) = v.take_prompt_mouse() {
                             text = app.prompt_mouse(kind, row, col);
                         }

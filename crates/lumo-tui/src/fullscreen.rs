@@ -88,6 +88,10 @@ pub struct View {
     prompt_drag: bool,
     /// A mouse event on the prompt, at its row and column, for the app.
     prompt_event: Option<(MouseEventKind, usize, usize)>,
+    /// Buttons in the transcript: their row in `rows` plus live, their columns and the command.
+    buttons: Vec<(usize, std::ops::Range<usize>, &'static str)>,
+    /// A button was clicked since the last call.
+    button_clicked: Option<&'static str>,
 }
 
 impl View {
@@ -276,8 +280,10 @@ impl View {
         }
         self.live.clear();
         self.live_fold = None;
+        let mut starts = Vec::new();
         for (i, l) in live.body.iter().enumerate() {
             let row = self.rows.len() + self.live.len();
+            starts.push(row);
             self.live.extend(wrap_rows(l, width));
             if live.fold.as_ref().is_some_and(|f| f.contains(&i)) {
                 let end = self.rows.len() + self.live.len();
@@ -285,6 +291,11 @@ impl View {
                 self.live_fold = Some(start..end);
             }
         }
+        self.buttons = live
+            .buttons
+            .iter()
+            .filter_map(|(i, cols, cmd)| starts.get(*i).map(|row| (*row, cols.clone(), *cmd)))
+            .collect();
         let mut bottom = live.bottom;
         let mut cursor = live.cursor;
         let room = height.saturating_sub(1).max(1);
@@ -368,6 +379,11 @@ impl View {
         (out, cursor)
     }
 
+    /// The command of the button clicked since the last call.
+    pub fn take_button(&mut self) -> Option<&'static str> {
+        self.button_clicked.take()
+    }
+
     /// A mouse event on the prompt since the last call, at its row and column there.
     pub fn take_prompt_mouse(&mut self) -> Option<(MouseEventKind, usize, usize)> {
         self.prompt_event.take()
@@ -391,6 +407,16 @@ impl View {
             self.selection = None;
             let at = in_prompt.clamp(0, rows.saturating_sub(1) as isize) as usize;
             self.prompt_event = Some((m.kind, at, col));
+            return None;
+        }
+        if pressed
+            && let Some(cmd) = self
+                .buttons
+                .iter()
+                .find(|(r, cols, _)| *r == self.shown + row && cols.contains(&col))
+                .map(|b| b.2)
+        {
+            self.button_clicked = Some(cmd);
             return None;
         }
         match m.kind {
@@ -722,6 +748,7 @@ mod tests {
             fold: None,
             bottom: vec![Line::from("› "), Line::from("status")],
             cursor: Some((0, 2)),
+            buttons: vec![],
         }
     }
 

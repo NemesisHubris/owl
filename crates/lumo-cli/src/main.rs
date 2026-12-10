@@ -45,23 +45,26 @@ pub(crate) use lumo_tools::testing::ENV_LOCK as TEST_ENV;
 
 const EXAMPLES: &str = "\
 Examples:
-  lumo setup                        sign in to Proton, or use your own Claude, OpenAI or other key
-  lumo login                        sign in; sessions are then saved to your Lumo account
-  lumo                              start the interactive UI in this directory
-  lumo \"fix the failing test\"       start with a first prompt
-  lumo -p \"summarise src/\"          one-shot: print the reply and exit
-  lumo -c                           continue the latest session here
-  lumo -r 0f1e --fork-session       branch an earlier session instead of appending to it
-  lumo models --json                list available models for scripts
-  lumo --provider ollama -m qwen3   use a local model
-  lumo --harness qwen               the prompt and tools Qwen coder models were trained with
-  lumo verify                       check the latest session's signatures and files
-  lumo insights --since 24h --apply learn from the last day's sessions (cron-friendly)
-  lumo hunt                         watch for errors through your MCP servers (sets up first)
-  lumo keys create ci --days 30     make an API key for LUMO_API_KEY
-  lumo plugin add github:org/repo   add a plugin (MCP servers, hooks, tools, skills)
-  lumo acp                          be the coding agent of an editor that speaks ACP, e.g. Zed
-  lumo update                       update to the latest release
+  owl setup                         sign in to Proton, or use your own Claude, OpenAI or other key
+  owl login                         sign in; sessions are then saved to your Lumo account
+  owl                               start the interactive UI in this directory
+  owl \"fix the failing test\"      start with a first prompt
+  owl -p \"summarise src/\"         one-shot: print the reply and exit
+  owl -c                            continue the latest session here
+  owl -r 0f1e --fork-session        branch an earlier session instead of appending to it
+  owl models --json                 list available models for scripts
+  owl --provider ollama -m qwen3    use a local model
+  owl --harness qwen                the prompt and tools Qwen coder models were trained with
+  owl verify                        check the latest session's signatures and files
+  owl insights --since 24h --apply  learn from the last day's sessions (cron-friendly)
+  owl hunt                          watch for errors through your MCP servers (sets up first)
+  owl keys create ci --days 30      make an API key for LUMO_API_KEY
+  owl plugin add github:org/repo    add a plugin (MCP servers, hooks, tools, skills)
+  owl acp                           be the coding agent of an editor that speaks ACP, e.g. Zed
+  owl update                        (Owl never updates itself: rebuild it from its own source)
+  owl --yolo                        never ask before editing or running (also --dangerously-skip-permissions)
+  owl --full-auto                   edit files without asking, still ask before commands
+  owl --permission-mode plan        Claude Code's names for the modes: default, acceptEdits, plan, bypassPermissions
 
 Environment:
   LUMO_API_KEY      Lumo API key, for CI where you can't `lumo login`; `lumo keys create`
@@ -101,7 +104,7 @@ struct Cli {
     print: Option<String>,
 
     /// Output format for --print.
-    #[arg(long, value_enum, default_value_t = Output::Text)]
+    #[arg(long, visible_alias = "output-format", value_enum, default_value_t = Output::Text)]
     output: Output,
 
     /// Continue the most recent session in this directory.
@@ -138,6 +141,29 @@ struct Cli {
     /// you can restore, as anything the agent reads could steer it into running something harmful).
     #[arg(long, default_value = "ask", value_parser = parse_mode)]
     mode: Mode,
+
+    /// Same as `--mode yolo`: never ask. Only in a project you can restore. (Owl: the names
+    /// Claude Code and Codex use, `--dangerously-skip-permissions` and
+    /// `--dangerously-bypass-approvals-and-sandbox`, work too.)
+    #[arg(
+        long,
+        visible_aliases = ["dangerously-skip-permissions", "dangerously-bypass-approvals-and-sandbox"],
+    )]
+    yolo: bool,
+
+    /// Same as `--mode auto-edit`: edits files by itself, still asks before running commands.
+    #[arg(long)]
+    full_auto: bool,
+
+    /// Claude Code's names for the permission modes: default, acceptEdits, plan,
+    /// bypassPermissions (or Owl's own: ask, auto-edit, plan, yolo).
+    #[arg(long, value_name = "MODE", value_parser = parse_permission_mode)]
+    permission_mode: Option<Mode>,
+
+    /// How hard to think. Lumo thinks on or off, so low, medium, high, xhigh and max all turn
+    /// `--reasoning` on, and `off` leaves it off.
+    #[arg(long, value_name = "LEVEL", value_parser = parse_effort)]
+    effort: Option<bool>,
 
     /// Override the provider's OpenAI-compatible base URL (`/chat/completions` is appended).
     #[arg(long, global = true)]
@@ -178,7 +204,7 @@ struct Cli {
     context_window: Option<u64>,
 
     /// Let Lumo use its server-side web search.
-    #[arg(long)]
+    #[arg(long, visible_alias = "search")]
     web_search: bool,
 
     /// Keep this session on this machine, even when signed in.
@@ -196,7 +222,7 @@ struct Cli {
     mouse_selection: MouseSelection,
 
     /// Workspace root (defaults to the current directory).
-    #[arg(short = 'C', long, value_name = "DIR", global = true)]
+    #[arg(short = 'C', long, visible_alias = "cd", value_name = "DIR", global = true)]
     cwd: Option<PathBuf>,
 }
 
@@ -672,6 +698,27 @@ fn parse_mode(s: &str) -> Result<Mode, String> {
     s.parse()
 }
 
+/// Claude Code's `--permission-mode` words, then Owl's own.
+fn parse_permission_mode(s: &str) -> Result<Mode, String> {
+    match s.to_ascii_lowercase().replace(['-', '_'], "").as_str() {
+        "default" => Ok(Mode::Ask),
+        "acceptedits" => Ok(Mode::AutoEdit),
+        "bypasspermissions" => Ok(Mode::Yolo),
+        _ => parse_mode(s).map_err(|_| {
+            format!("`{s}` isn't a permission mode: use default, acceptEdits, plan, bypassPermissions, ask, auto-edit or yolo")
+        }),
+    }
+}
+
+/// `--effort`: whether it turns thinking on.
+fn parse_effort(s: &str) -> Result<bool, String> {
+    match s.to_ascii_lowercase().as_str() {
+        "off" | "none" => Ok(false),
+        "low" | "medium" | "high" | "xhigh" | "max" => Ok(true),
+        _ => Err(format!("`{s}` isn't an effort level: use off, low, medium, high, xhigh or max")),
+    }
+}
+
 /// CLI/environment values win over the user's saved preferences.
 fn apply_preferences(cli: &mut Cli, home: &std::path::Path) -> Result<()> {
     #[derive(Default, serde::Deserialize)]
@@ -941,6 +988,21 @@ fn main() -> std::process::ExitCode {
 
 fn lumo_main() -> Result<()> {
     let mut cli = Cli::parse();
+    // Owl: the shortcuts other agents use for the permission mode, the strongest last.
+    if let Some(m) = cli.permission_mode {
+        cli.mode = m;
+    }
+    if cli.full_auto {
+        cli.mode = Mode::AutoEdit;
+    }
+    if cli.yolo {
+        cli.mode = Mode::Yolo;
+    }
+    match cli.effort {
+        Some(true) => cli.reasoning = true,
+        Some(false) => cli.reasoning = false,
+        None => {}
+    }
     // Without an absolute home, the user's settings would be read from the project.
     let home = lumo_tools::try_lumo_home().map_err(anyhow::Error::msg)?;
     if std::env::var_os("LUMO_HOME").is_some_and(|v| v != home.as_os_str()) {

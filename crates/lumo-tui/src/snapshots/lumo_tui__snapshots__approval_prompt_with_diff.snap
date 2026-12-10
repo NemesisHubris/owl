@@ -2,14 +2,14 @@
 source: crates/lumo-tui/src/snapshots.rs
 expression: t.text()
 ---
-[Version]   Owl X.Y.Z · unofficial fork of Lumo Code
-[Model]     lumo-lite · lumo · U2L-encrypted to Lumo
-[Privacy]   off · /privacy on to mask personal data
-[Project]   /work/demo
-[Session]   0f1e2d3c · signed with a1b2c3d4
-[Context]   none yet · /memory /skills /extensions
-[Keys]      /help · @ files · ctrl+v image · shift+tab mode · ctrl+c
-exit
+  ▄▄▄▄▄▄▄▄▄▄▄▄    Owl X.Y.Z · unofficial fork of Lumo Code
+  ▄▄▄▄▄▄▄▄▄▄▄▄    lumo-lite · U2L-encrypted to Lumo
+   ▄   ▄▄   ▄     /work/demo
+   ▄ ▄    ▄ ▄     Privacy guard off · /privacy on to mask personal data
+   ▄▄▀▄▄▄▄▀▄▄     session 0f1e2d3c
+
+/help for commands · @ to add files · ctrl+v to paste an image ·
+shift+tab to change mode
 ╭─ Allow Edit? ─────────────────────────────────────────────────────────
 │ src/lib.rs
 │ 1   pub fn add(a: i32, b: i32) -> i32 {
@@ -21,4 +21,4 @@ exit
 ────────────────────────────────────────────────────────────────────────
 › waiting for your approval above
 ────────────────────────────────────────────────────────────────────────
-lumo-lite · ask · 🔒 U2L · ⛓ 0                    shift+tab mode · /help
+lumo-lite · ask · U2L encrypted · 0 steps         shift+tab mode · /help

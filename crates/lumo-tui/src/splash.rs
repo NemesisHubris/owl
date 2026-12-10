@@ -5,191 +5,65 @@ use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 
 use crate::text::line_width;
-use crate::theme;
 
-type Frame = [&'static str; 32];
+type Frame = [&'static str; 10];
 
-/// The Owl, sitting on a branch: Owl's own pixel art, drawn with half-block characters. `.` is
-/// transparent.
-const PIXELS: Frame = [
-    "........................",
-    "..oo................oo..",
-    "..obo..............obo..",
-    ".obabo............obabo.",
-    ".obabbo..........obbabo.",
-    ".obbbbboooooooooobbbbbo.",
-    "obbbbbbbbbbbbbbbbbbbbbbo",
-    "obbbbbbbbbbbbbbbbbbbbbbo",
-    "obbbfffffffoofffffffbbbo",
-    "obbfyyyyyyffffyyyyyyfbbo",
-    "obbfyzzzzyffffyzzzzyfbbo",
-    "obbfyzppphyffyhpppzyfbbo",
-    "obbfyzppppyffyppppzyfbbo",
-    "obbfyzppppyffyppppzyfbbo",
-    ".obfyzzzzyffffyzzzzyfbo.",
-    ".obbfyyyyffffffyyyyfbbo.",
-    ".obbbffffffkkffffffbbbo.",
-    ".obbbbbbbfkkkkfbbbbbbbo.",
-    "obsbbbbbbbbkkbbbbbbbbsbo",
-    "obsblbclbclbblcblcblbsbo",
-    "osssllclllcllclllcllssso",
-    "osssbllllllccllllllbssso",
-    "osssbclbllbllbllblcbssso",
-    "osssbblllcllllclllbbssso",
-    "obsssbbllllccllllbbsssbo",
-    ".osssbbbllcllcllbbbssso.",
-    ".ossbbbbbbllllbbbbbbsso.",
-    "..oosbbbbbbbbbbbbbbsoo..",
-    "...gggoobbggggbbooggg...",
-    "..gggggbrrggggrrbggggg..",
-    "rrrrrrrrrrrrrrrrrrrrrrrr",
-    "dddddddddddeeddddddddddd",
+/// Owl's small pixel-art owl, drawn with half-block characters. `.` is transparent.
+const MINI: Frame = [
+    ".oo..........oo.",
+    ".obboooooooobbo.",
+    "obbbbbbbbbbbbbbo",
+    "obyyyffffffyyybo",
+    "obypyffffffypybo",
+    "obyyyffkkffyyybo",
+    ".obbllllllllbbo.",
+    ".obllcllllcllbo.",
+    "..obllllllllbo..",
+    "..ogg.obbo.ggo..",
 ];
 
-const BLINK: Frame = [
-    "........................",
-    "..oo................oo..",
-    "..obo..............obo..",
-    ".obabo............obabo.",
-    ".obabbo..........obbabo.",
-    ".obbbbboooooooooobbbbbo.",
-    "obbbbbbbbbbbbbbbbbbbbbbo",
-    "obbbbbbbbbbbbbbbbbbbbbbo",
-    "obbbfffffffoofffffffbbbo",
-    "obbffffffffffffffffffbbo",
-    "obbffffffffffffffffffbbo",
-    "obbffffffffffffffffffbbo",
-    "obbfooooooffffoooooofbbo",
-    "obbffffffffffffffffffbbo",
-    ".obffffffffffffffffffbo.",
-    ".obbffffffffffffffffbbo.",
-    ".obbbffffffkkffffffbbbo.",
-    ".obbbbbbbfkkkkfbbbbbbbo.",
-    "obsbbbbbbbbkkbbbbbbbbsbo",
-    "obsblbclbclbblcblcblbsbo",
-    "osssllclllcllclllcllssso",
-    "osssbllllllccllllllbssso",
-    "osssbclbllbllbllblcbssso",
-    "osssbblllcllllclllbbssso",
-    "obsssbbllllccllllbbsssbo",
-    ".osssbbbllcllcllbbbssso.",
-    ".ossbbbbbbllllbbbbbbsso.",
-    "..oosbbbbbbbbbbbbbbsoo..",
-    "...gggoobbggggbbooggg...",
-    "..gggggbrrggggrrbggggg..",
-    "rrrrrrrrrrrrrrrrrrrrrrrr",
-    "dddddddddddeeddddddddddd",
-];
-
-const LOOK_LEFT: Frame = [
-    "........................",
-    "..oo................oo..",
-    "..obo..............obo..",
-    ".obabo............obabo.",
-    ".obabbo..........obbabo.",
-    ".obbbbboooooooooobbbbbo.",
-    "obbbbbbbbbbbbbbbbbbbbbbo",
-    "obbbbbbbbbbbbbbbbbbbbbbo",
-    "obbbfffffffoofffffffbbbo",
-    "obbfyyyyyyffffyyyyyyfbbo",
-    "obbfyzzzzyffffyzzzzyfbbo",
-    "obbfyppphzyffhpppzzyfbbo",
-    "obbfyppppzyffppppzzyfbbo",
-    "obbfyppppzyffppppzzyfbbo",
-    ".obfyzzzzyffffyzzzzyfbo.",
-    ".obbfyyyyffffffyyyyfbbo.",
-    ".obbbffffffkkffffffbbbo.",
-    ".obbbbbbbfkkkkfbbbbbbbo.",
-    "obsbbbbbbbbkkbbbbbbbbsbo",
-    "obsblbclbclbblcblcblbsbo",
-    "osssllclllcllclllcllssso",
-    "osssbllllllccllllllbssso",
-    "osssbclbllbllbllblcbssso",
-    "osssbblllcllllclllbbssso",
-    "obsssbbllllccllllbbsssbo",
-    ".osssbbbllcllcllbbbssso.",
-    ".ossbbbbbbllllbbbbbbsso.",
-    "..oosbbbbbbbbbbbbbbsoo..",
-    "...gggoobbggggbbooggg...",
-    "..gggggbrrggggrrbggggg..",
-    "rrrrrrrrrrrrrrrrrrrrrrrr",
-    "dddddddddddeeddddddddddd",
-];
-
-const LOOK_RIGHT: Frame = [
-    "........................",
-    "..oo................oo..",
-    "..obo..............obo..",
-    ".obabo............obabo.",
-    ".obabbo..........obbabo.",
-    ".obbbbboooooooooobbbbbo.",
-    "obbbbbbbbbbbbbbbbbbbbbbo",
-    "obbbbbbbbbbbbbbbbbbbbbbo",
-    "obbbfffffffoofffffffbbbo",
-    "obbfyyyyyyffffyyyyyyfbbo",
-    "obbfyzzzzyffffyzzzzyfbbo",
-    "obbfyzzppphffyzhpppyfbbo",
-    "obbfyzzppppffyzppppyfbbo",
-    "obbfyzzppppffyzppppyfbbo",
-    ".obfyzzzzyffffyzzzzyfbo.",
-    ".obbfyyyyffffffyyyyfbbo.",
-    ".obbbffffffkkffffffbbbo.",
-    ".obbbbbbbfkkkkfbbbbbbbo.",
-    "obsbbbbbbbbkkbbbbbbbbsbo",
-    "obsblbclbclbblcblcblbsbo",
-    "osssllclllcllclllcllssso",
-    "osssbllllllccllllllbssso",
-    "osssbclbllbllbllblcbssso",
-    "osssbblllcllllclllbbssso",
-    "obsssbbllllccllllbbsssbo",
-    ".osssbbbllcllcllbbbssso.",
-    ".ossbbbbbbllllbbbbbbsso.",
-    "..oosbbbbbbbbbbbbbbsoo..",
-    "...gggoobbggggbbooggg...",
-    "..gggggbrrggggrrbggggg..",
-    "rrrrrrrrrrrrrrrrrrrrrrrr",
-    "dddddddddddeeddddddddddd",
+const MINI_BLINK: Frame = [
+    ".oo..........oo.",
+    ".obboooooooobbo.",
+    "obbbbbbbbbbbbbbo",
+    "obffffffffffffbo",
+    "oboooffffffooobo",
+    "obfffffkkfffffbo",
+    ".obbllllllllbbo.",
+    ".obllcllllcllbo.",
+    "..obllllllllbo..",
+    "..ogg.obbo.ggo..",
 ];
 
 /// The sitting loop: each frame and how long it shows, in milliseconds. A blink early on, so it
-/// shows while the splash is still up, then a look to each side.
-const LOOP: [(&Frame, u128); 8] = [
-    (&PIXELS, 1500),
-    (&BLINK, 150),
-    (&PIXELS, 1200),
-    (&LOOK_LEFT, 900),
-    (&PIXELS, 800),
-    (&LOOK_RIGHT, 900),
-    (&PIXELS, 1400),
-    (&BLINK, 150),
+/// shows while the splash is still up.
+const LOOP: [(&Frame, u128); 4] = [
+    (&MINI, 1800),
+    (&MINI_BLINK, 150),
+    (&MINI, 3200),
+    (&MINI_BLINK, 150),
 ];
 
 fn colour(c: u8) -> Option<Color> {
     let (r, g, b) = match c {
         b'o' => (58, 44, 56),    // outline
         b'b' => (150, 112, 82),  // feathers
-        b's' => (104, 76, 60),   // wing shadow
-        b't' => (188, 148, 108), // feather highlight
-        b'c' => (176, 136, 100), // belly marks
-        b'a' => (226, 184, 140), // inside the ear tufts
         b'l' => (232, 214, 184), // chest
+        b'c' => (176, 136, 100), // belly marks
         b'f' => (214, 192, 158), // face disc
         b'y' => (255, 196, 64),  // eye ring
-        b'z' => (214, 138, 30),  // iris
         b'p' => (14, 10, 18),    // pupil
-        b'h' => (255, 255, 255), // shine
         b'k' => (244, 150, 48),  // beak
         b'g' => (226, 164, 58),  // feet
-        b'r' => (96, 66, 46),    // branch
-        b'd' => (64, 44, 34),    // branch shadow
-        b'e' => (120, 86, 62),   // branch highlight
         _ => return None,
     };
     Some(Color::Rgb(r, g, b))
 }
 
-pub const LOGO_WIDTH: usize = PIXELS[0].len();
-pub const LOGO_HEIGHT: usize = PIXELS.len() / 2;
+pub const LOGO_WIDTH: usize = MINI[0].len();
+pub const LOGO_HEIGHT: usize = MINI.len() / 2;
+/// Lines of header beside the owl; whatever follows them is a note under it.
+pub const HEADER_ROWS: usize = LOGO_HEIGHT;
 
 /// Which step of the sitting loop shows `elapsed` into the splash.
 pub fn frame_at(elapsed: std::time::Duration) -> usize {
@@ -317,19 +191,29 @@ fn merge(spans: Vec<Span<'static>>) -> Vec<Span<'static>> {
     out
 }
 
-/// `[Label]   value` rows, with the values aligned.
-pub fn facts(rows: Vec<(&str, Vec<Span<'static>>)>) -> Vec<Line<'static>> {
-    let label_w = rows.iter().map(|(l, _)| l.len() + 2).max().unwrap_or(0) + 3;
-    rows.into_iter()
-        .map(|(label, value)| {
-            let mut spans = vec![Span::styled(
-                format!("{:<label_w$}", format!("[{label}]")),
-                theme::muted(),
-            )];
-            spans.extend(value);
-            Line::from(spans)
-        })
-        .collect()
+/// The owl with `header` lines to its right, left-aligned like a banner, then a blank row and
+/// `notes`. This is the start-up screen.
+pub fn compact(
+    header: Vec<Line<'static>>,
+    notes: Vec<Line<'static>>,
+    frame: usize,
+) -> Vec<Line<'static>> {
+    let owl = drawn(frame);
+    let mut out = Vec::new();
+    for i in 0..owl.len().max(header.len()) {
+        let mut line = owl.get(i).cloned().unwrap_or_default();
+        if let Some(h) = header.get(i) {
+            let pad = (LOGO_WIDTH + 2).saturating_sub(line_width(&line));
+            line.spans.push(Span::raw(" ".repeat(pad)));
+            line.spans.extend(h.spans.clone());
+        }
+        out.push(line);
+    }
+    if !notes.is_empty() {
+        out.push(Line::default());
+        out.extend(notes);
+    }
+    out
 }
 
 /// Indent every line by the same amount so the widest is centred in `width`.
@@ -353,7 +237,7 @@ mod tests {
 
     #[test]
     fn frames_are_rectangular_and_even() {
-        assert_eq!(PIXELS.len() % 2, 0);
+        assert_eq!(MINI.len() % 2, 0);
         for (frame, _) in LOOP {
             assert!(frame.iter().all(|r| r.len() == LOGO_WIDTH));
             for c in frame.iter().flat_map(|r| r.bytes()) {
@@ -378,11 +262,11 @@ mod tests {
     }
 
     #[test]
-    fn a_blink_or_a_look_only_changes_the_eyes() {
-        for frame in [1, 3, 5] {
+    fn a_blink_only_changes_the_eyes() {
+        for frame in [1, 3] {
             let changed = changed_rows(frame);
             assert!(!changed.is_empty(), "frame {frame}");
-            assert!(changed.iter().all(|r| (4..=8).contains(r)), "{frame}: {changed:?}");
+            assert!(changed.iter().all(|r| (1..=2).contains(r)), "{frame}: {changed:?}");
         }
     }
 
@@ -391,10 +275,10 @@ mod tests {
         use std::time::Duration;
         let shut = (0..60_000u64)
             .step_by(10)
-            .filter(|&ms| matches!(frame_at(Duration::from_millis(ms)), 1 | 7))
+            .filter(|&ms| matches!(frame_at(Duration::from_millis(ms)), 1 | 3))
             .count();
         assert_eq!(frame_at(Duration::ZERO), 0);
-        assert!((100..300).contains(&shut), "{shut} of 6000 samples shut");
+        assert!((100..400).contains(&shut), "{shut} of 6000 samples shut");
     }
 
     #[test]
@@ -409,19 +293,19 @@ mod tests {
     #[test]
     fn a_short_wide_screen_puts_the_cat_beside_the_facts() {
         let facts: Vec<Line> = (0..8).map(|i| Line::raw(format!("fact {i}"))).collect();
-        let out = screen(facts.clone(), 100, 20, 0);
-        assert_eq!(out.len(), 20);
+        let out = screen(facts.clone(), 100, 14, 0);
+        assert_eq!(out.len(), 14);
         let text: Vec<String> = out
             .iter()
             .map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect())
             .collect();
         let with_fact = text.iter().filter(|l| l.contains("fact")).count();
         assert_eq!(with_fact, 8);
-        let fact_0 = text.iter().position(|l| l.contains("fact 0")).unwrap();
+        let fact_0 = text.iter().position(|l| l.contains("fact 3")).unwrap();
         assert!(has_owl(&out[fact_0]), "the owl should be on the same rows");
         assert!(out.iter().all(|l| line_width(l) <= 100));
         // Narrow and short: no room either way.
-        let text_only = screen(facts, 30, 20, 0);
+        let text_only = screen(facts, 26, 14, 0);
         assert!(!text_only.iter().any(has_owl));
     }
 

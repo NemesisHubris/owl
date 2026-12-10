@@ -8,8 +8,9 @@ use std::{
 
 use ratatui::style::{Color, Modifier, Style};
 
-/// The brand purple reads on a dark and a light background alike.
-pub const ACCENT: Color = Color::Rgb(0x8a, 0x6c, 0xff);
+/// Owl's amber, the colour of its eyes. Soft enough for a dark background, and strong enough
+/// to read on a light one.
+pub const ACCENT: Color = Color::Rgb(0xe3, 0xa8, 0x4f);
 
 /// 0 until [`detect`] runs, then 1 for dark, 2 for light. `/theme` can change it mid-run.
 static LIGHT: AtomicU8 = AtomicU8::new(0);
@@ -231,31 +232,31 @@ fn pick(dark: u32, light_: u32) -> Color {
 }
 
 pub fn accent_soft() -> Color {
-    pick(0xb9a8ff, 0x5436d6)
+    pick(0xf2cd8a, 0x8a5a00)
 }
 pub fn ok() -> Color {
-    pick(0x4cc38a, 0x1a8f5a)
+    pick(0xa6e3a1, 0x2e7d32)
 }
 pub fn err() -> Color {
-    pick(0xef5b5b, 0xd33636)
+    pick(0xf38ba8, 0xc62828)
 }
 pub fn warn() -> Color {
-    pick(0xf0b429, 0xb7791f)
+    pick(0xfab387, 0xb35c00)
 }
 pub fn muted_fg() -> Color {
-    pick(0x8b8b99, 0x6b6685)
+    pick(0x9399b2, 0x5c6070)
 }
 pub fn code() -> Color {
-    pick(0xd7ba7d, 0x8a5a00)
+    pick(0xf9e2af, 0x8a5a00)
 }
 pub fn inline_code() -> Color {
-    pick(0x9cdcfe, 0x0b62a6)
+    pick(0x89dceb, 0x0b62a6)
 }
 pub fn diff_add() -> Color {
-    pick(0x4cc38a, 0x1a7f4b)
+    pick(0xa6e3a1, 0x1a7f4b)
 }
 pub fn diff_del() -> Color {
-    pick(0xef6b6b, 0xc0392b)
+    pick(0xf38ba8, 0xc0392b)
 }
 pub fn diff_add_bg() -> Color {
     pick(0x162e22, 0xd3f0de)
@@ -264,11 +265,16 @@ pub fn diff_del_bg() -> Color {
     pick(0x3a1c20, 0xfadcdc)
 }
 pub fn diff_hunk() -> Color {
-    pick(0x6c9ef8, 0x2f6fdb)
+    pick(0x89b4fa, 0x2f6fdb)
 }
 /// Text on a solid `ok()` or `err()` chip.
 pub fn on_chip() -> Color {
     pick(0x14141a, 0xffffff)
+}
+
+/// The fill behind a button: a little off the terminal's background.
+pub fn surface() -> Color {
+    pick(0x313244, 0xe4e6ee)
 }
 
 pub fn muted() -> Style {
