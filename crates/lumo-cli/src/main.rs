@@ -187,6 +187,16 @@ struct Cli {
     #[arg(long)]
     reasoning: bool,
 
+    /// The model the `agent__explore` subagent uses (default: the session's). Also
+    /// `"subagent_model"` in config.json.
+    #[arg(long, value_name = "MODEL", env = "LUMO_SUBAGENT_MODEL")]
+    subagent_model: Option<String>,
+
+    /// The model that reviews each action in auto mode (default: the session's). A smaller
+    /// model costs less. Also `"auto_model"` in config.json.
+    #[arg(long, value_name = "MODEL", env = "LUMO_AUTO_MODEL")]
+    auto_model: Option<String>,
+
     /// Let the model write full replies. By default it's asked to keep them short, which saves
     /// tokens (switch in a session with /terse).
     #[arg(long, env = "LUMO_FULL_REPLIES")]
@@ -728,6 +738,8 @@ fn apply_preferences(cli: &mut Cli, home: &std::path::Path) -> Result<()> {
         #[serde(default)]
         mouse_selection: MouseSelection,
         theme: Option<String>,
+        subagent_model: Option<String>,
+        auto_model: Option<String>,
     }
     let path = home.join("config.json");
     let prefs: Preferences = match std::fs::read(&path) {
@@ -743,6 +755,8 @@ fn apply_preferences(cli: &mut Cli, home: &std::path::Path) -> Result<()> {
         cli.model = cli.model.take().or(prefs.model);
     }
     cli.provider = cli.provider.take().or(prefs.provider);
+    cli.subagent_model = cli.subagent_model.take().or(prefs.subagent_model);
+    cli.auto_model = cli.auto_model.take().or(prefs.auto_model);
     cli.mouse_selection = prefs.mouse_selection;
     if let Some(t) = prefs.theme.as_deref().and_then(|t| t.parse().ok()) {
         lumo_tui::theme::prefer(t);
@@ -1950,6 +1964,8 @@ async fn engine(
         model.clone(),
         cli.reasoning,
     );
+    setup.subagent_model = cli.subagent_model.clone();
+    setup.auto_model = cli.auto_model.clone();
     setup.ask = interactive;
     setup.peers = interactive;
     setup.extra_mcp = extra_mcp;

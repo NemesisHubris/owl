@@ -116,8 +116,8 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ),
     (
         "/details",
-        "[on | off]",
-        "show every tool call and its output (folded by default; ctrl+o shows them whole)",
+        "[compact | regular | full]",
+        "how much of each tool call shows: one line per run, one per call, or everything (ctrl+o shows it whole)",
     ),
     (
         "/theme",

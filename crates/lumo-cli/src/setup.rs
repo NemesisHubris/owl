@@ -22,6 +22,10 @@ pub struct Setup {
     pub harness: Harness,
     pub provider: Arc<dyn Provider>,
     pub model: String,
+    /// The model for the `agent__explore` subagent, when not the session's (Owl addition).
+    pub subagent_model: Option<String>,
+    /// The model that reviews actions in auto mode, when not the session's (Owl addition).
+    pub auto_model: Option<String>,
     pub reasoning: bool,
     /// Whether someone is there to answer the model's questions (`user__ask`).
     pub ask: bool,
@@ -62,6 +66,8 @@ impl Setup {
             harness,
             provider,
             model,
+            subagent_model: None,
+            auto_model: None,
             reasoning,
             ask: false,
             peers: false,
@@ -90,6 +96,9 @@ impl Setup {
 
     async fn build_with(&self, connect: bool) -> Result<Built, String> {
         let mut context = lumo_core::context::discover(&self.root);
+        if self.auto_model.is_some() {
+            context.permissions.auto_model = self.auto_model.clone();
+        }
         for s in &self.extra_mcp {
             if !context.mcp.iter().any(|m| m.name == s.name) {
                 context.mcp.push(s.clone());
@@ -141,7 +150,7 @@ impl Setup {
         let explore = lumo_core::subagent::Explore::new(
             &self.root,
             self.provider.clone(),
-            &self.model,
+            self.subagent_model.as_deref().unwrap_or(&self.model),
             &registry,
             &self.harness.name,
             &context,

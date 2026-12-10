@@ -404,6 +404,7 @@ fn start(
         session,
         always: HashSet::new(),
         auto_blocks: (0, 0),
+        auto_cache: HashMap::new(),
         events: ev_tx,
         controls: ctl_rx,
         steers: VecDeque::new(),
@@ -582,6 +583,8 @@ struct Agent {
     always: HashSet<String>,
     /// Blocks by auto mode's reviewer: in a row, and in all.
     auto_blocks: (u32, u32),
+    /// Actions the reviewer allowed, with how many messages the person had written by then.
+    auto_cache: HashMap<String, usize>,
     events: mpsc::UnboundedSender<Event>,
     controls: mpsc::UnboundedReceiver<Control>,
     steers: VecDeque<Input>,
@@ -836,8 +839,14 @@ impl Agent {
                 _ => None,
             })
             .collect();
+        // The same action, already allowed since the person last wrote, is not asked about again:
+        // a build or test run over and over would otherwise pay for a review each time.
+        let key = format!("{tool}\n{args}");
+        if self.auto_cache.get(&key) == Some(&users.len()) {
+            return Verdict::Allow;
+        }
         let req = ChatRequest {
-            model: self.model.clone(),
+            model: self.cfg.permissions.auto_model.clone().unwrap_or_else(|| self.model.clone()),
             messages: auto_review::request(&users, tool, args, &auto_review::marker()),
             tools: Vec::new(),
             server_tools: Vec::new(),
@@ -866,7 +875,13 @@ impl Agent {
         };
         self.record("approval", json!({ "call_id": call_id, "decision": by, "by": "reviewer", "mode": self.mode }));
         match &verdict {
-            Verdict::Allow => self.auto_blocks.0 = 0,
+            Verdict::Allow => {
+                self.auto_blocks.0 = 0;
+                if self.auto_cache.len() > 200 {
+                    self.auto_cache.clear();
+                }
+                self.auto_cache.insert(key, users.len());
+            }
             Verdict::Block(_) => {
                 self.auto_blocks.0 += 1;
                 self.auto_blocks.1 += 1;
@@ -1112,8 +1127,19 @@ impl Agent {
                 return;
             }
         };
-        for message in new.notices {
-            self.emit(Event::Notice { message });
+        // Owl: a pile of warnings (every duplicate skill has one) is one line that points at /vet,
+        // not a wall of paths in the conversation.
+        if new.notices.len() > 2 {
+            self.emit(Event::Notice {
+                message: format!(
+                    "{} warnings about your setup, mostly duplicates and the like: /vet lists them",
+                    new.notices.len()
+                ),
+            });
+        } else {
+            for message in new.notices {
+                self.emit(Event::Notice { message });
+            }
         }
         for g in self.cfg.registry.enabled() {
             new.registry.enable(&g);
@@ -1174,16 +1200,20 @@ impl Agent {
             .filter(|n| !after.contains(n))
             .map(String::as_str)
             .collect();
+        let few = |names: &[&str]| match names.len() {
+            0..=3 => names.join(", "),
+            n => format!("{}, and {} more", names[..3].join(", "), n - 3),
+        };
         let mut message = format!(
-            "Reloaded settings: {} tools, {} hooks",
+            "Reloaded: {} tools, {} hooks",
             after.len(),
             self.cfg.hooks.list.len()
         );
         if !added.is_empty() {
-            message.push_str(&format!("; new tools: {}", added.join(", ")));
+            message.push_str(&format!(" · new: {}", few(&added)));
         }
         if !removed.is_empty() {
-            message.push_str(&format!("; tools gone: {}", removed.join(", ")));
+            message.push_str(&format!(" · gone: {}", few(&removed)));
         }
         self.emit(Event::Notice { message });
     }
@@ -3246,7 +3276,7 @@ mod tests {
             .collect();
         assert_eq!(notices[0], "plugin x: missing option");
         assert!(
-            notices[1].starts_with("Reloaded settings: 1 tools, 2 hooks; tools gone: "),
+            notices[1].starts_with("Reloaded: 1 tools, 2 hooks · gone: "),
             "{notices:?}"
         );
         h.controls.send(Control::send("hi")).unwrap();

@@ -34,8 +34,8 @@ pub const MAX_TOTAL: u32 = 20;
 
 /// How many of the user's latest messages the reviewer reads, and how much of each and of the
 /// action. Long text is cut in the middle and says so.
-const MESSAGES: usize = 20;
-const MESSAGE_CHARS: usize = 2000;
+const MESSAGES: usize = 10;
+const MESSAGE_CHARS: usize = 1500;
 const ACTION_CHARS: usize = 6000;
 
 const RULES: &str = "\

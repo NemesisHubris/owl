@@ -375,8 +375,13 @@ pub fn write_line(out: &mut impl Write, line: &Line) -> std::io::Result<()> {
     for span in &line.spans {
         let style = line.style.patch(span.style);
         queue!(out, SetAttribute(Attribute::Reset), ResetColor)?;
-        if let Some(fg) = style.fg {
-            queue!(out, SetForegroundColor(ccolor(fg)))?;
+        // Owl: text with no colour of its own is drawn in the theme's text colour, a clear white on
+        // a dark theme, not in whatever grey the terminal's own default happens to be.
+        match style.fg {
+            Some(Color::Reset) | None => {
+                queue!(out, SetForegroundColor(ccolor(crate::theme::text())))?;
+            }
+            Some(fg) => queue!(out, SetForegroundColor(ccolor(fg)))?,
         }
         if let Some(bg) = style.bg {
             queue!(out, SetBackgroundColor(ccolor(bg)))?;

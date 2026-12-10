@@ -389,7 +389,19 @@ impl App {
         });
         rows.push(Setting { command: "privacy", label: "Privacy guard", hint: "mask emails, cards, keys and names before sending", values: flip(), at: onoff(privacy), start: 0, notes: vec![] });
         rows.push(Setting { command: "terse", label: "Short replies", hint: "fewer words, fewer tokens", values: flip(), at: onoff(terse), start: 0, notes: vec![] });
-        rows.push(Setting { command: "details", label: "Tool call details", hint: "show every tool call and its output", values: flip(), at: onoff(self.details), start: 0, notes: vec![] });
+        rows.push(Setting {
+            command: "details",
+            label: "Tool call details",
+            hint: "how much of each tool call shows",
+            values: strs(&["compact", "regular", "full"]),
+            at: if self.details { 2 } else { usize::from(self.regular) },
+            start: 0,
+            notes: vec![
+                "a run of tool calls folds into one line; click it or press ctrl+o to open",
+                "one line for each tool call",
+                "every tool call with its output",
+            ],
+        });
         rows.push(Setting {
             command: "theme",
             label: "Theme",

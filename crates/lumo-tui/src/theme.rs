@@ -243,6 +243,11 @@ pub fn err() -> Color {
 pub fn warn() -> Color {
     pick(0xfab387, 0xb35c00)
 }
+/// Plain text: near white on the dark theme, near black on the light one.
+pub fn text() -> Color {
+    pick(0xfafafa, 0x15151c)
+}
+
 pub fn muted_fg() -> Color {
     pick(0x9399b2, 0x5c6070)
 }

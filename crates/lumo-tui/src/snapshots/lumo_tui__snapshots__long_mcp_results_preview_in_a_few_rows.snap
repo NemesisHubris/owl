@@ -10,7 +10,7 @@ expression: t.text()
 [Context]   none yet · /memory /skills /extensions
 [Keys]      /help · @ files · ctrl+v image · shift+tab mode · ctrl+c exit
 
-· details on: every tool call shows its card and output
+· details full: every tool call shows its card and output
 
 ✓ slack·slack_search_public keywords: "lumo-code", limit: 5  done · 0.5s
   │ … 1 earlier line · ctrl+o to show all

@@ -49,6 +49,8 @@ pub struct Rules {
     /// Whether destructive-looking commands always need confirming.
     pub gate: bool,
     pub guard: Option<Guard>,
+    /// The model that reviews actions in auto mode, when not the session's own (Owl addition).
+    pub auto_model: Option<String>,
 }
 
 /// Lumo Code's own settings folder, and the project it runs in. Its settings can make it run
@@ -243,6 +245,8 @@ struct RulesFile {
     #[serde(default)]
     read: Vec<String>,
     gate: Option<bool>,
+    /// Owl: the model for auto mode's reviewer.
+    auto_model: Option<String>,
 }
 
 impl Rules {
@@ -263,6 +267,9 @@ impl Rules {
             self.read.extend(f.read);
             if let Some(g) = f.gate {
                 self.gate = g;
+            }
+            if f.auto_model.is_some() {
+                self.auto_model = f.auto_model;
             }
         }
         self.ask.extend(f.ask);

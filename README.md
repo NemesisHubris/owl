@@ -17,9 +17,38 @@
 > to present your copy as the official Owl project. If you fork Owl, give your fork a different name.
 >
 > **Install commands below:** the install instructions in the rest of this README are Proton's original text and install Proton's official
-> `lumo` program, not Owl. To build Owl, see [CHANGES.md](CHANGES.md).
+> `lumo` program, not Owl. To build Owl, see "About Owl" below.
 >
 > **No warranty:** this program comes with ABSOLUTELY NO WARRANTY, to the extent permitted by law (GPL-3.0 sections 15 and 16).
+
+---
+
+## About Owl
+
+Owl is Lumo Code with extra features on top. It runs as `owl`, keeps `~/.lumo` (or `$LUMO_HOME`) as its data folder, and
+keeps every Lumo plugin, hook, skill, MCP file and extension working unchanged.
+
+**What Owl adds** (the full dated list is in [CHANGES.md](CHANGES.md)):
+
+| Area | What you get |
+|---|---|
+| Permission modes | `auto`: a second model call reviews each action before it runs and sees only what you typed, never what the agent read. Also `--yolo`, `--full-auto`, `--permission-mode` |
+| Commands | `/sessions` (`/resume`), `/new`, `/skills`, `/plugins`, `/extensions`, `/hooks`, `/permissions`, `/plan`, `/status`, `/diff`, `/branch`, `/cost`, `/copy`, `/export`, `/init`, `/goal`, `/recap`, `/config`, `/music` |
+| Screens | A fuzzy slash-command menu, argument menus under the prompt, short pickers and a settings panel at the bottom, a pixel-art start screen with clickable buttons |
+| Models | `--subagent-model` and `--auto-model` (or `"subagent_model"` and `"auto_model"` in `config.json`) |
+| Privacy | No telemetry, ever. No self-update. The installer scripts in this repository install Proton's `lumo`, not Owl |
+
+**Build Owl** (in a container, so build scripts of dependencies never run on your computer):
+
+```sh
+docker run --rm --user 1000:1000 -e HOME=/tmp -e CARGO_HOME=/cargo -e CARGO_TARGET_DIR=/target \
+  -v "$PWD":/src -v "$PWD/../build/target":/target -v "$PWD/../build/cargo-home":/cargo \
+  -w /src rust:1 cargo build --release
+```
+
+The program ends up in `../build/target/release/owl`. `.cargo/config.toml` points Cargo at Proton's public Rust registry.
+One dependency differs from upstream: Lumo Code pins a pre-release build of `proton-foundation-search` that is not in that
+public registry, so Owl uses the published `3.0.0`.
 
 ---
 

@@ -2,7 +2,6 @@
 source: crates/lumo-tui/src/snapshots.rs
 expression: "plain.join(\"\\n\")"
 ---
-[Session]   0f1e2d3c · signed with a1b2c3d4
 [Context]   none yet · /memory /skills /extensions
 [Keys]      /help · @ files · ctrl+v image · shift+tab mode · ctrl+c
 exit
@@ -12,11 +11,11 @@ exit
 
 
 ────────────────────────────────────────────────────────────────────────
-› /help                            keys and commands
-  /model [name]                    list the models, or switch (tab comp…
-  /mode [ask|auto-edit|plan|yolo]  permission mode (shift+tab cycles)
-  /terse [on|off]                  short replies, to save tokens (on by…
-  /privacy [on|off]                mask personal data (emails, cards, k…
+› /help                                keys and commands
+  /model [name]                        list the models, or switch (tab …
+  /mode [ask|auto-edit|plan|yolo]      permission mode (shift+tab cycle…
+  /terse [on|off]                      short replies, to save tokens (o…
+  /privacy [on|off]                    mask personal data (emails, card…
   +40 more
 › /
 ────────────────────────────────────────────────────────────────────────

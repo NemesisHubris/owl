@@ -329,6 +329,8 @@ pub struct App {
     /// calls that only looked is counted on one line, other cards are their one line, and the
     /// transcript (ctrl+o) has them whole.
     details: bool,
+    /// Between folded and full (`/details regular`): each tool call keeps its own line.
+    regular: bool,
     /// The note about folded output has been shown this session.
     folded_noted: bool,
     review: Option<Review>,
@@ -343,6 +345,11 @@ pub struct App {
     settings: Option<crate::settings::Settings>,
     /// Notes are held back while the settings panel applies what you chose.
     quiet: bool,
+    /// What the running slash command has printed so far, held until it returns.
+    capture: Option<Vec<Line<'static>>>,
+    last_command: String,
+    /// Settings just changed from the panel, whose confirming note from the engine is skipped.
+    hush: Vec<&'static str>,
     /// The assistant's finished replies, newest last, for `/copy`.
     replies: Vec<String>,
     /// The reply being streamed.
@@ -398,6 +405,11 @@ const START_BUTTONS: [(&str, &str); 4] = [
     ("Music", "/music"),
     ("Help", "/help"),
 ];
+
+/// A command's output longer than this many lines opens in the pager.
+const OUTPUT_ROWS: usize = 8;
+const INIT_PROMPT_START: &str = "Look through this project and write an AGENTS.md";
+const RECAP_PROMPT_START: &str = "Recap this session in a few short lines";
 
 /// The part of the screen that's redrawn.
 pub struct Live {
@@ -484,6 +496,7 @@ impl App {
             phrases: 0,
             shell_mode: false,
             sound: crate::sound::Sound::new(),
+            regular: false,
             details: std::env::var_os("LUMO_DETAILS").is_some_and(|v| v != "0" && !v.is_empty()),
             folded_noted: false,
             review: None,
@@ -493,6 +506,9 @@ impl App {
             picker: None,
             settings: None,
             quiet: false,
+            capture: None,
+            last_command: String::new(),
+            hush: Vec::new(),
             replies: Vec::new(),
             reply: String::new(),
             pending_warning: None,
@@ -974,9 +990,7 @@ impl App {
                         Out::Prompt(p) => prompts.push(p),
                     }
                 }
-                if !lines.is_empty() {
-                    self.commit(Kind::Other, lines);
-                }
+                self.show_output(lines);
                 for p in prompts {
                     self.submit_text(p, false);
                 }
@@ -1036,6 +1050,11 @@ impl App {
     // ---------------------------------------------------------------- committing to scrollback
 
     fn commit(&mut self, kind: Kind, lines: Vec<Line<'static>>) {
+        // A command is running: hold what it prints (see `command`).
+        if kind == Kind::Other && let Some(held) = &mut self.capture {
+            held.extend(lines);
+            return;
+        }
         let full = lines.clone();
         self.commit_as(kind, lines, full);
     }
@@ -1110,6 +1129,17 @@ impl App {
             self.splash_notes.push(line);
         } else {
             self.commit(Kind::Other, vec![line]);
+        }
+    }
+
+    /// Whether `setting` was just changed from the settings panel (and clear that).
+    fn hushed(&mut self, setting: &str) -> bool {
+        match self.hush.iter().position(|s| *s == setting) {
+            Some(i) => {
+                self.hush.remove(i);
+                true
+            }
+            None => false,
         }
     }
 
@@ -1636,6 +1666,8 @@ impl App {
         let detailed = self.group_detailed();
         let shown = if self.details {
             detailed.clone()
+        } else if self.regular {
+            (self.group.iter().flat_map(|g| g.compact.iter().cloned())).collect()
         } else {
             vec![line.clone()]
         };
@@ -1657,7 +1689,7 @@ impl App {
             });
         }
         self.group_open = false;
-        self.note_folded(folded && !self.details);
+        self.note_folded(folded && !self.details && !self.regular);
     }
 
     /// Whether `/details` is on, for the full-screen view to draw committed cards to match.
@@ -2060,7 +2092,10 @@ impl App {
                 {
                     self.queued.remove(i);
                 }
-                self.commit(Kind::Other, Self::user_block(&text, steer));
+                // A prompt a command wrote for the agent (`/vet fix`, `/init`) shows as the command,
+                // not as pages of text.
+                let shown = Self::prompt_label(&text).map_or(text, str::to_string);
+                self.commit(Kind::Other, Self::user_block(&shown, steer));
             }
             Event::Queued { text, steer } => self.queued.push((text, steer)),
             Event::AssistantStart => {
@@ -2213,24 +2248,29 @@ impl App {
                 if let Some(info) = &mut self.info {
                     info.terse = terse;
                 }
-                self.note(if terse {
-                    "short replies on · /terse off for full ones"
-                } else {
-                    "short replies off · /terse on to turn them back on"
-                });
+                if !self.hushed("terse") {
+                    self.note(if terse {
+                        "short replies on · /terse off for full ones"
+                    } else {
+                        "short replies off · /terse on to turn them back on"
+                    });
+                }
             }
             Event::PrivacyChanged { on } => {
                 if let Some(info) = &mut self.info {
                     info.privacy_guard = on;
                 }
-                self.note(if on {
+                // Turning it off always says so, from the panel too.
+                if !(on && self.hushed("privacy")) {
+                    self.note(if on {
                     "Privacy mode on · personal data is masked from now on, but anything \
                      already sent stays sent · remembered for new sessions · /privacy off to turn it \
                      off"
                 } else {
                     "Privacy mode OFF · personal data goes to the model as written · \
                      /privacy on to turn it back on (remembered for new sessions)"
-                });
+                    });
+                }
             }
             Event::Renamed { name } => {
                 match &name {
@@ -2247,7 +2287,9 @@ impl App {
                     Some(m) if m.label() != m.id => format!("{} ({})", m.label(), m.id),
                     _ => self.model.clone(),
                 };
-                self.note(format!("model set to {label}"));
+                if !self.hushed("model") {
+                    self.note(format!("model set to {label}"));
+                }
             }
             Event::Models { models } => {
                 self.models = models;
@@ -2482,6 +2524,9 @@ impl App {
                         self.settings = None;
                         self.quiet = true;
                         for (cmd, value) in changes {
+                            // The engine answers a few of these a moment later with a note of
+                            // its own: hold those back too.
+                            self.hush.push(cmd);
                             self.command(&format!("/{cmd} {value}"));
                         }
                         self.quiet = false;
@@ -2793,7 +2838,16 @@ impl App {
                 "send text as it is",
             ),
             "/terse" => onoff(info.is_some_and(|i| i.terse), "short replies, saves tokens", "full replies"),
-            "/details" => onoff(self.details, "show every tool call and its output", "fold them; ctrl+o shows one"),
+            "/details" => {
+                let now = if self.details { "full" } else if self.regular { "regular" } else { "compact" };
+                [
+                    ("compact", "a run of tool calls folds into one line; click it to open"),
+                    ("regular", "one line for each tool call"),
+                    ("full", "every tool call with its output"),
+                ]
+                .map(|(m, d)| (m, d.to_string(), m == now))
+                .to_vec()
+            }
             "/sign" => onoff(lumo_tools::co_author::enabled(), "end commits with a Co-authored-by line", "no credit line"),
             "/sound" => onoff(self.sound.is_on(), "ambient music, key ticks and a chime", "silent"),
             "/theme" => {
@@ -3184,6 +3238,19 @@ impl App {
         });
     }
 
+    /// What to show in the conversation for a prompt that a command wrote, if it is one.
+    fn prompt_label(text: &str) -> Option<&'static str> {
+        if text.starts_with("Below is a check of this Lumo Code setup.") {
+            Some("/vet fix: fix the problems the setup check found")
+        } else if text.starts_with(INIT_PROMPT_START) {
+            Some("/init: write an AGENTS.md for this project")
+        } else if text.starts_with(RECAP_PROMPT_START) {
+            Some("/recap: recap this session")
+        } else {
+            None
+        }
+    }
+
     fn submit_text(&mut self, text: String, queue: bool) {
         let (text, images) = self.expand(&text);
         if self.running {
@@ -3199,7 +3266,38 @@ impl App {
         }
     }
 
+    /// Run a slash command. Whatever it prints is held and shown by one rule for every command:
+    /// a few lines go into the conversation, more than `OUTPUT_ROWS` open in a scrolling panel
+    /// (esc or q closes it), so no command can fill the screen with text.
     fn command(&mut self, cmd: &str) {
+        if self.capture.is_some() {
+            return self.run_command(cmd);
+        }
+        self.last_command = cmd.split_whitespace().next().unwrap_or("").to_string();
+        self.capture = Some(Vec::new());
+        self.run_command(cmd);
+        let lines = self.capture.take().unwrap_or_default();
+        self.show_output(lines);
+    }
+
+    /// Output of a command: in the conversation if short, in the pager if long.
+    fn show_output(&mut self, lines: Vec<Line<'static>>) {
+        if lines.is_empty() {
+            return;
+        }
+        if lines.len() > OUTPUT_ROWS && self.size.is_some() {
+            let title = if self.last_command.is_empty() {
+                "Output".to_string()
+            } else {
+                self.last_command.clone()
+            };
+            self.pager = Some(crate::pager::Pager::new(title, lines));
+        } else {
+            self.commit(Kind::Other, lines);
+        }
+    }
+
+    fn run_command(&mut self, cmd: &str) {
         let (name, arg) = cmd
             .split_once(' ')
             .map_or((cmd, ""), |(a, b)| (a, b.trim()));
@@ -3413,17 +3511,24 @@ impl App {
             "/vet" => self.error("usage: /vet [fix]"),
             "/mcp" => self.open_servers(arg),
             "/details" => {
-                self.details = match arg {
-                    "on" => true,
-                    "off" => false,
-                    "" => !self.details,
-                    _ => return self.error("usage: /details [on | off]"),
+                let level = match arg {
+                    "compact" | "off" => (false, false),
+                    "regular" => (false, true),
+                    "full" | "on" => (true, false),
+                    // No word: the next level round.
+                    "" => match (self.details, self.regular) {
+                        (false, false) => (false, true),
+                        (false, true) => (true, false),
+                        _ => (false, false),
+                    },
+                    _ => return self.error("usage: /details [compact | regular | full]"),
                 };
+                (self.details, self.regular) = level;
                 self.folded_noted = true;
-                self.note(if self.details {
-                    "details on: every tool call shows its card and output"
-                } else {
-                    "details off: tool calls are folded; ctrl+o shows them whole"
+                self.note(match level {
+                    (true, _) => "details full: every tool call shows its card and output",
+                    (_, true) => "details regular: one line for each tool call; ctrl+o shows them whole",
+                    _ => "details compact: tool calls fold into one line; click it or press ctrl+o to open",
                 });
             }
             "/theme" => self.set_theme(arg),
@@ -4897,7 +5002,11 @@ impl App {
             let over = rows.len() - room;
             rows.drain(..over.min(rows.len() - 1));
         }
-        let blank = room.saturating_sub(rows.len());
+        // Full screen pins the prompt to the bottom row, so a menu that is only as tall as what it
+        // lists cannot move it (Owl: it used to keep a fixed slot there too, which left blank rows
+        // above two or three choices). Inline anchors the block at its top, where a changing height
+        // would move the prompt, so the fixed slot stays there.
+        let blank = if self.fullscreen { 0 } else { room.saturating_sub(rows.len()) };
         (0..blank).map(|_| Line::default()).chain(rows).collect()
     }
 
@@ -5197,6 +5306,10 @@ impl App {
             live.extend(menu.unwrap_or_default());
         }
         live.push(self.status_line(width));
+        // Owl: a blank row under the status line in full screen, so it doesn't sit on the edge.
+        if self.fullscreen {
+            live.push(Line::default());
+        }
         // The box and everything under it must fit, or its top is clipped (inline drops the top
         // rows; full screen shows the bottom ones): then the call wasn't all on screen.
         if let Some(rows) = &self.approval_rows
