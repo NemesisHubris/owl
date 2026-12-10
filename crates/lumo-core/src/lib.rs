@@ -42,7 +42,8 @@ pub use images::ImageRef;
 pub use permissions::{Decision, Guard, Rules, covering_rule, decide, rule_matches};
 pub use prompt::{instructions_file, system_prompt};
 pub use protocol::{
-    CompactTrigger, Control, ErrorKind, Event, Mode, ModelFailure, SessionInfo, ToolCallView,
+    AgentState, AgentStatus, CompactTrigger, Control, ErrorKind, Event, Mode, ModelFailure,
+    SessionInfo, ToolCallView,
 };
 pub use session::{
     FileCheck, FileStatus, ParentCheck, ParentStatus, Session, SessionSummary, VerifyOutcome,

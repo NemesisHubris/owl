@@ -523,14 +523,14 @@ impl Tool for Run {
                         break;
                     }
                     v.push(
-                        run_agent(self.config(def, parent), &self.root, t, many.then_some(i + 1), ctx)
+                        run_agent(self.config(def, parent), &self.root, &def.name, t, many.then_some(i + 1), ctx)
                             .await,
                     );
                 }
                 v
             } else {
                 join_all((tasks.iter().enumerate()).map(|(i, t)| {
-                    run_agent(self.config(def, parent), &self.root, t, many.then_some(i + 1), ctx)
+                    run_agent(self.config(def, parent), &self.root, &def.name, t, many.then_some(i + 1), ctx)
                 }))
                 .await
             };
@@ -776,6 +776,13 @@ mod tests {
                 }
                 Event::ToolFinished { output, .. } => results.push(output.content),
                 Event::ToolDenied { reason, .. } => results.push(reason),
+                Event::AgentStatus { status, .. } => results.push(format!(
+                    "status {} {:?} {} {}",
+                    status.name,
+                    status.state,
+                    status.tool_calls,
+                    status.session.unwrap_or_default()
+                )),
                 _ => {}
             }
         }
@@ -817,6 +824,22 @@ mod tests {
         // Yolo: both run.
         let r = run_main(Mode::Yolo, root.path(), &call(cmd)).await;
         assert!(root.path().join("ran.txt").exists(), "{r:?}");
+        // The bar hears of it: running, then done with one call and its session, whose trace
+        // reads back as a transcript.
+        let done = r
+            .iter()
+            .find(|l| l.starts_with("status writer Done 1 "))
+            .expect("a done status");
+        assert!(
+            r.iter().any(|l| l.starts_with("status writer Running 0")),
+            "{r:?}"
+        );
+        let id = done.rsplit(' ').next().unwrap();
+        let text = crate::subagent::transcript(root.path(), id).expect("a transcript");
+        assert!(
+            text.contains("Task\n") && text.contains("touch ran.txt") && text.contains("· run "),
+            "{text}"
+        );
         // An agent that doesn't exist says which do.
         let r = run_main(
             Mode::Yolo,

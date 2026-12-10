@@ -92,6 +92,9 @@ pub struct View {
     buttons: Vec<(usize, std::ops::Range<usize>, &'static str)>,
     /// A button was clicked since the last call.
     button_clicked: Option<&'static str>,
+    /// The agent bar's rows on screen: the first, and how many; and the row clicked.
+    agents: (isize, usize),
+    agent_clicked: Option<usize>,
 }
 
 impl View {
@@ -300,14 +303,17 @@ impl View {
         let mut cursor = live.cursor;
         let room = height.saturating_sub(1).max(1);
         let mut prompt_top = live.prompt.0 as isize;
+        let mut agents_top = live.agents.0 as isize;
         if bottom.len() > room {
             let drop = bottom.len() - room;
+            agents_top -= drop as isize;
             bottom.drain(..drop);
             cursor = cursor.and_then(|(r, c)| Some((r.checked_sub(drop)?, c)));
             prompt_top -= drop as isize;
         }
         self.body = height.saturating_sub(bottom.len());
         self.prompt = (self.body as isize + prompt_top, live.prompt.1);
+        self.agents = (self.body as isize + agents_top, live.agents.1);
         let max = self.max_top();
         if self.top.is_some_and(|t| t >= max) {
             self.jump_to_bottom();
@@ -379,6 +385,11 @@ impl View {
         (out, cursor)
     }
 
+    /// The agent bar row (from 0) clicked since the last call.
+    pub fn take_agent(&mut self) -> Option<usize> {
+        self.agent_clicked.take()
+    }
+
     /// The command of the button clicked since the last call.
     pub fn take_button(&mut self) -> Option<&'static str> {
         self.button_clicked.take()
@@ -407,6 +418,11 @@ impl View {
             self.selection = None;
             let at = in_prompt.clamp(0, rows.saturating_sub(1) as isize) as usize;
             self.prompt_event = Some((m.kind, at, col));
+            return None;
+        }
+        let on_agent = row as isize - self.agents.0;
+        if pressed && self.agents.1 > 0 && (0..self.agents.1 as isize).contains(&on_agent) {
+            self.agent_clicked = Some(on_agent as usize);
             return None;
         }
         if pressed
@@ -749,6 +765,7 @@ mod tests {
             bottom: vec![Line::from("› "), Line::from("status")],
             cursor: Some((0, 2)),
             buttons: vec![],
+            agents: (0, 0),
         }
     }
 

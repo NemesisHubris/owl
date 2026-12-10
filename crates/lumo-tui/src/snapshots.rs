@@ -2621,3 +2621,68 @@ fn a_command_shows_its_first_two_lines_and_160_characters() {
     let shown: String = rows.iter().map(|l| format!("{l}\n")).collect();
     assert!(shown.contains("    echo step 12"), "{shown}");
 }
+
+#[test]
+fn the_agent_bar_shows_each_agent_until_it_has_been_done_a_while_and_a_click_opens_it() {
+    use lumo_core::{AgentState, AgentStatus};
+    let status = |index: usize, state: AgentState, calls: usize| AgentStatus {
+        index,
+        name: "reviewer".into(),
+        task: format!("check part {index}"),
+        state,
+        tool_calls: calls,
+        tokens: 1500,
+        last: "fs_read src/main.rs".into(),
+        session: None,
+    };
+    let mut t = Term::new(100, 30);
+    let at = |t: &mut Term| -> String {
+        t.app
+            .live(100, 30)
+            .bottom
+            .iter()
+            .map(|l| {
+                l.spans
+                    .iter()
+                    .map(|s| s.content.as_ref())
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    assert!(!at(&mut t).contains("reviewer"), "no bar without agents");
+    for i in 1..=2 {
+        t.event(Event::AgentStatus {
+            id: "call-1".into(),
+            status: status(i, AgentState::Running, i),
+        });
+    }
+    let text = at(&mut t);
+    assert!(
+        text.contains("reviewer  check part 1") && text.contains("check part 2"),
+        "{text}"
+    );
+    assert!(
+        text.contains("↳ fs_read src/main.rs") && text.contains("2 tools"),
+        "{text}"
+    );
+    assert!(text.contains("click an agent"), "{text}");
+    // One finishes: its row stays, now with its final count, and no "↳" line.
+    t.event(Event::AgentStatus {
+        id: "call-1".into(),
+        status: status(1, AgentState::Done, 3),
+    });
+    let text = at(&mut t);
+    assert!(text.contains("3 tools") && text.contains('✓'), "{text}");
+    // The row numbers match what `/agent N` opens; one that doesn't exist says so.
+    t.typ("/agent 9").key(KeyCode::Enter, KeyModifiers::NONE);
+    assert!(t.text().contains("no agent 9 in the bar"), "{}", t.text());
+    // Six agents: five rows and a count of the rest.
+    for i in 3..=7 {
+        t.event(Event::AgentStatus {
+            id: "call-1".into(),
+            status: status(i, AgentState::Running, 0),
+        });
+    }
+    assert!(at(&mut t).contains("+2 more"), "{}", at(&mut t));
+}

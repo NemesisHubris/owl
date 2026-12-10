@@ -15,9 +15,24 @@ use serde_json::{Value, json};
 
 use crate::context::{Context, MEMORY_NOTE};
 use crate::hooks::{HookEvent, Hooks};
-use crate::{AgentConfig, Control, Event, Mode, Rules};
+use crate::{AgentConfig, AgentState, AgentStatus, Control, Event, Mode, Rules};
 
 pub const NAME: &str = "agent__explore";
+
+/// A progress line that carries an [`AgentStatus`] (as JSON after this mark) instead of text:
+/// the agent loop turns it into `Event::AgentStatus` for the agent bar.
+pub(crate) const STATUS_MARK: &str = "\u{1e}agent-status\u{1e}";
+
+pub(crate) fn status_text(status: &AgentStatus) -> String {
+    format!(
+        "{STATUS_MARK}{}",
+        serde_json::to_string(status).unwrap_or_default()
+    )
+}
+
+pub(crate) fn parse_status(text: &str) -> Option<AgentStatus> {
+    serde_json::from_str(text.strip_prefix(STATUS_MARK)?).ok()
+}
 /// What `agent__explore` is called as an agent, so no file can take the name.
 pub(crate) const EXPLORE_AGENT: &str = "explore";
 const MAX_TASKS: usize = 4;
@@ -146,7 +161,7 @@ impl Explore {
     /// Run one subagent on `task` until it replies. `n` numbers its progress when there are
     /// several.
     async fn explore(&self, task: &str, n: Option<usize>, ctx: &ToolContext) -> Run {
-        run_agent(self.config(), &self.root, task, n, ctx).await
+        run_agent(self.config(), &self.root, EXPLORE_AGENT, task, n, ctx).await
     }
 }
 
@@ -155,6 +170,7 @@ impl Explore {
 pub(crate) async fn run_agent(
     cfg: AgentConfig,
     root: &Path,
+    name: &str,
     task: &str,
     n: Option<usize>,
     ctx: &ToolContext,
@@ -170,6 +186,17 @@ pub(crate) async fn run_agent(
         };
         let tag = n.map_or(String::new(), |n| format!("[{n}] "));
         let (mut sent, mut id, mut head) = (false, None, None);
+        let mut status = AgentStatus {
+            index: n.unwrap_or(1),
+            name: name.to_string(),
+            task: first_line(task, 160),
+            state: AgentState::Running,
+            tool_calls: 0,
+            tokens: 0,
+            last: String::new(),
+            session: None,
+        };
+        ctx.report(status_text(&status));
         loop {
             let ev = tokio::select! {
                 ev = h.events.recv() => match ev { Some(e) => e, None => break },
@@ -181,7 +208,11 @@ pub(crate) async fn run_agent(
                 }
             };
             match ev {
-                Event::Session { info } => id = Some(info.id),
+                Event::Session { info } => {
+                    status.session = Some(info.id.clone());
+                    id = Some(info.id);
+                    ctx.report(status_text(&status));
+                }
                 Event::Trace { head: at, .. } => head = Some(at),
                 Event::Idle if !sent && !run.interrupted => {
                     let _ = h.controls.send(Control::send(task));
@@ -200,17 +231,30 @@ pub(crate) async fn run_agent(
                     run.tool_calls += 1;
                     let tool = call.name.split_once("__").map_or(&*call.name, |(_, t)| t);
                     ctx.report(format!("{tag}{tool} {}", call.title));
+                    status.tool_calls = run.tool_calls;
+                    status.last = first_line(&format!("{tool} {}", call.title), 100);
+                    ctx.report(status_text(&status));
                 }
                 Event::AssistantEnd { text } if !text.is_empty() => run.reply = text,
                 Event::Usage { usage } => {
                     run.tokens +=
                         usage.prompt_tokens.unwrap_or(0) + usage.completion_tokens.unwrap_or(0);
+                    status.tokens = run.tokens;
+                    ctx.report(status_text(&status));
                 }
                 Event::Error { message, .. } => run.error = Some(message),
                 _ => {}
             }
         }
         let _ = h.task.await;
+        status.state = if run.interrupted {
+            AgentState::Stopped
+        } else if run.reply.is_empty() {
+            AgentState::Failed
+        } else {
+            AgentState::Done
+        };
+        ctx.report(status_text(&status));
         // What it read that someone else wrote, from its trace, where the agent records it.
         run.exposed = id.as_deref().and_then(|id| exposure_of(root, id));
         if let (Some(session_id), Some(head)) = (id, head) {
@@ -218,6 +262,60 @@ pub(crate) async fn run_agent(
         }
         run
     }
+}
+
+/// What an agent did, as text for a panel: its task, what it said and each call it made, from
+/// its own trace (so it works while the agent runs, and after). `None` if there is no such
+/// session.
+pub fn transcript(root: &Path, id: &str) -> Option<String> {
+    let path = crate::session::find_subagent(root, id)?;
+    let entries = crate::session::read_entries(&path).ok()?;
+    let mut out = String::new();
+    for e in &entries {
+        match e.kind.as_str() {
+            "user" => {
+                let text = e.body.get("text").and_then(Value::as_str).unwrap_or("");
+                out.push_str(&format!("Task\n{}\n\n", text.trim()));
+            }
+            "assistant" => {
+                let text = e
+                    .body
+                    .get("text")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim();
+                if !text.is_empty() {
+                    out.push_str(&format!("{text}\n\n"));
+                }
+            }
+            "tool_result" => {
+                let name = e.body.get("name").and_then(Value::as_str).unwrap_or("?");
+                let tool = name.split_once("__").map_or(name, |(_, t)| t);
+                let title = e.body.get("title").and_then(Value::as_str).unwrap_or("");
+                let summary = e.body.get("summary").and_then(Value::as_str).unwrap_or("");
+                let bad = e
+                    .body
+                    .get("is_error")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                out.push_str(&format!(
+                    "{} {tool} {title}{}\n",
+                    if bad { "✗" } else { "·" },
+                    if summary.is_empty() {
+                        String::new()
+                    } else {
+                        format!("  ({summary})")
+                    }
+                ));
+            }
+            "error" => {
+                let m = e.body.get("message").and_then(Value::as_str).unwrap_or("");
+                out.push_str(&format!("! {m}\n"));
+            }
+            _ => {}
+        }
+    }
+    Some(out.trim_end().to_string())
 }
 
 /// The exposure sources a subagent session recorded; `None` if its trace can't be read.

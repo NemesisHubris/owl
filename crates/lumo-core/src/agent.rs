@@ -303,6 +303,15 @@ pub fn spawn(
 
 /// Start the engine for a subagent (or a hunt's triage), on a new session kept apart from the
 /// project's.
+/// A call's progress line as an event: text is what it's doing now; a status line from an
+/// agent it started is that agent's state, for the agent bar.
+fn progress_event(id: String, text: String) -> Event {
+    match crate::subagent::parse_status(&text) {
+        Some(status) => Event::AgentStatus { id, status },
+        None => Event::ToolProgress { id, text },
+    }
+}
+
 pub fn spawn_subagent(cfg: AgentConfig) -> anyhow::Result<AgentHandle> {
     let session = Session::create_subagent(
         &cfg.root,
@@ -2087,7 +2096,7 @@ impl Agent {
             tokio::select! {
                 out = &mut fut => break out,
                 Some(text) = updates.recv() => {
-                    self.emit(Event::ToolProgress { id: view.id.clone(), text });
+                    self.emit(progress_event(view.id.clone(), text));
                 }
                 c = self.controls.recv(), if !interrupted => {
                     if let Flow::Interrupt = self.absorb(c) {
@@ -2451,6 +2460,10 @@ impl Agent {
                         }
                     }
                 };
+                // What it reported last, such as an agent's final state, is not lost to a race.
+                while let Ok(text) = updates.try_recv() {
+                    let _ = all.send((id.clone(), text));
+                }
                 (out, started.elapsed().as_millis() as u64)
             }
         });
@@ -2462,7 +2475,7 @@ impl Agent {
             tokio::select! {
                 results = &mut done => break results,
                 Some((id, text)) = progress.recv() => {
-                    self.emit(Event::ToolProgress { id, text });
+                    self.emit(progress_event(id, text));
                 }
                 c = self.controls.recv(), if !interrupted => {
                     if let Flow::Interrupt = self.absorb(c) {
@@ -2476,6 +2489,9 @@ impl Agent {
                 }
             }
         };
+        while let Ok((id, text)) = progress.try_recv() {
+            self.emit(progress_event(id, text));
+        }
         let mut results = results.into_iter();
         for slot in group {
             match slot {

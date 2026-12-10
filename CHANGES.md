@@ -113,3 +113,8 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - An agent never has more power than the session that starts it: `ask` and `plan` give a read-only agent; `auto-edit` and `auto` give one that can edit but whose commands are refused (it can't ask, and auto mode's reviewer judges against what the user typed, which an agent hasn't seen); `yolo` gives both. Its file can't change that: `permissionMode`, `hooks` and `mcpServers` are ignored and `/agents` says so. Agents can't start agents, ask the user, or message other sessions. Agents that can change files run one after another.
 - `ToolContext.permission_mode` (lumo-tools): the session's mode, so a tool that starts agents can cap them. `subagent::run_agent` is the loop `agent__explore` already used, now shared.
 
+## 2026-12-10: the agent bar
+
+- `Event::AgentStatus` and `AgentStatus` / `AgentState` (lumo-core `protocol.rs`): an agent started by `agent__explore` or `agent__run` reports its state, tool calls, tokens and last action through the call's progress channel (a marked line the agent loop turns into the event; the final state is no longer lost to a race with the call finishing). The old `↳` progress line stays.
+- `lumo-tui`: a bar above the prompt with a row for each running or lately finished agent (five at most, then a count), a click on a row (full screen) or `/agent N` opens a panel with what that agent did, read from its own trace (`subagent::transcript`). `/agent` is new.
+

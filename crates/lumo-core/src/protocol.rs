@@ -249,6 +249,32 @@ pub enum ErrorKind {
 }
 
 /// Why a model call failed, from the provider's error.
+/// Where an agent is in its task.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentState {
+    Running,
+    Done,
+    Failed,
+    Stopped,
+}
+
+/// One agent started by a call (`agent__run`, `agent__explore`), as the agent bar shows it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AgentStatus {
+    /// Which of the call's tasks it is, from 1.
+    pub index: usize,
+    pub name: String,
+    pub task: String,
+    pub state: AgentState,
+    pub tool_calls: usize,
+    pub tokens: u64,
+    /// What it did last, e.g. `fs_read src/main.rs`.
+    pub last: String,
+    /// Its own session, which holds everything it did, once it has one.
+    pub session: Option<String>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ModelFailure {
@@ -374,6 +400,12 @@ pub enum Event {
     ToolProgress {
         id: String,
         text: String,
+    },
+    /// How one of the agents a call started is getting on, for the agent bar (Owl addition).
+    AgentStatus {
+        /// The call that started it.
+        id: String,
+        status: AgentStatus,
     },
     ToolFinished {
         call: ToolCallView,

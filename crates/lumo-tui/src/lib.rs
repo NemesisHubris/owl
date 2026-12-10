@@ -395,6 +395,9 @@ pub async fn run(
                     (Some(Ok(Event::Mouse(m))), Some(v)) if mouse && !reviewing => {
                         app.seen();
                         let mut text = v.on_mouse(m);
+                        if let Some(i) = v.take_agent() {
+                            app.open_agent(i + 1);
+                        }
                         if let Some(cmd) = v.take_button() {
                             app.click_button(cmd);
                         }

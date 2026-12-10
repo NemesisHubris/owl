@@ -256,6 +256,9 @@ pub struct App {
     preparing: Vec<(String, String)>,
     /// Running calls: when each started, and what it last said it was doing.
     active: Vec<(ToolCallView, Instant, Option<String>)>,
+    /// The agents calls started, for the agent bar: the call, how each is getting on, when it
+    /// began and when it ended.
+    agents: Vec<AgentRow>,
     pending: Option<(ToolCallView, Option<Detail>)>,
     /// The model's questions, while they wait for answers.
     asking: Option<crate::ask::Asking>,
@@ -433,6 +436,21 @@ const INIT_PROMPT_START: &str = "Look through this project and write an AGENTS.m
 const RECAP_PROMPT_START: &str = "Recap this session in a few short lines";
 
 /// The part of the screen that's redrawn.
+/// A row of the agent bar.
+struct AgentRow {
+    call: String,
+    status: lumo_core::AgentStatus,
+    started: Instant,
+    ended: Option<Instant>,
+}
+
+/// How long a finished agent stays in the bar: a good run briefly, a failed or stopped one long
+/// enough to notice.
+const DONE_FOR: std::time::Duration = std::time::Duration::from_secs(12);
+const FAILED_FOR: std::time::Duration = std::time::Duration::from_secs(30);
+/// Rows the bar shows at most; the rest are counted.
+const BAR_ROWS: usize = 5;
+
 pub struct Live {
     /// Streaming text, running tools and approvals: unwrapped, and scrolled with the transcript.
     pub body: Vec<Line<'static>>,
@@ -447,6 +465,8 @@ pub struct Live {
     pub prompt: (usize, usize),
     /// Buttons in `body`: the line, the columns on it and the command a click runs.
     pub buttons: Vec<(usize, std::ops::Range<usize>, &'static str)>,
+    /// The agent bar's rows in `bottom`: the first, and how many.
+    pub agents: (usize, usize),
 }
 
 #[derive(Default)]
@@ -479,6 +499,7 @@ impl App {
             reasoning: String::new(),
             preparing: Vec::new(),
             active: Vec::new(),
+            agents: Vec::new(),
             pending: None,
             asking: None,
             asked: None,
@@ -2256,6 +2277,7 @@ impl App {
                     *now = Some(text);
                 }
             }
+            Event::AgentStatus { id, status } => self.agent_status(id, status),
             Event::ToolFinished {
                 call,
                 output,
@@ -3688,6 +3710,16 @@ impl App {
             "/skills" => self.show_skills(),
             "/extensions" => self.show_extensions(),
             "/agents" => self.show_agents(),
+            "/agent" => match arg {
+                "" if self.agents.is_empty() => {
+                    self.note("no agents running; /agents lists the ones you can use")
+                }
+                "" => self.open_agent(1),
+                n => match n.parse::<usize>() {
+                    Ok(n) => self.open_agent(n),
+                    Err(_) => self.error("usage: /agent [number of the agent in the bar]"),
+                },
+            },
             "/plugins" => self.show_plugins(),
             "/hunt" if arg.is_empty() => self.show_hunt(),
             "/hunt" => self.submit_text(lumo_core::hunt::setup_prompt(arg), false),
@@ -4273,6 +4305,125 @@ impl App {
             ));
         }
         self.commit(Kind::Other, lines);
+    }
+
+    fn agent_status(&mut self, call: String, status: lumo_core::AgentStatus) {
+        let running = status.state == lumo_core::AgentState::Running;
+        match self
+            .agents
+            .iter_mut()
+            .find(|r| r.call == call && r.status.index == status.index)
+        {
+            Some(row) => {
+                row.ended = (!running).then(|| row.ended.unwrap_or_else(Instant::now));
+                row.status = status;
+            }
+            None => self.agents.push(AgentRow {
+                call,
+                ended: (!running).then(Instant::now),
+                started: Instant::now(),
+                status,
+            }),
+        }
+    }
+
+    /// Rows that have been finished long enough leave the bar.
+    fn expire_agents(&mut self) {
+        self.agents.retain(|r| {
+            r.ended.is_none_or(|t| {
+                t.elapsed()
+                    < match r.status.state {
+                        lumo_core::AgentState::Done => DONE_FOR,
+                        _ => FAILED_FOR,
+                    }
+            })
+        });
+    }
+
+    /// The agent bar: one row for each agent running or lately finished, under the conversation
+    /// and above the prompt. A click on a row opens what the agent did.
+    fn agent_bar(&mut self, width: usize) -> Vec<Line<'static>> {
+        use lumo_core::AgentState::*;
+        self.expire_agents();
+        if self.agents.is_empty() {
+            return Vec::new();
+        }
+        let spin = self.spinner();
+        let mut rows: Vec<Line<'static>> = Vec::new();
+        for r in self.agents.iter().take(BAR_ROWS) {
+            let s = &r.status;
+            let (icon, style) = match s.state {
+                Running => (spin.to_string(), theme::accent()),
+                Done => ("✓".to_string(), Style::default().fg(theme::ok())),
+                Failed => ("✗".to_string(), Style::default().fg(theme::err())),
+                Stopped => ("■".to_string(), theme::muted()),
+            };
+            let secs = r
+                .ended
+                .unwrap_or_else(Instant::now)
+                .duration_since(r.started)
+                .as_secs();
+            let calls = s.tool_calls;
+            let right = format!(
+                "{calls} tool{} · {} tok · {}",
+                if calls == 1 { "" } else { "s" },
+                tokens(s.tokens),
+                lumo_tools::human_elapsed(secs)
+            );
+            let left_room = width.saturating_sub(right.chars().count() + 4);
+            let mut left = format!("{}  {}", s.name, sanitize(&s.task));
+            if s.state == Running && !s.last.is_empty() {
+                left = format!("{left}  ↳ {}", sanitize(&s.last));
+            }
+            let left: String = left.chars().take(left_room.max(8)).collect();
+            let pad = width
+                .saturating_sub(left.chars().count() + right.chars().count() + 4)
+                .max(1);
+            let (name, rest) = left.split_at(
+                left.char_indices()
+                    .nth(s.name.chars().count())
+                    .map_or(left.len(), |(i, _)| i),
+            );
+            rows.push(Line::from(vec![
+                Span::styled(format!(" {icon} "), style),
+                Span::styled(name.to_string(), theme::bold()),
+                Span::raw(rest.to_string()),
+                Span::raw(" ".repeat(pad)),
+                Span::styled(right, theme::muted()),
+            ]));
+        }
+        let more = self.agents.len().saturating_sub(BAR_ROWS);
+        if more > 0 {
+            rows.push(Line::styled(
+                format!("   +{more} more · /agent N"),
+                theme::muted(),
+            ));
+        }
+        rows.push(Line::styled(
+            "   click an agent, or /agent N, to see what it did",
+            theme::muted(),
+        ));
+        rows
+    }
+
+    /// Show what agent `n` of the bar did, from its own trace.
+    pub fn open_agent(&mut self, n: usize) {
+        let Some(root) = self.info.as_ref().map(|i| i.root.clone()) else {
+            return self.note("/agent works once the session has started");
+        };
+        let Some(row) = n.checked_sub(1).and_then(|i| self.agents.get(i)) else {
+            return self.error(&format!("no agent {n} in the bar"));
+        };
+        let title = format!("{} · {}", row.status.name, sanitize(&row.status.task));
+        let text = row
+            .status
+            .session
+            .as_deref()
+            .and_then(|id| lumo_core::subagent::transcript(&root, id))
+            .unwrap_or_else(|| "It has not started yet.".to_string());
+        let lines: Vec<Line<'static>> = text.lines().map(|l| Line::raw(sanitize(l))).collect();
+        let picker = crate::picker::Picker::text(&title, lines);
+        self.picker = Some((owl::PickerKind::Info, picker));
     }
 
     /// `/agents`: the agent files in reach, where each comes from, and what each may do in
@@ -5473,6 +5624,7 @@ impl App {
                 cursor: None,
                 prompt: (0, 0),
                 buttons: Vec::new(),
+                agents: (0, 0),
             };
         }
 
@@ -5538,6 +5690,11 @@ impl App {
                 .into_iter()
                 .map(|l| truncate(l, width)),
         );
+
+        let agents_top = live.len();
+        let bar = self.agent_bar(width);
+        let agents_rows = bar.len();
+        live.extend(bar);
 
         if self.mode == Mode::Yolo {
             live.push(truncate(
@@ -5617,6 +5774,7 @@ impl App {
                 .then_some((editor_top + crow, ccol)),
             prompt: (editor_top, prompt_rows),
             buttons,
+            agents: (agents_top, agents_rows),
         }
     }
 
