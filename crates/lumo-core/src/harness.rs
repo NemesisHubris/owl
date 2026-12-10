@@ -481,6 +481,7 @@ mod tests {
             progress: None,
             allowed_by_rule: false,
             session: None,
+            permission_mode: None,
         };
         let edit = r.get("replace").unwrap();
         assert_eq!(edit.canonical_name(), "filesystem__fs_edit");

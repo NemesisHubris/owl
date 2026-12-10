@@ -223,6 +223,7 @@ async fn after(
         progress: None,
         allowed_by_rule: false,
         session: None,
+        permission_mode: None,
     };
     let links: Vec<&str> = (theme.evidence.iter())
         .filter_map(|e| e.link.as_deref())

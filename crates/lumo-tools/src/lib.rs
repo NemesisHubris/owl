@@ -162,6 +162,10 @@ pub struct ToolContext {
     /// The id of the session the call is part of, where there is one, so a tool can tell it
     /// from the project's other sessions.
     pub session: Option<String>,
+    /// The permission mode of the session the call is part of (`ask`, `auto-edit`, `auto`,
+    /// `plan` or `yolo`), where there is one. A tool that starts other agents gives them no more
+    /// than this (Owl addition).
+    pub permission_mode: Option<&'static str>,
 }
 
 impl ToolContext {

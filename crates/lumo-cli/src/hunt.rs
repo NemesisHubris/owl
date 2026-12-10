@@ -759,6 +759,7 @@ pub(crate) async fn preview_source(
         progress: None,
         allowed_by_rule: false,
         session: None,
+        permission_mode: None,
     };
     let mut p = Previewed {
         source: source.name.clone(),
@@ -906,6 +907,7 @@ async fn poll(
         progress: None,
         allowed_by_rule: false,
         session: None,
+        permission_mode: None,
     };
     let out = tool.run(source.args.clone(), &ctx).await;
     let now = lumo_core::now_ms();
@@ -1530,6 +1532,7 @@ async fn call_alert(tool: &dyn Tool, args: serde_json::Value, root: &Path) -> Re
         progress: None,
         allowed_by_rule: false,
         session: None,
+        permission_mode: None,
     };
     let out = tool.run(args, &ctx).await;
     if out.is_error {

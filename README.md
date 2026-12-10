@@ -86,6 +86,7 @@ Type `/` for the menu. It matches on letters from anywhere in the name (`/rsm` f
 | `/copy [n]` | Copy the last reply (or the nth-last) to the clipboard. |
 | `/export [file]` | Write the conversation to a text file. |
 | `/doctools [install [full] \| remove]` | Shows what Owl can use to read and make PDF, Word, Excel and PowerPoint files. `install yes` adds a private Python environment (about 110 MB, nothing system-wide) and helper scripts for validating files, tracked changes, comments, recalculation and PDF forms (from Anthropic's open-source skills, Apache-2.0); `remove yes` deletes it. |
+| `/agents` | Lists agents defined in Markdown files (`~/.lumo/agents`, `.owl/agents`, `.lumo/agents`, `.claude/agents`: a header with `name` and `description`, `tools`, `model`, `maxTurns`, then the instructions) and what each may do in the current mode. The model starts one with `agent__run`. An agent never has more power than the session that starts it: it can only read in `ask` and `plan` mode, can also edit in `auto-edit` and `auto` mode, and can also run commands in `yolo` mode. It cannot ask you anything. |
 | `/autocompact [size \| default]` | Shows or sets when the conversation is summarised on its own, as a share (`70%`) or tokens (`100k`). Kept for next time. `/compact` still summarises right now. |
 | `/config [key=value]` | A settings panel: permission mode, model, privacy, short replies, tool-call details, commit signing. `/config privacy=on` sets one directly. |
 | `/hooks` | List the hooks that run on events. |

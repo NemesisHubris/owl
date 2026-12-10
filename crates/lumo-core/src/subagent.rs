@@ -18,20 +18,22 @@ use crate::hooks::{HookEvent, Hooks};
 use crate::{AgentConfig, Control, Event, Mode, Rules};
 
 pub const NAME: &str = "agent__explore";
+/// What `agent__explore` is called as an agent, so no file can take the name.
+pub(crate) const EXPLORE_AGENT: &str = "explore";
 const MAX_TASKS: usize = 4;
 
 /// Steps a subagent gets before it must answer. Without a limit, a task like "find every use"
 /// ran four subagents to 682 tool calls and 41M tokens.
-const STEPS: usize = 30;
+pub(crate) const STEPS: usize = 30;
 /// Above this many tokens of conversation, a subagent's older tool results are cleared, so each
 /// step stays cheap.
-const CONTEXT_TOKENS: u64 = 40_000;
-const WRAP_UP: &str = "That's all the steps for this task. Don't call any more tools: reply now \
+pub(crate) const CONTEXT_TOKENS: u64 = 40_000;
+pub(crate) const WRAP_UP: &str = "That's all the steps for this task. Don't call any more tools: reply now \
 with what you've found, and say what you didn't get to.";
 /// Steps between reminders that it may answer now. One subagent found the file it was asked
 /// for on its third call and searched on for thirty more.
-const CHECK_IN_EVERY: usize = 8;
-const CHECK_IN: &str = "[{taken} steps taken, {left} left. Look back at the task: if what you've \
+pub(crate) const CHECK_IN_EVERY: usize = 8;
+pub(crate) const CHECK_IN: &str = "[{taken} steps taken, {left} left. Look back at the task: if what you've \
 found answers it, reply now with the answer and its evidence. Keep searching only for a part of \
 the task you haven't answered, not for background around it.]";
 
@@ -62,7 +64,7 @@ Environment:
 - Tools: {{tools}}
 {{instructions}}{{context}}";
 
-const NO_APPROVALS: &str = "Subagents can't ask the user for approval, so this call was refused. Work with what you can read.";
+pub(crate) const NO_APPROVALS: &str = "Subagents can't ask the user for approval, so this call was refused. Work with what you are allowed to do without asking.";
 
 pub struct Explore {
     root: PathBuf,
@@ -144,8 +146,22 @@ impl Explore {
     /// Run one subagent on `task` until it replies. `n` numbers its progress when there are
     /// several.
     async fn explore(&self, task: &str, n: Option<usize>, ctx: &ToolContext) -> Run {
+        run_agent(self.config(), &self.root, task, n, ctx).await
+    }
+}
+
+/// Run one subagent with `cfg` on `task` until it replies (shared by the read-only explorers
+/// and the agents defined in files, see [`crate::agents`]).
+pub(crate) async fn run_agent(
+    cfg: AgentConfig,
+    root: &Path,
+    task: &str,
+    n: Option<usize>,
+    ctx: &ToolContext,
+) -> Run {
+    {
         let mut run = Run::default();
-        let mut h = match crate::agent::spawn_subagent(self.config()) {
+        let mut h = match crate::agent::spawn_subagent(cfg) {
             Ok(h) => h,
             Err(e) => {
                 run.error = Some(format!("couldn't start: {e:#}"));
@@ -196,7 +212,7 @@ impl Explore {
         }
         let _ = h.task.await;
         // What it read that someone else wrote, from its trace, where the agent records it.
-        run.exposed = id.as_deref().and_then(|id| exposure_of(&self.root, id));
+        run.exposed = id.as_deref().and_then(|id| exposure_of(root, id));
         if let (Some(session_id), Some(head)) = (id, head) {
             run.trace = Some(TraceLink { session_id, head });
         }
@@ -243,15 +259,15 @@ fn exposure(runs: &[Run]) -> Option<String> {
 }
 
 #[derive(Default)]
-struct Run {
-    reply: String,
-    error: Option<String>,
-    tool_calls: usize,
-    tokens: u64,
-    interrupted: bool,
-    trace: Option<TraceLink>,
+pub(crate) struct Run {
+    pub(crate) reply: String,
+    pub(crate) error: Option<String>,
+    pub(crate) tool_calls: usize,
+    pub(crate) tokens: u64,
+    pub(crate) interrupted: bool,
+    pub(crate) trace: Option<TraceLink>,
     /// The untrusted content it read, by source; `None` if that's unknown.
-    exposed: Option<Vec<String>>,
+    pub(crate) exposed: Option<Vec<String>>,
 }
 
 fn tasks(args: &Value) -> Result<Vec<String>, String> {
@@ -274,7 +290,7 @@ fn tasks(args: &Value) -> Result<Vec<String>, String> {
     }
 }
 
-fn first_line(s: &str, max: usize) -> String {
+pub(crate) fn first_line(s: &str, max: usize) -> String {
     let line = s.trim().lines().next().unwrap_or("");
     if line.chars().count() > max {
         format!("{}…", line.chars().take(max - 1).collect::<String>())
@@ -283,14 +299,14 @@ fn first_line(s: &str, max: usize) -> String {
     }
 }
 
-fn tokens(n: u64) -> String {
+pub(crate) fn tokens(n: u64) -> String {
     match n {
         0..1000 => n.to_string(),
         _ => format!("{:.1}k", n as f64 / 1000.0),
     }
 }
 
-fn report(tasks: &[String], runs: Vec<Run>) -> ToolOutput {
+pub(crate) fn report(tasks: &[String], runs: Vec<Run>) -> ToolOutput {
     let mut text = String::new();
     for (i, (task, run)) in tasks.iter().zip(&runs).enumerate() {
         if tasks.len() > 1 {

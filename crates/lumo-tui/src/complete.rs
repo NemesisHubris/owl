@@ -129,6 +129,11 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("/skills", "", "skills and prompt templates Lumo can use"),
     ("/hooks", "", "the hooks that run on events"),
     ("/extensions", "", "extensions and the tools they add"),
+    (
+        "/agents",
+        "",
+        "agents defined in files, and what each may do",
+    ),
     ("/plugins", "", "plugins and what each adds"),
     (
         "/mcp",

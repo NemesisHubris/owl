@@ -171,6 +171,7 @@ mod tests {
             progress: None,
             allowed_by_rule: false,
             session: None,
+            permission_mode: None,
         };
         let o = tool
             .run(json!({"note": "run tests with\n  cargo nextest run"}), &ctx)
@@ -202,6 +203,7 @@ mod tests {
             progress: None,
             allowed_by_rule: false,
             session: None,
+            permission_mode: None,
         }
     }
 

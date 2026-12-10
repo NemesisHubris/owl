@@ -1326,6 +1326,7 @@ impl Server {
             progress: None,
             allowed_by_rule: false,
             session: None,
+            permission_mode: None,
         };
         let out = tool.run(args, &ctx).await;
         Response::ok(json!({

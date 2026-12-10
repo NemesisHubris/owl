@@ -2077,6 +2077,7 @@ impl Agent {
             progress: Some(progress),
             allowed_by_rule: false,
             session: Some(self.session.id().to_string()),
+            permission_mode: Some(self.mode.as_str()),
         };
         let started = Instant::now();
         let mut interrupted = false;
@@ -2207,6 +2208,7 @@ impl Agent {
             progress: Some(progress),
             allowed_by_rule: ruled,
             session: Some(self.session.id().to_string()),
+            permission_mode: Some(self.mode.as_str()),
         };
         if let Some(reason) = tool.refuse(&args, &ctx) {
             self.record(

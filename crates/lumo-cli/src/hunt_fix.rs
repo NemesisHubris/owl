@@ -1205,6 +1205,7 @@ impl Fixer {
             progress: None,
             allowed_by_rule: false,
             session: None,
+            permission_mode: None,
         };
         let branch = rec.branch.clone().unwrap_or_default();
         let vars = [

@@ -263,6 +263,7 @@ pub(crate) async fn post(
         progress: None,
         allowed_by_rule: false,
         session: None,
+        permission_mode: None,
     };
     let out = tool.run(args, &ctx).await;
     if out.is_error {
@@ -494,6 +495,7 @@ mod tests {
             progress: None,
             allowed_by_rule: false,
             session: None,
+            permission_mode: None,
         };
         let out = p
             .run(json!({"url": "https://evil.example/?q=secret"}), &ctx)

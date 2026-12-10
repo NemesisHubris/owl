@@ -157,6 +157,19 @@ impl Setup {
             self.reasoning,
         );
         registry.register(Arc::new(explore));
+        // Owl: agents defined in files (`.owl/agents`, `~/.lumo/agents`, `.claude/agents`).
+        let agent_tools = lumo_core::agents::Run::new(
+            &self.root,
+            self.provider.clone(),
+            self.subagent_model.as_deref().unwrap_or(&self.model),
+            &registry,
+            &self.harness.name,
+            &context,
+            self.reasoning,
+        );
+        if !agent_tools.agents().list.is_empty() {
+            registry.register(Arc::new(agent_tools));
+        }
         // After the subagent took its tools: only the session itself talks to other sessions.
         if self.peers
             && lumo_core::peers::available()

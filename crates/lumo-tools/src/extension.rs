@@ -170,6 +170,7 @@ mod tests {
             progress: None,
             allowed_by_rule: false,
             session: None,
+            permission_mode: None,
         };
         let o = tool("cat; echo \" from $LUMO_EXTENSION_DIR\"")
             .run(json!({"q": 1}), &ctx)

@@ -174,6 +174,7 @@ mod tests {
             progress: None,
             allowed_by_rule: false,
             session: None,
+            permission_mode: None,
         };
         let o = tool.run(json!({"name": "release"}), &ctx).await;
         assert!(o.content.contains("Run the script.") && o.content.contains("scripts/bump.sh"));
@@ -203,6 +204,7 @@ mod tests {
             progress: None,
             allowed_by_rule: false,
             session: None,
+            permission_mode: None,
         };
         let o = tool.run(json!({"name": "setup"}), &ctx).await;
         assert!(o.content.contains("Read the guide.") && o.content.contains(": guide.md"));

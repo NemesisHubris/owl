@@ -409,6 +409,7 @@ mod tests {
             progress: None,
             allowed_by_rule: allowed,
             session: None,
+            permission_mode: None,
         }
     }
 

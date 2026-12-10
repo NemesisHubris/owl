@@ -416,6 +416,7 @@ mod tests {
             progress: None,
             allowed_by_rule: false,
             session: session.map(str::to_string),
+            permission_mode: None,
         }
     }
 

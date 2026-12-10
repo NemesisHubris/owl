@@ -426,6 +426,7 @@ const REPORTS: &[&str] = &[
     "/model",
     "/mcp",
     "/extensions",
+    "/agents",
     "/plugins",
 ];
 const INIT_PROMPT_START: &str = "Look through this project and write an AGENTS.md";
@@ -3686,6 +3687,7 @@ impl App {
             "/remember" => self.remember(arg),
             "/skills" => self.show_skills(),
             "/extensions" => self.show_extensions(),
+            "/agents" => self.show_agents(),
             "/plugins" => self.show_plugins(),
             "/hunt" if arg.is_empty() => self.show_hunt(),
             "/hunt" => self.submit_text(lumo_core::hunt::setup_prompt(arg), false),
@@ -4265,6 +4267,93 @@ impl App {
             .iter()
             .filter(|w| w.contains("plugin"))
         {
+            lines.push(Line::styled(
+                format!("  ! {w}"),
+                Style::default().fg(theme::warn()),
+            ));
+        }
+        self.commit(Kind::Other, lines);
+    }
+
+    /// `/agents`: the agent files in reach, where each comes from, and what each may do in
+    /// this session's mode.
+    fn show_agents(&mut self) {
+        let Some(root) = self.info.as_ref().map(|i| i.root.clone()) else {
+            return self.note("/agents works once the session has started");
+        };
+        let found = lumo_core::agents::discover(&root);
+        let mode = self.mode.as_str();
+        let child = lumo_core::agents::child_mode(mode);
+        let mut lines = vec![
+            Line::styled("Agents", theme::bold()),
+            Line::styled(
+                format!(
+                    "  In {mode} mode an agent {}",
+                    match child {
+                        Mode::Yolo => "can edit files and run commands",
+                        Mode::AutoEdit => "can edit files; commands are refused (it can't ask)",
+                        _ => "can only read",
+                    }
+                ),
+                theme::muted(),
+            ),
+            Line::from(vec![
+                Span::styled("  explore", theme::accent()),
+                Span::styled(
+                    "  built in · reads the project, up to 4 at once",
+                    theme::muted(),
+                ),
+            ]),
+        ];
+        for a in &found.list {
+            lines.push(Line::from(vec![
+                Span::styled(format!("  {}", a.name), theme::accent()),
+                Span::styled(
+                    format!("  {} · {}", a.scope.label(), a.path.display()),
+                    theme::muted(),
+                ),
+            ]));
+            lines.push(Line::raw(format!("    {}", sanitize(&a.description))));
+            let tools = a
+                .tools
+                .as_ref()
+                .map_or("all tools".to_string(), |t| t.join(", "));
+            let extra = [
+                a.model.as_ref().map(|m| format!("model {m}")),
+                a.max_turns.map(|n| format!("{n} steps")),
+            ];
+            let extra: Vec<String> = extra.into_iter().flatten().collect();
+            lines.push(Line::styled(
+                format!(
+                    "    tools: {tools}{}{}",
+                    if a.disallowed.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" · not: {}", a.disallowed.join(", "))
+                    },
+                    if extra.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" · {}", extra.join(" · "))
+                    }
+                ),
+                theme::muted(),
+            ));
+            for n in &a.notes {
+                lines.push(Line::styled(
+                    format!("    ! {n}"),
+                    Style::default().fg(theme::warn()),
+                ));
+            }
+        }
+        if found.list.is_empty() {
+            lines.push(Line::styled(
+                "  none of yours yet: add a Markdown file such as .owl/agents/reviewer.md (name and \
+                 description in a --- header, the agent's instructions below), or use .claude/agents",
+                theme::muted(),
+            ));
+        }
+        for w in &found.warnings {
             lines.push(Line::styled(
                 format!("  ! {w}"),
                 Style::default().fg(theme::warn()),

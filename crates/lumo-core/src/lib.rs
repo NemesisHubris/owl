@@ -3,6 +3,7 @@
 //! directly.
 
 mod agent;
+pub mod agents;
 pub mod ask;
 pub mod auto_review;
 pub mod changes;

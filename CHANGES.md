@@ -107,3 +107,9 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - Shell commands get it as `TMPDIR` (and `OWL_SCRATCH`), the same for every command. The file tools may now write outside the workspace only there; reading the machine's shared temp folder works as before. The system prompt names the folder, and the "delete your scratch files" reminder skips it.
 - Why: files in the shared `/tmp` can be planted or read by other programs and users, and Claude Code's changelog shows seven fixes from sandboxed and unsandboxed commands seeing different temp folders (see `research/claude-code-sandbox-agents.md`).
 
+## 2026-12-10: agents defined in files
+
+- `crates/lumo-core/src/agents.rs` (new), `agent__run` tool, `/agents` command: Markdown agent files, Claude Code's format, read from `~/.lumo/agents`, `~/.claude/agents`, and the project's `.lumo/agents`, `.owl/agents`, `.claude/agents`. Fields used: `name`, `description`, `tools` (Claude Code's tool names work), `disallowedTools`, `model`, `maxTurns`. A project's file never replaces one of the user's or the built-in `explore`, and a file that links outside the project is not read.
+- An agent never has more power than the session that starts it: `ask` and `plan` give a read-only agent; `auto-edit` and `auto` give one that can edit but whose commands are refused (it can't ask, and auto mode's reviewer judges against what the user typed, which an agent hasn't seen); `yolo` gives both. Its file can't change that: `permissionMode`, `hooks` and `mcpServers` are ignored and `/agents` says so. Agents can't start agents, ask the user, or message other sessions. Agents that can change files run one after another.
+- `ToolContext.permission_mode` (lumo-tools): the session's mode, so a tool that starts agents can cap them. `subagent::run_agent` is the loop `agent__explore` already used, now shared.
+
