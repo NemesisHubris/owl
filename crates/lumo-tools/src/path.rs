@@ -12,6 +12,22 @@ pub fn resolve_or_scratch(root: &Path, input: &str) -> Result<PathBuf, String> {
     resolve_in(root, input, &scratch_dirs())
 }
 
+/// As [`resolve_or_scratch`], for a path about to be written (Owl addition): when this session
+/// has a private scratch folder (see [`crate::scratch`]), that is the only scratch directory
+/// that may be written, so a file can't be left in, or planted through, the shared `/tmp`.
+/// Reading is unchanged.
+pub fn resolve_write(root: &Path, input: &str) -> Result<PathBuf, String> {
+    match crate::scratch::dir() {
+        Some(own) => resolve_in(root, input, &[own.to_path_buf()]).map_err(|e| {
+            format!(
+                "{e}. Write temporary files in your scratch folder, {}",
+                own.display()
+            )
+        }),
+        None => resolve_or_scratch(root, input),
+    }
+}
+
 /// The machine's scratch directories, canonical.
 pub fn scratch_dirs() -> Vec<PathBuf> {
     let mut dirs = vec![std::env::temp_dir()];
@@ -40,6 +56,10 @@ pub fn new_scratch_path(path: &Path) -> Option<PathBuf> {
         return None;
     }
     if path.components().any(|c| c == Component::ParentDir) {
+        return None;
+    }
+    if crate::scratch::contains(path) {
+        // Deleted with the session; nothing to remind the model about.
         return None;
     }
     let dirs = scratch_dirs();
@@ -402,6 +422,25 @@ mod auto_executed_tests {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
+    #[test]
+    fn writes_go_to_the_private_scratch_folder_but_reads_still_reach_tmp() {
+        let root = tempfile::tempdir().unwrap();
+        let own = crate::scratch::dir().expect("a scratch folder");
+        let inside = own.join("probe.txt");
+        assert!(resolve_write(root.path(), inside.to_str().unwrap()).is_ok());
+        let shared = std::env::temp_dir().join("owl-test-shared.txt");
+        let err = resolve_write(root.path(), shared.to_str().unwrap()).unwrap_err();
+        assert!(err.contains("scratch folder"), "{err}");
+        // Reading elsewhere under the machine's temp folder is as before.
+        assert!(resolve_or_scratch(root.path(), shared.to_str().unwrap()).is_ok());
+        // The workspace itself is always writable.
+        assert!(resolve_write(root.path(), "a.txt").is_ok());
+        // Files in the private folder get no "delete it" reminder: they go with the session.
+        assert_eq!(new_scratch_path(&inside), None);
+        assert!(crate::scratch::contains(&inside));
+    }
+
     use super::*;
 
     #[test]

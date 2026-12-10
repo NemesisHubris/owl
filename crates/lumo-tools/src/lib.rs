@@ -11,6 +11,7 @@ mod fs;
 mod hidden;
 pub mod memory;
 mod path;
+pub mod scratch;
 mod search;
 mod shell;
 mod skills;
@@ -49,7 +50,8 @@ pub use hidden::{
 };
 pub use memory::Remember;
 pub use path::{
-    auto_executed, read_inside, resolve, resolve_or_scratch, scratch_dirs, write_nofollow,
+    auto_executed, read_inside, resolve, resolve_or_scratch, resolve_write, scratch_dirs,
+    write_nofollow,
 };
 pub use search::{
     Declined, FIELD_CONTENT, FILE_FIELDS, Function, Hit, Match, Matched, Part, Provider, Span,

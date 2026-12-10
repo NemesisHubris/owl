@@ -101,3 +101,9 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - `crates/lumo-cli/src/doctools.rs`: `/doctools install yes` also writes the scripts to `<Owl data folder>/tools/docs/skills/`; `pdf2image` (MIT, pinned) added to the installed packages because the PDF form scripts use it. `/doctools` status shows whether the scripts are there.
 - The `pdf`, `docx`, `xlsx` and `pptx` skills carry Anthropic's SKILL.md as `upstream.md` (and `FORMS.md`, `REFERENCE.md` for PDF) and Owl's own text now points at the installed scripts, including the LibreOffice wrapper.
 
+## 2026-12-10: a private scratch folder for each session
+
+- `crates/lumo-tools/src/scratch.rs` (new): each Owl process makes its own folder, `<temp>/owl-<uid>/s<pid>-<random>`, mode 0700, and deletes it on exit. The parent folder is checked first (a real folder, owned by the user, closed to others; if not, there is no scratch folder and Owl behaves as before). A folder left by a crashed Owl is deleted by the next one to start, once its process is gone. `OWL_TMPDIR` moves the temp root.
+- Shell commands get it as `TMPDIR` (and `OWL_SCRATCH`), the same for every command. The file tools may now write outside the workspace only there; reading the machine's shared temp folder works as before. The system prompt names the folder, and the "delete your scratch files" reminder skips it.
+- Why: files in the shared `/tmp` can be planted or read by other programs and users, and Claude Code's changelog shows seven fixes from sandboxed and unsandboxed commands seeing different temp folders (see `research/claude-code-sandbox-agents.md`).
+

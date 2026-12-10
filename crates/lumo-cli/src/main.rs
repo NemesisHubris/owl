@@ -1009,7 +1009,10 @@ fn parse_window(s: &str) -> Result<u64, String> {
 fn main() -> std::process::ExitCode {
     // As std would print it, but through `eprintln!` (see `term`): error text can come from a
     // server or a file.
-    match lumo_main() {
+    let result = lumo_main();
+    // Owl: the session's private scratch folder goes with it.
+    lumo_tools::scratch::cleanup();
+    match result {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("Error: {e:?}");

@@ -4,7 +4,9 @@ use globset::{GlobBuilder, GlobMatcher};
 use lumo_llm::ToolSpec;
 use serde_json::{Value, json};
 
-use crate::path::{in_git_dir, in_workspace, relative, resolve_or_scratch as resolve};
+use crate::path::{
+    in_git_dir, in_workspace, relative, resolve_or_scratch as resolve, resolve_write,
+};
 use crate::{Detail, Effect, FileChange, Tool, ToolContext, ToolOutput, sha256_hex, str_arg};
 
 const MAX_READ_BYTES: u64 = 10 * 1024 * 1024;
@@ -257,7 +259,7 @@ pub struct FsWrite;
 /// Why a write or edit of `path` won't run: it leaves the workspace and scratch directories
 /// (following symlinks, dangling ones included), or it's in `.git/`. Checked before asking.
 fn refuse_path(args: &Value, ctx: &ToolContext) -> Option<String> {
-    let path = match resolve(&ctx.root, str_arg(args, "path").ok()?) {
+    let path = match resolve_write(&ctx.root, str_arg(args, "path").ok()?) {
         Ok(p) => p,
         Err(e) => return Some(e),
     };
@@ -278,7 +280,7 @@ impl Tool for FsWrite {
             parameters: json!({
                 "type": "object",
                 "properties": {
-                    "path": { "type": "string", "description": "Path relative to the workspace root, or absolute in /tmp for scratch files" },
+                    "path": { "type": "string", "description": "Path relative to the workspace root, or absolute in your scratch folder for temporary files" },
                     "content": { "type": "string", "description": "Full file contents to write" }
                 },
                 "required": ["path", "content"]
@@ -306,7 +308,7 @@ impl Tool for FsWrite {
     }
 
     fn preview(&self, args: &Value, ctx: &ToolContext) -> Option<Detail> {
-        let path = resolve(&ctx.root, str_arg(args, "path").ok()?).ok()?;
+        let path = resolve_write(&ctx.root, str_arg(args, "path").ok()?).ok()?;
         let before = std::fs::read_to_string(&path).unwrap_or_default();
         let (diff, ..) = unified_diff(
             &relative(&ctx.root, &path),
@@ -322,7 +324,7 @@ impl Tool for FsWrite {
 }
 
 fn write(args: &Value, ctx: &ToolContext) -> Result<ToolOutput, String> {
-    let path = resolve(&ctx.root, str_arg(args, "path")?)?;
+    let path = resolve_write(&ctx.root, str_arg(args, "path")?)?;
     let content = str_arg(args, "content")?;
     let rel = relative(&ctx.root, &path);
     let before_bytes = std::fs::read(&path).ok();
@@ -433,7 +435,7 @@ struct Plan {
 }
 
 fn plan_edit(args: &Value, ctx: &ToolContext) -> Result<Plan, String> {
-    let path = resolve(&ctx.root, str_arg(args, "path")?)?;
+    let path = resolve_write(&ctx.root, str_arg(args, "path")?)?;
     let rel = relative(&ctx.root, &path);
     let edits: Vec<&Value> = match args.get("edits").and_then(Value::as_array) {
         Some(list) if !list.is_empty() => list.iter().collect(),
@@ -1361,8 +1363,10 @@ mod tests {
     async fn scratch_files_work_but_are_not_workspace_changes() {
         let dir = tempfile::tempdir().unwrap();
         let c = ctx(dir.path());
-        let scratch = tempfile::tempdir().unwrap();
-        let note = scratch.path().join("note.txt");
+        // The session's private scratch folder: the one place outside the workspace that may be
+        // written. Its files go with the session, so they are not workspace changes either.
+        let scratch = crate::scratch::dir().expect("a scratch folder");
+        let note = scratch.join("note-test.txt");
         let note = note.to_str().unwrap();
 
         let w = FsWrite
@@ -1379,6 +1383,27 @@ mod tests {
         assert!(!e.is_error && e.files.is_empty(), "{}", e.content);
         let r = FsRead.run(json!({"path": note}), &c).await;
         assert_eq!(r.content, "     1\tfinal\n");
+        let _ = std::fs::remove_file(note);
+
+        // The shared temp folder can still be read, but not written.
+        let shared = tempfile::tempdir().unwrap();
+        let theirs = shared.path().join("theirs.txt");
+        std::fs::write(&theirs, "a\n").unwrap();
+        let r = FsRead
+            .run(json!({"path": theirs.to_str().unwrap()}), &c)
+            .await;
+        assert!(!r.is_error, "{}", r.content);
+        let w = FsWrite
+            .run(
+                json!({"path": theirs.to_str().unwrap(), "content": "x"}),
+                &c,
+            )
+            .await;
+        assert!(
+            w.is_error && w.content.contains("scratch folder"),
+            "{}",
+            w.content
+        );
 
         let w = FsWrite
             .run(json!({"path": "a.txt", "content": "x"}), &c)

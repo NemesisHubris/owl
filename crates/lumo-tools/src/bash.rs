@@ -381,6 +381,10 @@ async fn run(
         .env("PAGER", "cat")
         .env("GIT_PAGER", "cat")
         .kill_on_drop(true);
+    // Owl: the session's private scratch folder, for every command alike.
+    if let Some(tmp) = crate::scratch::dir() {
+        cmd.env("TMPDIR", tmp).env("OWL_SCRATCH", tmp);
+    }
     detach(&mut cmd);
 
     let started = Instant::now();
@@ -561,6 +565,28 @@ mod tests {
             unsafe { libc::getsid(pid) }
         );
         child.kill().await.unwrap();
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn every_command_gets_the_sessions_private_scratch_folder_as_tmpdir() {
+        let (_d, c) = ctx();
+        let own = crate::scratch::dir().expect("a scratch folder");
+        let o = BashRun::default()
+            .run(
+                json!({"command": "echo \"$TMPDIR\"; echo \"$OWL_SCRATCH\""}),
+                &c,
+            )
+            .await;
+        assert!(!o.is_error, "{}", o.content);
+        let want = own.display().to_string();
+        assert_eq!(
+            o.content.matches(&want).count(),
+            2,
+            "{} vs {}",
+            o.content,
+            want
+        );
     }
 
     #[tokio::test]
