@@ -195,6 +195,7 @@ pub(crate) async fn run_agent(
             tokens: 0,
             last: String::new(),
             session: None,
+            root: (root != ctx.root.as_path()).then(|| root.display().to_string()),
         };
         ctx.report(status_text(&status));
         loop {
@@ -366,6 +367,8 @@ pub(crate) struct Run {
     pub(crate) trace: Option<TraceLink>,
     /// The untrusted content it read, by source; `None` if that's unknown.
     pub(crate) exposed: Option<Vec<String>>,
+    /// Owl's own line about the run, after the agent's reply: where its worktree went.
+    pub(crate) note: Option<String>,
 }
 
 fn tasks(args: &Value) -> Result<Vec<String>, String> {
@@ -421,6 +424,9 @@ pub(crate) fn report(tasks: &[String], runs: Vec<Run>) -> ToolOutput {
                     .as_deref()
                     .unwrap_or("it finished without replying")
             ));
+        }
+        if let Some(note) = &run.note {
+            text.push_str(&format!("\n\n[{note}]"));
         }
         text.push_str("\n\n");
     }

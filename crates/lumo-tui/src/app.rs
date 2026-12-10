@@ -4415,11 +4415,12 @@ impl App {
             return self.error(&format!("no agent {n} in the bar"));
         };
         let title = format!("{} · {}", row.status.name, sanitize(&row.status.task));
+        let at = row.status.root.as_deref().map(std::path::PathBuf::from);
         let text = row
             .status
             .session
             .as_deref()
-            .and_then(|id| lumo_core::subagent::transcript(&root, id))
+            .and_then(|id| lumo_core::subagent::transcript(at.as_deref().unwrap_or(&root), id))
             .unwrap_or_else(|| "It has not started yet.".to_string());
         let lines: Vec<Line<'static>> = text.lines().map(|l| Line::raw(sanitize(l))).collect();
         let picker = crate::picker::Picker::text(&title, lines);
@@ -4472,6 +4473,7 @@ impl App {
             let extra = [
                 a.model.as_ref().map(|m| format!("model {m}")),
                 a.max_turns.map(|n| format!("{n} steps")),
+                a.worktree.then(|| "own git worktree".to_string()),
             ];
             let extra: Vec<String> = extra.into_iter().flatten().collect();
             lines.push(Line::styled(

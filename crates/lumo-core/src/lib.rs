@@ -33,6 +33,7 @@ pub mod shell;
 pub mod subagent;
 pub mod trust;
 pub mod vet;
+pub mod worktree;
 
 pub use agent::{
     AgentConfig, AgentHandle, Budget, CheckIn, Reloaded, Reloader, SESSION_RATE_LIMIT_RETRIES,

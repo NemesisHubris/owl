@@ -273,6 +273,9 @@ pub struct AgentStatus {
     pub last: String,
     /// Its own session, which holds everything it did, once it has one.
     pub session: Option<String>,
+    /// The folder its session is kept under when that isn't the project's: its own worktree.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub root: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

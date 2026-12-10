@@ -118,3 +118,8 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - `Event::AgentStatus` and `AgentStatus` / `AgentState` (lumo-core `protocol.rs`): an agent started by `agent__explore` or `agent__run` reports its state, tool calls, tokens and last action through the call's progress channel (a marked line the agent loop turns into the event; the final state is no longer lost to a race with the call finishing). The old `↳` progress line stays.
 - `lumo-tui`: a bar above the prompt with a row for each running or lately finished agent (five at most, then a count), a click on a row (full screen) or `/agent N` opens a panel with what that agent did, read from its own trace (`subagent::transcript`). `/agent` is new.
 
+## 2026-12-10: `isolation: worktree` for agents
+
+- `lumo-core/src/worktree.rs` (new): an agent file with `isolation: worktree` edits its own git worktree (under the cache folder, branch `owl/<agent>-<id>`), one for each task, so such tasks run together and can't overwrite each other or the project. When the agent ends the worktree is removed if git says it is clean and the branch is where it began; otherwise it is kept and the report names the folder, the branch and how to merge or drop it. Not a git repository, or no commit yet: the agent is not run (never run unisolated). Every git command runs with hooks, fsmonitor and `ext::` remotes off. Changes in the project not yet committed are not in the worktree. Read-only runs (ask mode) don't need one and run in the project.
+- `AgentStatus.root`: where an isolated agent's session is kept, so the bar's transcript finds it. `/agents` lists "own git worktree".
+

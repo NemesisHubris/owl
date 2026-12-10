@@ -2634,6 +2634,7 @@ fn the_agent_bar_shows_each_agent_until_it_has_been_done_a_while_and_a_click_ope
         tokens: 1500,
         last: "fs_read src/main.rs".into(),
         session: None,
+        root: None,
     };
     let mut t = Term::new(100, 30);
     let at = |t: &mut Term| -> String {

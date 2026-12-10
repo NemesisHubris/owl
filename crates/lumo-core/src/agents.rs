@@ -59,6 +59,8 @@ pub struct AgentDef {
     /// `None` or `inherit`: the session's subagent model.
     pub model: Option<String>,
     pub max_turns: Option<usize>,
+    /// `isolation: worktree`: each run edits its own git worktree.
+    pub worktree: bool,
     pub prompt: String,
     /// What was in the file that Owl doesn't do, for `/agents`.
     pub notes: Vec<String>,
@@ -223,12 +225,17 @@ fn parse(text: &str, scope: Scope, path: &Path) -> Result<AgentDef, String> {
     let mut notes = vec![];
     for (k, _) in &fields {
         match k.as_str() {
-            "name" | "description" | "tools" | "disallowedTools" | "model" | "maxTurns" => {}
+            "name" | "description" | "tools" | "disallowedTools" | "model" | "maxTurns"
+            | "isolation" => {}
             "permissionMode" | "hooks" | "mcpServers" => notes.push(format!(
                 "`{k}` is ignored: an agent never gets more than the session that starts it"
             )),
             other => notes.push(format!("`{other}` isn't used by Owl")),
         }
+    }
+    let worktree = get("isolation") == Some("worktree");
+    if get("isolation").is_some() && !worktree {
+        notes.push("`isolation` can only be `worktree`".into());
     }
     let max_turns = get("maxTurns").and_then(|v| v.parse::<usize>().ok());
     if get("maxTurns").is_some() && max_turns.is_none() {
@@ -245,6 +252,7 @@ fn parse(text: &str, scope: Scope, path: &Path) -> Result<AgentDef, String> {
             .filter(|m| !m.is_empty() && *m != "inherit")
             .map(str::to_string),
         max_turns,
+        worktree,
         prompt: body.trim().to_string(),
         notes,
     })
@@ -348,14 +356,14 @@ impl Run {
         })
     }
 
-    fn config(&self, def: &AgentDef, parent: &str) -> AgentConfig {
+    fn config(&self, def: &AgentDef, parent: &str, root: &Path) -> AgentConfig {
         let mode = child_mode(parent);
         let registry = self.tools_for(def, mode);
         let steps = def.max_turns.unwrap_or(DEFAULT_STEPS).clamp(1, MAX_STEPS);
-        let system_prompt = prompt_for(def, &self.root, &registry.names(), &self.cx, steps, mode);
+        let system_prompt = prompt_for(def, root, &registry.names(), &self.cx, steps, mode);
         AgentConfig {
             rate_limit_retries: crate::agent::SESSION_RATE_LIMIT_RETRIES,
-            root: self.root.clone(),
+            root: root.to_path_buf(),
             provider: self.provider.clone(),
             model: def.model.clone().unwrap_or_else(|| self.model.clone()),
             registry,
@@ -509,30 +517,49 @@ impl Tool for Run {
             };
             let parent = ctx.permission_mode.unwrap_or("plan");
             let mode = child_mode(parent);
-            let cfg = self.config(def, parent);
+            let cfg = self.config(def, parent, &self.root);
             let writes = mode != Mode::Plan
                 && cfg.registry.names().iter().any(|n| {
                     cfg.registry.get(n).is_some_and(|t| t.effect() != Effect::Read)
                 });
             let many = tasks.len() > 1;
-            let runs = if writes {
+            // Each task in its own git worktree, when the file asks for it and the agent can
+            // edit: they can't overwrite each other or the project, so they run together.
+            let isolated = def.worktree && writes;
+            let one = |i: usize, t: &String| {
+                let (n, t) = (many.then_some(i + 1), t.clone());
+                async move {
+                    if !isolated {
+                        let cfg = self.config(def, parent, &self.root);
+                        return run_agent(cfg, &self.root, &def.name, &t, n, ctx).await;
+                    }
+                    let tree = match crate::worktree::create(&self.root, &def.name).await {
+                        Ok(t) => t,
+                        Err(e) => {
+                            return subagent::Run {
+                                error: Some(format!("{e:#}")),
+                                ..Default::default()
+                            };
+                        }
+                    };
+                    let cfg = self.config(def, parent, &tree.path);
+                    let mut run = run_agent(cfg, &tree.path, &def.name, &t, n, ctx).await;
+                    run.note = Some(crate::worktree::finish(&tree).await.note(&tree));
+                    run
+                }
+            };
+            let runs = if writes && !isolated {
                 // One at a time: two agents editing one checkout would overwrite each other.
                 let mut v = Vec::new();
                 for (i, t) in tasks.iter().enumerate() {
                     if ctx.cancel.is_cancelled() {
                         break;
                     }
-                    v.push(
-                        run_agent(self.config(def, parent), &self.root, &def.name, t, many.then_some(i + 1), ctx)
-                            .await,
-                    );
+                    v.push(one(i, t).await);
                 }
                 v
             } else {
-                join_all((tasks.iter().enumerate()).map(|(i, t)| {
-                    run_agent(self.config(def, parent), &self.root, &def.name, t, many.then_some(i + 1), ctx)
-                }))
-                .await
+                join_all(tasks.iter().enumerate().map(|(i, t)| one(i, t))).await
             };
             let mut out = report(&tasks[..runs.len()], runs);
             if mode == Mode::Plan && parent != "plan" && out.content.len() < 8_000 {
@@ -852,5 +879,65 @@ mod tests {
                 .any(|c| c.contains("no agent called nope; defined: writer")),
             "{r:?}"
         );
+    }
+
+    #[tokio::test]
+    async fn an_agent_with_isolation_edits_its_own_worktree_and_the_project_stays_as_it_was() {
+        let _home = lumo_tools::testing::test_home();
+        let root = tempfile::tempdir().unwrap();
+        let git = |args: &[&str]| {
+            assert!(
+                std::process::Command::new("git")
+                    .arg("-C")
+                    .arg(root.path())
+                    .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+                    .args(args)
+                    .status()
+                    .unwrap()
+                    .success()
+            );
+        };
+        git(&["init", "-q"]);
+        std::fs::write(root.path().join("keep.txt"), "keep").unwrap();
+        file(
+            &root.path().join(".owl/agents"),
+            "iso.md",
+            "---\nname: iso\ndescription: edits in a worktree\ntools: Write\nisolation: worktree\n---\nYou write files.",
+        );
+        git(&["add", "."]);
+        git(&["commit", "-q", "-m", "first"]);
+        let call =
+            |task: &str| format!("!tool {NAME} {}", json!({"agent": "iso", "tasks": [task]}));
+        let write = r#"!tool filesystem__fs_write {"path":"made.txt","content":"hi"}"#;
+        let r = run_main(Mode::AutoEdit, root.path(), &call(write)).await;
+        // The project has no made.txt; the worktree does, and the report says where.
+        assert!(!root.path().join("made.txt").exists(), "{r:?}");
+        let all = r.join("\n");
+        let at = all
+            .split("kept because it has uncommitted changes: ")
+            .nth(1)
+            .unwrap_or_else(|| panic!("{all}"));
+        let tree = at.split(" on branch ").next().unwrap();
+        assert_eq!(
+            std::fs::read_to_string(format!("{tree}/made.txt")).unwrap(),
+            "hi"
+        );
+        let _ = std::process::Command::new("git")
+            .arg("-C")
+            .arg(root.path())
+            .args(["worktree", "remove", "--force", tree])
+            .status();
+
+        // An agent that changes nothing leaves no worktree behind.
+        let r = run_main(
+            Mode::AutoEdit,
+            root.path(),
+            &call("!tool filesystem__fs_read {\"path\":\"keep.txt\"}"),
+        )
+        .await;
+        assert!(r.join("\n").contains("the worktree was removed"), "{r:?}");
+        // Ask mode can't write, so it works in the project itself.
+        let r = run_main(Mode::Ask, root.path(), &call(write)).await;
+        assert!(!r.join("\n").contains("worktree"), "{r:?}");
     }
 }
