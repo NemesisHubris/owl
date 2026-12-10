@@ -19,6 +19,10 @@
 > **Install commands below:** the install instructions in the rest of this README are Proton's original text and install Proton's official
 > `lumo` program, not Owl. To build Owl, see "About Owl" below.
 >
+> **Beta, and made with AI:** Owl is beta software. Most, if not all, of the changes in this fork were written with the help of AI, and
+> they have not all been reviewed line by line by a person. Expect bugs and rough edges, read what it does before you trust it with
+> anything important, and keep your own backups.
+>
 > **No warranty:** this program comes with ABSOLUTELY NO WARRANTY, to the extent permitted by law (GPL-3.0 sections 15 and 16).
 
 ---

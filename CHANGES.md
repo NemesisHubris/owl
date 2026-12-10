@@ -67,4 +67,5 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - `--effort` now reaches providers other than Lumo, in the field each one uses: `reasoning_effort` (OpenAI, Gemini, Ollama, DeepSeek, Groq and your own providers) or `reasoning: {effort}` (OpenRouter); Anthropic's and LM Studio's chat endpoints have no such field, so nothing is sent. Set `"effort"` in a provider of `providers.json` to `reasoning_effort`, `openrouter` or `none` to change that. Without `--effort` nothing about thinking is sent. A model that answers the field with an error is told so once and asked again without it.
 - New provider presets: `gemini`, `deepseek`, `groq`.
 - A `turn_end` hook that keeps saying the task is not finished is cut off after 3 rounds (as before), and now the user is told; the hook's input also carries `stop_hook_active`, true on the second and later rounds, so a hook can stand down.
+- README: a notice that Owl is beta software and that most, if not all, of its changes were made with AI.
 
