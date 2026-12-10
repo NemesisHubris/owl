@@ -2226,6 +2226,38 @@ fn diff_preview_html() {
 }
 
 #[test]
+fn help_is_a_tabbed_panel_and_reports_open_as_panels() {
+    let panel = |t: &Term| -> String {
+        t.app
+            .panel_rows(100, 40)
+            .map(|rows| {
+                rows.iter()
+                    .map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect::<String>())
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            })
+            .unwrap_or_default()
+    };
+    let mut t = Term::new(100, 40);
+    t.typ("/help").key(KeyCode::Enter, KeyModifiers::NONE);
+    let text = panel(&t);
+    for want in ["Help", "General", "Commands", "Custom commands", "/mode", "to switch", "esc to close"] {
+        assert!(text.contains(want), "{want}: {text}");
+    }
+    // Left shows the keys; the conversation has nothing printed in it.
+    t.key(KeyCode::Left, KeyModifiers::NONE);
+    assert!(panel(&t).contains("shift+tab"), "{}", panel(&t));
+    t.key(KeyCode::Esc, KeyModifiers::NONE);
+    assert!(panel(&t).is_empty(), "esc closes it");
+
+    t.typ("/status").key(KeyCode::Enter, KeyModifiers::NONE);
+    let text = panel(&t);
+    assert!(text.contains("version") && text.contains("telemetry"), "{text}");
+    t.key(KeyCode::Esc, KeyModifiers::NONE);
+    assert!(panel(&t).is_empty());
+}
+
+#[test]
 fn a_message_from_another_session_reaches_the_model_marked_as_theirs() {
     use crate::mods::{Message, Update};
     let mut t = Term::new(80, 24);

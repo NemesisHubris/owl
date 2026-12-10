@@ -20,6 +20,8 @@ pub struct Row {
     pub tag: String,
     /// A row the user is already on, drawn with a mark.
     pub current: bool,
+    /// Which tab it is under, when the picker has tabs.
+    pub group: usize,
 }
 
 #[derive(Debug, PartialEq)]
@@ -39,6 +41,14 @@ pub struct Picker {
     filter: String,
     /// Index into the filtered rows.
     at: usize,
+    /// A heading and tabs ("Help": General, Commands), switched with left and right.
+    heading: String,
+    tabs: Vec<String>,
+    tab: usize,
+    /// A line under the list ("For more help: ...").
+    note: String,
+    /// Read-only text instead of rows: scrolls, and any of enter, esc and q closes it.
+    text: Option<Vec<Line<'static>>>,
 }
 
 impl Picker {
@@ -51,14 +61,43 @@ impl Picker {
             rows,
             filter: String::new(),
             at,
+            heading: String::new(),
+            tabs: Vec::new(),
+            tab: 0,
+            note: String::new(),
+            text: None,
         }
+    }
+
+    /// Tabs under a heading, as Claude Code's `/help` has: `Help  General  Commands`.
+    pub fn with_tabs(mut self, heading: &str, tabs: &[&str], first: usize) -> Self {
+        self.heading = heading.to_string();
+        self.tabs = tabs.iter().map(|t| t.to_string()).collect();
+        self.tab = first.min(self.tabs.len().saturating_sub(1));
+        self
+    }
+
+    pub fn with_note(mut self, note: &str) -> Self {
+        self.note = note.to_string();
+        self
+    }
+
+    /// A panel of text to read and scroll: what a command that only reports something shows.
+    pub fn text(title: &str, lines: Vec<Line<'static>>) -> Self {
+        let mut p = Self::new(title, "close", "", Vec::new());
+        p.text = Some(lines);
+        p
     }
 
     /// Row indexes that match what was typed: every typed letter in order somewhere in the
     /// label, detail or tag (so `rsm` finds "resume"), rows that start with it first.
     fn shown(&self) -> Vec<usize> {
         if self.filter.is_empty() {
-            return (0..self.rows.len()).collect();
+            let tab = self.tab;
+            let tabbed = !self.tabs.is_empty();
+            return (0..self.rows.len())
+                .filter(|&i| !tabbed || self.rows[i].group == tab)
+                .collect();
         }
         let want: Vec<char> = self.filter.to_lowercase().chars().collect();
         let mut scored: Vec<(u8, usize)> = vec![];
@@ -86,6 +125,37 @@ impl Picker {
     pub fn on_key(&mut self, k: KeyEvent) -> Outcome {
         let ctrl = k.modifiers.contains(KeyModifiers::CONTROL);
         let alt = k.modifiers.contains(KeyModifiers::ALT);
+        if self.text.is_some() {
+            let last = self.text.as_ref().map_or(0, Vec::len).saturating_sub(1);
+            match k.code {
+                KeyCode::Esc | KeyCode::Enter | KeyCode::Char('q') => return Outcome::Close,
+                KeyCode::Char('c') if ctrl => return Outcome::Close,
+                KeyCode::Up | KeyCode::Char('k') => self.at = self.at.saturating_sub(1),
+                KeyCode::Down | KeyCode::Char('j') => self.at = (self.at + 1).min(last),
+                KeyCode::PageUp | KeyCode::Char('b') => self.at = self.at.saturating_sub(8),
+                KeyCode::PageDown | KeyCode::Char(' ') => self.at = (self.at + 8).min(last),
+                KeyCode::Home | KeyCode::Char('g') => self.at = 0,
+                KeyCode::End | KeyCode::Char('G') => self.at = last,
+                _ => {}
+            }
+            return Outcome::Stay;
+        }
+        if !self.tabs.is_empty() && self.filter.is_empty() {
+            let n = self.tabs.len();
+            match k.code {
+                KeyCode::Right | KeyCode::Tab => {
+                    self.tab = (self.tab + 1) % n;
+                    self.at = 0;
+                    return Outcome::Stay;
+                }
+                KeyCode::Left | KeyCode::BackTab => {
+                    self.tab = (self.tab + n - 1) % n;
+                    self.at = 0;
+                    return Outcome::Stay;
+                }
+                _ => {}
+            }
+        }
         let n = self.shown().len();
         let last = n.saturating_sub(1);
         match k.code {
@@ -138,28 +208,59 @@ impl Picker {
 
     pub fn render(&self, width: usize, height: usize) -> Frame {
         let width = width.max(20);
-        let height = height.max(6);
-        let mut out: Vec<Line<'static>> = vec![];
-        let t = format!("── {} ", sanitize(&self.title));
-        let fill = width.saturating_sub(unicode_width::UnicodeWidthStr::width(t.as_str()));
-        out.push(Line::from(vec![
-            Span::styled(t, theme::bold()),
-            Span::styled("─".repeat(fill), theme::muted()),
-        ]));
-        let shown = self.shown();
-        if self.rows.is_empty() {
-            out.push(Line::styled(format!("  {}", self.empty), theme::muted()));
+        let height = height.max(8);
+        let mut out: Vec<Line<'static>> = vec![Line::styled("─".repeat(width), theme::accent())];
+        // The heading, with tabs: the open tab filled.
+        if self.tabs.is_empty() {
+            out.push(Line::styled(sanitize(&self.title), theme::bold().fg(theme::ACCENT)));
         } else {
+            let mut spans = vec![Span::styled(sanitize(&self.heading), theme::bold()), Span::raw("  ")];
+            for (n, t) in self.tabs.iter().enumerate() {
+                let label = format!(" {} ", sanitize(t));
+                spans.push(if n == self.tab {
+                    Span::styled(label, Style::default().bg(theme::ACCENT).fg(theme::on_chip()))
+                } else {
+                    Span::raw(label)
+                });
+                spans.push(Span::raw(" "));
+            }
+            out.push(Line::from(spans));
+        }
+        out.push(Line::default());
+
+        // What goes under the list: a blank line, the note if there is one, a blank line, the keys.
+        let bottom = if self.note.is_empty() { 3 } else { 5 };
+        let mut more = String::new();
+        let keys: String;
+        if let Some(text) = &self.text {
+            let lines = crate::text::wrap_all(text, width.saturating_sub(2));
+            let room = height.saturating_sub(out.len() + bottom).max(1);
+            let top = self.at.min(lines.len().saturating_sub(room));
+            for l in lines.iter().skip(top).take(room) {
+                let mut spans = vec![Span::raw("  ")];
+                spans.extend(l.spans.iter().cloned());
+                out.push(truncate(Line::from(spans), width));
+            }
+            let below = lines.len().saturating_sub(top + room);
+            if below > 0 {
+                more = format!("  ↓ {below} more");
+            }
+            keys = "↑↓ to scroll · esc to close".to_string();
+        } else if self.rows.is_empty() {
+            out.push(Line::styled(format!("  {}", self.empty), theme::muted()));
+            keys = "esc to close".to_string();
+        } else {
+            let shown = self.shown();
             out.push(Line::from(vec![
-                Span::styled("  search ", theme::muted()),
-                Span::raw(sanitize(&self.filter)),
-                Span::styled(
-                    if self.filter.is_empty() { "type to filter" } else { "▏" },
-                    theme::muted(),
-                ),
+                Span::styled("⌕ ", theme::muted()),
+                if self.filter.is_empty() {
+                    Span::styled("type to search", theme::muted())
+                } else {
+                    Span::raw(format!("{}▏", sanitize(&self.filter)))
+                },
             ]));
-            // Room for the rows: everything but the title, search and footer.
-            let room = height.saturating_sub(out.len() + 1).max(1);
+            out.push(Line::default());
+            let room = height.saturating_sub(out.len() + bottom).max(1);
             let top = if self.at >= room { self.at + 1 - room } else { 0 };
             let name_w = shown
                 .iter()
@@ -192,19 +293,26 @@ impl Picker {
                 }
                 out.push(truncate(Line::from(spans), width));
             }
+            let below = shown.len().saturating_sub(top + room);
+            if below > 0 {
+                more = format!("  ↓ {below} more");
+            }
+            keys = if self.tabs.is_empty() {
+                format!("↑↓ to navigate · enter to {} · type to filter · esc to close", self.enter)
+            } else {
+                "↓ to navigate · ←/→ to switch · enter to choose · esc to close".to_string()
+            };
         }
-        while out.len() + 1 < height {
+        // The "more" line sits right under the list; the rest is pinned to the bottom.
+        out.push(Line::styled(more, theme::muted()));
+        while out.len() + (bottom - 2) < height {
             out.push(Line::default());
         }
-        let count = if self.rows.is_empty() {
-            String::new()
-        } else {
-            format!(" · {} of {}", (self.at + 1).min(shown.len().max(1)), shown.len())
-        };
-        out.push(Line::styled(
-            format!("↑↓ select · enter {} · type to filter · esc close{count}", self.enter),
-            theme::muted(),
-        ));
+        if !self.note.is_empty() {
+            out.push(Line::raw(self.note.clone()));
+            out.push(Line::default());
+        }
+        out.push(Line::styled(keys, theme::muted()));
         (out, None)
     }
 }

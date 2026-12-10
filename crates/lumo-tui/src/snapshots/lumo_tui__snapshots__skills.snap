@@ -2,8 +2,11 @@
 source: crates/lumo-tui/src/snapshots.rs
 expression: text
 ---
-── Skills and prompts ──────────────────────────────────────────────────────────
-  search type to filter
+────────────────────────────────────────────────────────────────────────────────
+Skills and prompts
+
+⌕ type to search
+
 ❯ mail-tests                          Testing guidelines for the Proton Mail an…
   a-skill-with-a-very-long-name-ind…  Required workflow for every change to the…
   chrome-extensions                     · user
@@ -12,5 +15,4 @@ expression: text
 
 
 
-
-↑↓ select · enter show · type to filter · esc close · 1 of 5
+↑↓ to navigate · enter to show · type to filter · esc to close

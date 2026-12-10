@@ -17,6 +17,8 @@ pub(super) enum PickerKind {
     Hooks,
     Permissions,
     Music,
+    Help,
+    Info,
 }
 
 /// Playlists of the YouTube channel Neumes and Tunes (@neumesandtunes): the playlist id, its name
@@ -191,6 +193,7 @@ impl App {
                 label: s.title.clone(),
                 detail: format!("{} entries · {}", s.entries, s.model),
                 tag: ago(s.modified),
+                ..Default::default()
             })
             .collect();
         self.open_picker(
@@ -215,6 +218,7 @@ impl App {
                 detail: first_sentence(&sanitize(&s.info.description)),
                 tag: s.scope.label().into(),
                 current: false,
+                ..Default::default()
             })
             .collect();
         rows.extend(self.templates().map(|t| Row {
@@ -223,7 +227,8 @@ impl App {
             detail: first_sentence(&sanitize(&t.description)),
             tag: format!("prompt · {}", t.scope.label()),
             current: false,
-        }));
+                ..Default::default()
+            }));
         self.open_picker(
             PickerKind::Skills,
             Picker::new(
@@ -250,6 +255,7 @@ impl App {
                 },
                 tag: p.scope.label().into(),
                 current: false,
+                ..Default::default()
             })
             .collect();
         self.open_picker(
@@ -274,6 +280,7 @@ impl App {
                 detail: format!("{} tool{}", e.tools.len(), if e.tools.len() == 1 { "" } else { "s" }),
                 tag: e.scope.label().into(),
                 current: false,
+                ..Default::default()
             })
             .collect();
         self.open_picker(
@@ -307,6 +314,7 @@ impl App {
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_default(),
                 current: false,
+                ..Default::default()
             })
             .collect();
         self.open_picker(
@@ -324,7 +332,8 @@ impl App {
             detail: d.to_string(),
             tag: String::new(),
             current: self.mode.as_str() == *m,
-        })
+                ..Default::default()
+            })
         .collect();
         self.open_picker(
             PickerKind::Permissions,
@@ -353,6 +362,7 @@ impl App {
                 detail: String::new(),
                 tag: String::new(),
                 current: false,
+                ..Default::default()
             })
             .collect();
         self.open_picker(
@@ -455,6 +465,23 @@ impl App {
                 self.context.extensions = keep.iter().filter(|e| e.name == id).cloned().collect();
                 self.show_extensions();
                 self.context.extensions = keep;
+            }
+            PickerKind::Info => {}
+            PickerKind::Help => {
+                if id.is_empty() {
+                    return;
+                }
+                let takes_args = complete::COMMANDS
+                    .iter()
+                    .any(|(n, a, _)| *n == id && !a.is_empty())
+                    || self.extra_commands().iter().any(|c| c.name == id && !c.args.is_empty())
+                    || self.template(id).is_some_and(|t| t.takes_arguments());
+                if takes_args {
+                    let at = self.editor.text().len();
+                    self.editor.replace((0, at), &format!("{id} "));
+                } else {
+                    self.command(id);
+                }
             }
             PickerKind::Hooks => {
                 if let Some(h) = id.parse::<usize>().ok().and_then(|i| self.context.hooks.list.get(i)) {

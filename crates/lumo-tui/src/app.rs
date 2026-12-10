@@ -348,6 +348,8 @@ pub struct App {
     /// What the running slash command has printed so far, held until it returns.
     capture: Option<Vec<Line<'static>>>,
     last_command: String,
+    /// Whether that command had no argument.
+    last_bare: bool,
     /// Settings just changed from the panel, whose confirming note from the engine is skipped.
     hush: Vec<&'static str>,
     /// The assistant's finished replies, newest last, for `/copy`.
@@ -408,6 +410,11 @@ const START_BUTTONS: [(&str, &str); 4] = [
 
 /// A command's output longer than this many lines opens in the pager.
 const OUTPUT_ROWS: usize = 8;
+/// Commands that only report something: always a panel.
+const REPORTS: &[&str] = &[
+    "/status", "/usage", "/cost", "/stats", "/memory", "/trace", "/verify", "/tree", "/vet",
+    "/model", "/mcp", "/extensions", "/plugins",
+];
 const INIT_PROMPT_START: &str = "Look through this project and write an AGENTS.md";
 const RECAP_PROMPT_START: &str = "Recap this session in a few short lines";
 
@@ -508,6 +515,7 @@ impl App {
             quiet: false,
             capture: None,
             last_command: String::new(),
+            last_bare: true,
             hush: Vec::new(),
             replies: Vec::new(),
             reply: String::new(),
@@ -3275,6 +3283,7 @@ impl App {
             return self.run_command(cmd);
         }
         self.last_command = cmd.split_whitespace().next().unwrap_or("").to_string();
+        self.last_bare = cmd.split_whitespace().count() <= 1;
         self.capture = Some(Vec::new());
         self.run_command(cmd);
         let lines = self.capture.take().unwrap_or_default();
@@ -3286,13 +3295,17 @@ impl App {
         if lines.is_empty() {
             return;
         }
-        if lines.len() > OUTPUT_ROWS && self.size.is_some() {
+        // A report (`/status`, `/usage`, `/memory` and the like) or anything long opens as a panel
+        // at the bottom that scrolls and closes with esc, and leaves the conversation alone.
+        let report = self.last_bare && REPORTS.contains(&self.last_command.as_str()) && lines.len() > 1;
+        if report || lines.len() > OUTPUT_ROWS {
             let title = if self.last_command.is_empty() {
                 "Output".to_string()
             } else {
                 self.last_command.clone()
             };
-            self.pager = Some(crate::pager::Pager::new(title, lines));
+            let picker = crate::picker::Picker::text(&title, lines);
+            self.picker = Some((owl::PickerKind::Info, picker));
         } else {
             self.commit(Kind::Other, lines);
         }
@@ -3307,10 +3320,6 @@ impl App {
         }
         match name {
             "/help" => {
-                let rows: Vec<(String, String)> = complete::ordered(&self.extra_items())
-                    .into_iter()
-                    .map(|i| (i.label, i.detail))
-                    .collect();
                 let keys = [
                     ("@path", "attach a file or directory (tab completes)"),
                     (
@@ -3355,28 +3364,46 @@ impl App {
                     ("ctrl+c", "clear input · interrupt · twice to exit"),
                     ("ctrl+z", "suspend to the shell (fg resumes)"),
                 ];
-                let section = |title: &str| Line::styled(title.to_string(), theme::bold());
-                // Wide enough for the longest name, so none runs into its description.
-                let kw = (rows.iter().map(|(k, _)| k.chars().count()))
-                    .max()
-                    .unwrap_or(0)
-                    .max(32)
-                    + 1;
-                let row = |k: &str, v: &str| {
-                    Line::from(vec![
-                        Span::styled(format!("  {k:<kw$}"), theme::accent()),
-                        Span::styled(v.to_string(), theme::muted()),
-                    ])
-                };
-                let mut lines = vec![section("Commands")];
-                lines.extend(rows.iter().map(|(k, v)| row(k.as_str(), v.as_str())));
-                lines.push(section("Keys"));
-                lines.extend(keys.iter().map(|(k, v)| row(k, v)));
-                lines.push(Line::styled(
-                    "Outside the UI: `lumo --help`, `lumo sessions`, `lumo verify`, `lumo providers`",
-                    theme::muted(),
-                ));
-                self.commit(Kind::Other, lines);
+                // Three tabs, as in Claude Code's help: what you can press, the built-in commands, and
+                // the ones plugins, skills and prompt templates add. Enter on a command runs it, or
+                // types it in the prompt when it takes an argument.
+                use crate::picker::Row;
+                let mut rows: Vec<Row> = keys
+                    .iter()
+                    .map(|(k, v)| Row {
+                        label: (*k).to_string(),
+                        detail: (*v).to_string(),
+                        group: 0,
+                        ..Default::default()
+                    })
+                    .collect();
+                rows.extend(complete::COMMANDS.iter().map(|(name, args, detail)| Row {
+                    id: (*name).to_string(),
+                    label: if args.chars().count() <= 14 && !args.is_empty() {
+                        format!("{name} {args}")
+                    } else {
+                        (*name).to_string()
+                    },
+                    detail: (*detail).to_string(),
+                    group: 1,
+                    ..Default::default()
+                }));
+                let custom: Vec<complete::Item> = self
+                    .extra_items()
+                    .into_iter()
+                    .chain(self.template_items())
+                    .collect();
+                rows.extend(custom.into_iter().map(|i| Row {
+                    id: i.insert,
+                    label: i.label,
+                    detail: i.detail,
+                    group: 2,
+                    ..Default::default()
+                }));
+                let picker = crate::picker::Picker::new("Help", "choose", "", rows)
+                    .with_tabs("Help", &["General", "Commands", "Custom commands"], 1)
+                    .with_note("For more help: https://github.com/NemesisHubris/owl");
+                self.picker = Some((owl::PickerKind::Help, picker));
             }
             "/usage" => self.show_usage(),
             "/compact" => {
@@ -4262,7 +4289,7 @@ impl App {
     /// The open list or settings panel as rows for the bottom of the screen, a third to a half
     /// of the terminal tall. Owl addition.
     pub fn panel_rows(&self, width: usize, height: usize) -> Option<Vec<Line<'static>>> {
-        let h = (height / 2).clamp(8, 16);
+        let h = (height * 3 / 5).clamp(10, 24);
         if let Some(st) = &self.settings {
             return Some(st.render(width, h).0);
         }
