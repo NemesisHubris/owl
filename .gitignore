@@ -9,3 +9,12 @@ result
 # nix build --out-link symlinks: `result`, the default name
 /result-*
 __pycache__/
+
+# Owl: local working notes, never push these
+/CLAUDE.md
+/HISTORY.md
+/AGENTS.md
+/.claude/
+/research/
+/reference/
+/build/
