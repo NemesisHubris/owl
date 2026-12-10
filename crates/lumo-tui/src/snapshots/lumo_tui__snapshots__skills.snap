@@ -2,28 +2,27 @@
 source: crates/lumo-tui/src/snapshots.rs
 expression: text
 ---
-[Version]   Lumo Code X.Y.Z
-[Model]     lumo-lite · lumo · U2L-encrypted to Lumo
-[Privacy]   off · /privacy on to mask personal data
-[Project]   /work/demo
-[Session]   0f1e2d3c · signed with a1b2c3d4
-[Context]   none yet · /memory /skills /extensions
-[Keys]      /help · @ files · ctrl+v image · shift+tab mode · ctrl+c exit
+── Skills and prompts ──────────────────────────────────────────────────────────
 
-Project skills  .lumo/skills · 2
-  mail-tests                    Testing guidelines for the Proton Mail and Cale…
-  a-skill-with-a-very-long-na…  Required workflow for every change to the Mail …
+  search type to filter
 
-User skills  ~/.lumo/skills · 1
-  chrome-extensions
+❯ mail-tests                          Testing guidelines for the Proton Mail an…
+  a-skill-with-a-very-long-name-ind…  Required workflow for every change to the…
+  chrome-extensions                     · user
+  lumo-config                         Set up Lumo Code itself  · built in
+  /standup                            Summarise yesterday's commits  · prompt ·…
 
-Built-in skills  ships with Lumo Code · 1
-  lumo-config                   Set up Lumo Code itself
 
-Project prompt templates  .lumo/prompts · 1
-  /standup                      Summarise yesterday's commits
 
-────────────────────────────────────────────────────────────────────────────────
-› █ask Lumo to do something…
-────────────────────────────────────────────────────────────────────────────────
-lumo-lite · ask · 🔒 U2L · ⛓ 0                            shift+tab mode · /help
+
+
+
+
+
+
+
+
+
+
+
+↑↓ select · enter show · type to filter · esc close · 1 of 5

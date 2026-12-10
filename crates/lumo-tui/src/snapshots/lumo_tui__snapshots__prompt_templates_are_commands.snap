@@ -17,6 +17,6 @@ expression: t.text()
 
 
 
-
-› /fix-issue <args>  Fix a GitHub issue (project)
+› /fix-issue <args>    Fix a GitHub issue (project)
+  /config [key=value]  settings you can change here
 lumo-lite · ask · 🔒 U2L · ⛓ 0                            shift+tab mode · /help

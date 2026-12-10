@@ -634,7 +634,7 @@ fn the_completion_menu_windows_to_a_fixed_number_of_rows() {
     // Narrowing to one match keeps the same height: the row pads above the item, and the status
     // line stays the last row as it is with no menu at all.
     let mut one = Term::sized(72, 24);
-    one.typ("/us");
+    one.typ("/usa");
     assert_eq!(one.app.popup_for_test().unwrap().items.len(), 1);
     insta::assert_snapshot!("command_menu_one_match", one.text());
 }
@@ -709,17 +709,27 @@ fn skills_are_grouped_one_row_each() {
         ..Default::default()
     });
     t.typ("/skills").key(KeyCode::Enter, KeyModifiers::NONE);
-    let text = t.text();
-    assert!(text.contains("Project skills  .lumo/skills · 2"), "{text}");
-    assert!(!text.contains("Use when writing"), "{text}");
+    // Owl: /skills opens a picker, one row per skill or prompt, instead of a text dump.
+    let (rows, _) = t.app.overlay_view(80, 24).expect("the skills picker opens");
+    let text = rows
+        .iter()
+        .map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect::<String>())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(text.contains("chrome-extensions"), "{text}");
+    assert!(text.contains("/standup"), "{text}");
     insta::assert_snapshot!("skills", text);
 
     let mut empty = Term::new(80, 24);
     empty.app.set_context(Context::default());
     empty.typ("/skills").key(KeyCode::Enter, KeyModifiers::NONE);
-    let text = empty.text();
-    assert!(text.contains("Skills  none"), "{text}");
-    assert!(text.contains("Prompt templates  none"), "{text}");
+    let (rows, _) = empty.app.overlay_view(80, 24).expect("the skills picker opens");
+    let text: String = rows
+        .iter()
+        .map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect::<String>())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(text.contains("no skills yet"), "{text}");
 }
 
 #[test]

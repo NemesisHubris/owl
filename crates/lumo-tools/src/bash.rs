@@ -196,6 +196,13 @@ pub fn read_output(outputs: &OutputStore, args: &Value, again: &str) -> Result<T
             continue;
         }
         if out.len() + line.len() > MODEL_OUTPUT_LIMIT {
+            // A line too long for any call: show its start, or reading never gets past it.
+            if shown == 0 {
+                let start = &line[..line.floor_char_boundary(MODEL_OUTPUT_LIMIT)];
+                out.push_str(&format!("{}: {start}… [line cut]\n", n + 1));
+                last = n + 1;
+                shown = 1;
+            }
             break;
         }
         out.push_str(&format!("{}: {line}\n", n + 1));

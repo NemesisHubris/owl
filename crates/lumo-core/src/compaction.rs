@@ -83,23 +83,23 @@ pub fn configure(window: Option<u64>, trigger: Option<Trigger>) {
     let _ = OVERRIDES.set(Overrides { window, trigger });
 }
 
-/// The window from `providers.json`, for a provider picked before the command line is read.
-/// A no-op once [`configure`] has run, so `--context-window` still wins. Only the first one set
-/// in the process counts, which is why it isn't tested here: the global is shared.
+static PROVIDER_WINDOW: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+
+/// The window from `providers.json`, used when the server doesn't report one. Kept apart from
+/// [`configure`]'s settings, which are set at startup even when no flag is given. Only the first
+/// one set in the process counts, which is why it isn't tested here: the global is shared.
 pub fn set_window(window: u64) {
-    if OVERRIDES.get().is_some() {
-        return;
-    }
-    let _ = OVERRIDES.set(Overrides {
-        window: Some(window),
-        trigger: None,
-    });
+    let _ = PROVIDER_WINDOW.set(window);
 }
 
-/// The context window: the configured one, else the provider's, else [`DEFAULT_WINDOW`].
+/// The context window: `--context-window`, else the server's, else `providers.json`'s, else
+/// [`DEFAULT_WINDOW`].
 pub fn window(reported: Option<u64>) -> u64 {
     let o = OVERRIDES.get().copied().unwrap_or_default();
-    o.window.or(reported).unwrap_or(DEFAULT_WINDOW)
+    o.window
+        .or(reported)
+        .or(PROVIDER_WINDOW.get().copied())
+        .unwrap_or(DEFAULT_WINDOW)
 }
 
 /// The conversation size, in tokens, at which to compact a model with this `window`.

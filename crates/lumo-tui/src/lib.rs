@@ -17,6 +17,7 @@ pub mod mods;
 mod pager;
 mod paste;
 mod peers;
+mod picker;
 mod review;
 mod screen;
 mod search;
@@ -272,7 +273,7 @@ pub struct Account {
 }
 
 /// How the UI ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Exit {
     /// `/exit`, `/quit` or ctrl+d.
     Quit,
@@ -282,6 +283,8 @@ pub enum Exit {
     Hangup,
     /// The engine stopped or the input ended on their own.
     Stopped,
+    /// `/new` or `/resume`: start Owl again, resuming this session if one is given.
+    Relaunch(Option<String>),
 }
 
 /// Resolves when the terminal hangs up (SIGHUP on Unix); never elsewhere.
@@ -452,7 +455,7 @@ pub async fn run(
             while let Ok(e) = handle.events.try_recv() {
                 app.on_event(e);
             }
-            if let Some(exit) = app.exit {
+            if let Some(exit) = app.exit.take() {
                 break exit;
             }
             let now = app.status();

@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+mod owl;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -338,6 +339,12 @@ pub struct App {
     /// `/mcp`, while it's open, and where its background work reports.
     servers: Option<crate::connectors::Panel>,
     servers_tx: Option<UnboundedSender<crate::connectors::Update>>,
+    /// Owl's list overlay (`/resume`, `/skills`, ...), and what choosing a row does.
+    picker: Option<(owl::PickerKind, crate::picker::Picker)>,
+    /// The assistant's finished replies, newest last, for `/copy`.
+    replies: Vec<String>,
+    /// The reply being streamed.
+    reply: String,
     pending_warning: Option<String>,
     /// Set by the input loop: the key being handled was replayed from a paste.
     pub replayed_key: bool,
@@ -471,6 +478,9 @@ impl App {
             search: None,
             servers: None,
             servers_tx: None,
+            picker: None,
+            replies: Vec::new(),
+            reply: String::new(),
             pending_warning: None,
             replayed_key: false,
             pending_at: None,
@@ -1987,11 +1997,13 @@ impl App {
             }
             Event::Queued { text, steer } => self.queued.push((text, steer)),
             Event::AssistantStart => {
+                self.reply.clear();
                 self.streaming.clear();
                 self.reasoning.clear();
                 self.running = true;
             }
             Event::Text { delta } => {
+                self.reply.push_str(&delta);
                 self.streaming.push_str(&delta);
                 let cut = markdown::complete_prefix(&self.streaming);
                 if cut > 0 {
@@ -2001,6 +2013,12 @@ impl App {
             }
             Event::Reasoning { delta } => self.reasoning.push_str(&delta),
             Event::AssistantEnd { .. } => {
+                if !self.reply.trim().is_empty() {
+                    self.replies.push(std::mem::take(&mut self.reply));
+                    if self.replies.len() > 100 {
+                        self.replies.remove(0);
+                    }
+                }
                 let rest = std::mem::take(&mut self.streaming);
                 self.commit_md(&rest);
                 self.reasoning.clear();
@@ -2385,6 +2403,22 @@ impl App {
             }
             TermEvent::Key(_) | TermEvent::Mouse(_) | TermEvent::Paste(_) => self.seen(),
             _ => {}
+        }
+        if let Some((kind, p)) = &mut self.picker {
+            match ev {
+                TermEvent::Key(k) if k.kind != KeyEventKind::Release => match p.on_key(k) {
+                    crate::picker::Outcome::Stay => {}
+                    crate::picker::Outcome::Close => self.picker = None,
+                    crate::picker::Outcome::Choose(id) => {
+                        let kind = *kind;
+                        self.picker = None;
+                        self.picked(kind, &id);
+                    }
+                },
+                TermEvent::Paste(s) => p.paste(&s),
+                _ => {}
+            }
+            return;
         }
         if let Some(p) = &mut self.servers {
             match ev {
@@ -2994,6 +3028,9 @@ impl App {
         let (name, arg) = cmd
             .split_once(' ')
             .map_or((cmd, ""), |(a, b)| (a, b.trim()));
+        if self.owl_command(name, arg) {
+            return;
+        }
         match name {
             "/help" => {
                 let rows: Vec<(String, String)> = complete::ordered(&self.extra_items())
@@ -3937,6 +3974,9 @@ impl App {
 
     /// What's drawn full screen over the conversation, if anything: the review, or the pager.
     pub fn overlay_view(&mut self, width: usize, height: usize) -> Option<crate::review::Frame> {
+        if let Some((_, p)) = &self.picker {
+            return Some(p.render(width, height));
+        }
         if let Some(p) = &self.servers {
             return Some(p.render(width, height));
         }
@@ -4617,10 +4657,20 @@ impl App {
                 } else {
                     ("  ", Style::default())
                 };
-                let mut spans = vec![
-                    Span::styled(mark, theme::accent()),
-                    Span::styled(format!("{:<label_w$}", item.label), style),
-                ];
+                let mut spans = vec![Span::styled(mark, theme::accent())];
+                if p.kind == PopupKind::Command && p.token().len() > 1 {
+                    // The letters that were typed, marked, so a loose match shows why it matched.
+                    let hit = complete::matched(&item.label, p.token());
+                    let mut shown = 0;
+                    for (c, on) in item.label.chars().zip(hit) {
+                        shown += 1;
+                        let st = if on { style.add_modifier(Modifier::UNDERLINED) } else { style };
+                        spans.push(Span::styled(c.to_string(), st));
+                    }
+                    spans.push(Span::styled(" ".repeat(label_w.saturating_sub(shown)), style));
+                } else {
+                    spans.push(Span::styled(format!("{:<label_w$}", item.label), style));
+                }
                 if !item.detail.is_empty() {
                     spans.push(Span::styled(format!("  {}", item.detail), theme::muted()));
                 }

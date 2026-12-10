@@ -288,7 +288,8 @@ impl Editor {
     pub fn word_left(&mut self) {
         let before = &self.text[..self.cursor];
         let trimmed = before.trim_end();
-        self.cursor = trimmed.rfind(char::is_whitespace).map_or(0, |i| i + 1);
+        // Not `rfind(..) + 1`: a space such as U+3000 or U+00A0 is more than one byte.
+        self.cursor = trimmed.trim_end_matches(|c: char| !c.is_whitespace()).len();
     }
 
     pub fn word_right(&mut self) {

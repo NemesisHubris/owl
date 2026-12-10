@@ -47,8 +47,24 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
         "summarise the older conversation to free up context",
     ),
     ("/usage", "", "tokens used and Lumo limits remaining"),
+    ("/plan", "[task]", "plan mode: read-only, nothing changes (or plan a task)"),
+    (
+        "/permissions",
+        "[mode]",
+        "choose how much Owl may do without asking",
+    ),
+    ("/goal", "<goal>", "work toward a goal and check it before finishing"),
+    ("/recap", "", "a short recap of this session"),
+    ("/init", "", "write an AGENTS.md for this project"),
+    ("/stop", "", "interrupt the current turn"),
+    ("/copy", "[n]", "copy the last reply (or the nth-last)"),
+    ("/export", "[file]", "write this conversation to a text file"),
+    ("/status", "", "version, model, mode, project and session"),
+    ("/config", "[key=value]", "settings you can change here"),
     // Sessions.
-    ("/sessions", "", "list sessions for this project"),
+    ("/resume", "", "pick an earlier session to continue"),
+    ("/new", "", "start a fresh session"),
+    ("/sessions", "", "pick a session of this project (same as /resume)"),
     (
         "/rename",
         "[name | -]",
@@ -81,6 +97,7 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
         "",
         "review every change this session made (ctrl+r)",
     ),
+    ("/diff", "", "same as /review"),
     (
         "/verify",
         "",
@@ -95,6 +112,7 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ),
     ("/remember", "<note>", "add a note to this project's memory"),
     ("/skills", "", "skills and prompt templates Lumo can use"),
+    ("/hooks", "", "the hooks that run on events"),
     ("/extensions", "", "extensions and the tools they add"),
     ("/plugins", "", "plugins and what each adds"),
     (
@@ -217,7 +235,17 @@ impl Popup {
 
     /// Whether what's typed is already one whole command.
     fn exact(&self) -> bool {
-        self.items.len() == 1 && self.items[0].insert == self.token
+        // Only the command itself, or it plus looser matches (names that merely contain the
+        // letters): those don't make Enter insert instead of run.
+        self.items.first().is_some_and(|i| i.insert == self.token)
+            && !self.items[1..]
+                .iter()
+                .any(|i| i.insert.starts_with(&self.token))
+    }
+
+    /// What was typed for this popup.
+    pub fn token(&self) -> &str {
+        &self.token
     }
 }
 
@@ -488,9 +516,68 @@ pub fn files(index: &FileIndex, query: &str) -> Vec<Item> {
 /// Commands, in `ordered` order, that start with `prefix`. All of them: the menu windows them to
 /// `MENU_ROWS`, so the count it reports is the number that match, not the number on screen.
 pub fn commands(prefix: &str, extra: &[Item]) -> Vec<Item> {
-    ordered(extra)
+    let all = ordered(extra);
+    let want = prefix.trim_start_matches('/').to_lowercase();
+    if want.is_empty() {
+        return all;
+    }
+    // Names that start with it first, as before; then names that contain it, then names with its
+    // letters in order ("rsm" finds /resume), then descriptions that mention it. Owl addition.
+    let rank = |i: &Item| -> Option<u8> {
+        let name = i.insert.trim_start_matches('/').to_lowercase();
+        if name.starts_with(&want) {
+            Some(0)
+        } else if name.contains(&want) {
+            Some(1)
+        } else if want.len() >= 3 && subsequence(&name, &want) {
+            Some(2)
+        } else if want.len() >= 3 && i.detail.to_lowercase().contains(&want) {
+            Some(3)
+        } else {
+            None
+        }
+    };
+    let mut ranked: Vec<(u8, Item)> = all
         .into_iter()
-        .filter(|i| i.insert.starts_with(prefix))
+        .filter_map(|i| rank(&i).map(|r| (r, i)))
+        .collect();
+    // Stable: within a rank the menu's own order stays.
+    ranked.sort_by_key(|(r, _)| *r);
+    ranked.into_iter().map(|(_, i)| i).collect()
+}
+
+/// Every char of `want`, in order, somewhere in `text`.
+pub fn subsequence(text: &str, want: &str) -> bool {
+    let mut w = want.chars();
+    let mut next = w.next();
+    for c in text.chars() {
+        if Some(c) == next {
+            next = w.next();
+        }
+    }
+    next.is_none()
+}
+
+/// Which chars of `label` the typed `token` picked out, for drawing them marked. Greedy: the
+/// first place each letter can go, after the leading `/`.
+pub fn matched(label: &str, token: &str) -> Vec<bool> {
+    let want: Vec<char> = token.trim_start_matches('/').to_lowercase().chars().collect();
+    let mut at = 0;
+    let mut seen_slash = false;
+    label
+        .chars()
+        .map(|c| {
+            if !seen_slash && c == '/' {
+                seen_slash = true;
+                return false;
+            }
+            if at < want.len() && c.to_lowercase().next() == Some(want[at]) {
+                at += 1;
+                true
+            } else {
+                false
+            }
+        })
         .collect()
 }
 
@@ -654,7 +741,7 @@ mod tests {
                 .iter()
                 .map(|i| i.insert.as_str())
                 .collect::<Vec<_>>(),
-            ["/model", "/mode"]
+            ["/model", "/mode", "/memory"]
         );
         let extra = [Item {
             label: "/whoami".into(),

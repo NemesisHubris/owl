@@ -1753,6 +1753,7 @@ async fn run(mut cli: Cli, root: PathBuf) -> Result<()> {
         Ok(lumo_tui::Exit::CtrlC) => "ctrl_c",
         Ok(lumo_tui::Exit::Hangup) => "hangup",
         Ok(lumo_tui::Exit::Stopped) => "stopped",
+        Ok(lumo_tui::Exit::Relaunch(_)) => "relaunch",
         Err(_) => "error",
     };
     tally.end(&usage, exit);
@@ -1761,7 +1762,77 @@ async fn run(mut cli: Cli, root: PathBuf) -> Result<()> {
     }
     setup.shutdown().await;
     usage.finish(telemetry::FLUSH).await;
+    if let Ok(lumo_tui::Exit::Relaunch(id)) = &result {
+        relaunch(id.clone())?;
+    }
     result.map(|_| ())
+}
+
+/// `/new` and `/resume`: start Owl again with the flags it was given, minus the ones that picked
+/// a session or named it and the first prompt, resuming `resume` if there is one. On Unix this
+/// replaces the running program, so it only returns when that failed.
+fn relaunch(resume: Option<String>) -> Result<()> {
+    const WITH_VALUE: &[&str] = &[
+        "--provider",
+        "-m",
+        "--model",
+        "--harness",
+        "--mode",
+        "--base-url",
+        "--api-key",
+        "--compact-at",
+        "--context-window",
+        "-C",
+        "--cwd",
+    ];
+    const NAMING: &[&str] = &["-n", "--name"];
+    const SESSION: &[&str] = &["-c", "--continue", "--fork-session"];
+    let mut keep: Vec<String> = vec![];
+    let mut args = std::env::args().skip(1).peekable();
+    while let Some(a) = args.next() {
+        if SESSION.contains(&a.as_str())
+            || a.starts_with("--resume=")
+            || a.starts_with("--name=")
+        {
+            continue;
+        }
+        if a == "-r" || a == "--resume" {
+            if args.peek().is_some_and(|n| !n.starts_with('-')) {
+                args.next();
+            }
+            continue;
+        }
+        if NAMING.contains(&a.as_str()) {
+            args.next();
+            continue;
+        }
+        if WITH_VALUE.contains(&a.as_str()) {
+            keep.push(a);
+            keep.extend(args.next());
+            continue;
+        }
+        // Flags kept as they were; a bare word is the first prompt and is not wanted again.
+        if a.starts_with('-') {
+            keep.push(a);
+        }
+    }
+    if let Some(id) = resume {
+        keep.push("-r".into());
+        keep.push(id);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        let err = std::process::Command::new(std::env::current_exe()?)
+            .args(&keep)
+            .exec();
+        Err(err).context("couldn't start Owl again")
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = keep;
+        bail!("starting a new session from inside Owl needs Unix; quit and start owl again")
+    }
 }
 
 /// What a session runs with: the engine's settings, the setup that rebuilds them for `/reload`

@@ -474,8 +474,9 @@ mod tests {
             parts("*app*"),
             [Part::Any, Part::Text("app".into()), Part::Any]
         );
-        // `?` is an alias for `*` upstream today, so it reads as one here too.
-        assert_eq!(parts("a?b"), parts("a*b"));
+        // Proton's internal build of the search library read `?` as an alias for `*`. The public
+        // 3.0.0 that Owl builds against keeps it as text, so `a?b` stays one literal.
+        assert_eq!(parts("a?b"), [Part::Text("a?b".into())]);
     }
 
     #[test]

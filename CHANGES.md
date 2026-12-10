@@ -16,6 +16,18 @@ This file lists every change Owl makes to upstream Lumo Code, as GPL-3.0 section
   `spedri-compiler`, `spedri-macros` moved to the next patch version. Whether the public files differ in content from the internal ones
   has not been checked, because the internal registry is not reachable.
 
+## 2026-12-10: Owl features and fixes
+
+- The program is called `owl` (`crates/lumo-cli/Cargo.toml`, clap name). Data stays in `~/.lumo` and `$LUMO_HOME`, so plugins and settings keep working.
+- Updater and telemetry are off for good (`update.rs`, `consent.rs`): Owl never installs Proton's release over itself and never reports to Proton. The settings guard (`permissions.rs`) also recognises `owl`.
+- `proton-foundation-search` stays at public 3.0.0. The one search test that relied on `?` meaning `*` in Proton's internal build now expects the public behaviour.
+- New list screen (`crates/lumo-tui/src/picker.rs`): one line per item, type to filter, arrows, enter, esc. Used by `/resume`, `/sessions`, `/skills`, `/plugins`, `/extensions`, `/hooks` and `/permissions`, which used to print text into the chat.
+- New commands (`crates/lumo-tui/src/app/owl.rs`): `/resume` (also `/continue`), `/new`, `/plan [task]`, `/permissions [mode]`, `/status`, `/stop`, `/diff` (same as `/review`), `/branch` (same as `/fork`), `/cost` and `/stats` (same as `/usage`), `/copy [n]`, `/export [file]`, `/init`, `/goal <goal>`, `/recap`, `/config [key=value]`, `/hooks`. Existing commands and names are unchanged.
+- `/resume` and `/new` start Owl again with the same flags (`relaunch` in `crates/lumo-cli/src/main.rs`; new `Exit::Relaunch`).
+- The slash menu matches names that merely contain the typed letters (three or more letters may be spread out, `rsm` finds `/resume`), lists names that start with them first, and underlines the matched letters.
+- Fixes taken from patches posted in upstream issues #2 (cursor panic on a full-width or non-breaking space), #3 (`context_window` in providers.json ignored) and #4 (`bash__output` stuck on a line over 30,000 bytes).
+- Tests and snapshots for the menu and `/skills` were updated for the new behaviour.
+
 ## Build status
 
-Dependencies resolve and download (`cargo fetch`, `cargo metadata --locked --offline`). A full build has not been run yet.
+Builds and passes its whole test suite in a Rust container (`cargo build`, `cargo test --workspace`).

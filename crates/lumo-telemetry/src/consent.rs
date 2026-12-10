@@ -16,8 +16,8 @@ pub enum Local {
     DryRun,
 }
 
-/// Owl: telemetry is off for good.
-const OWL_TELEMETRY_OFF: bool = true;
+/// Owl: telemetry is off for good (the crate's own tests still exercise the logic).
+const OWL_TELEMETRY_OFF: bool = !cfg!(test);
 
 /// Local opt-outs, first match wins: `LUMO_TELEMETRY`, `DO_NOT_TRACK`, then `"telemetry": false`
 /// in `~/.lumo/config.json`.
