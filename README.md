@@ -1,3 +1,21 @@
+> # ⚠️ UNOFFICIAL FORK: NOT MADE, ENDORSED OR SUPPORTED BY PROTON
+>
+> **This is an unofficial, community-maintained fork of [Lumo Code](https://github.com/ProtonLumo/lumo-code) by Proton AG.**
+> It is **not** affiliated with, endorsed by, sponsored by or supported by Proton AG. Do not contact Proton about this fork.
+> "Proton" and "Lumo" are trademarks of Proton AG. They appear here only to say what this fork is based on, and no trademark rights are granted.
+>
+> **Purpose:** this fork keeps the original code as it is and only adds a set of extra features that the maintainer thinks are missing upstream.
+>
+> **License notice (GNU GPL v3):** this is a **modified version** of Lumo Code. Lumo Code is copyright Proton AG and licensed under the
+> [GNU General Public License v3.0](LICENSE). This fork, including every change made to it, is licensed under the same GPL-3.0, and the
+> original copyright and license notices are kept. The changes are recorded in this repository's git history, which starts from upstream
+> commit `54cf026` ("Version bump to 0.6.2"). The fork was created on 2026-12-10, and each change carries its own commit date.
+> Upstream: https://github.com/ProtonLumo/lumo-code
+>
+> **No warranty:** this program comes with ABSOLUTELY NO WARRANTY, to the extent permitted by law (GPL-3.0 sections 15 and 16).
+
+---
+
 ![Splash Screen](docs/img/splash.png)
 
 # Lumo Code
