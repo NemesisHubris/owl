@@ -710,10 +710,19 @@ fn skills_are_grouped_one_row_each() {
     });
     t.typ("/skills").key(KeyCode::Enter, KeyModifiers::NONE);
     // Owl: /skills opens a picker, one row per skill or prompt, instead of a text dump.
-    let (rows, _) = t.app.panel_rows(80, 24).map(|r| (r, ())).expect("the skills picker opens");
+    let (rows, _) = t
+        .app
+        .panel_rows(80, 24)
+        .map(|r| (r, ()))
+        .expect("the skills picker opens");
     let text = rows
         .iter()
-        .map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect::<String>())
+        .map(|l| {
+            l.spans
+                .iter()
+                .map(|s| s.content.as_ref())
+                .collect::<String>()
+        })
         .collect::<Vec<_>>()
         .join("\n");
     assert!(text.contains("chrome-extensions"), "{text}");
@@ -723,10 +732,19 @@ fn skills_are_grouped_one_row_each() {
     let mut empty = Term::new(80, 24);
     empty.app.set_context(Context::default());
     empty.typ("/skills").key(KeyCode::Enter, KeyModifiers::NONE);
-    let (rows, _) = empty.app.panel_rows(80, 24).map(|r| (r, ())).expect("the skills picker opens");
+    let (rows, _) = empty
+        .app
+        .panel_rows(80, 24)
+        .map(|r| (r, ()))
+        .expect("the skills picker opens");
     let text: String = rows
         .iter()
-        .map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect::<String>())
+        .map(|l| {
+            l.spans
+                .iter()
+                .map(|s| s.content.as_ref())
+                .collect::<String>()
+        })
         .collect::<Vec<_>>()
         .join("\n");
     assert!(text.contains("no skills yet"), "{text}");
@@ -2232,7 +2250,12 @@ fn help_is_a_tabbed_panel_and_reports_open_as_panels() {
             .panel_rows(100, 40)
             .map(|rows| {
                 rows.iter()
-                    .map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect::<String>())
+                    .map(|l| {
+                        l.spans
+                            .iter()
+                            .map(|s| s.content.as_ref())
+                            .collect::<String>()
+                    })
                     .collect::<Vec<_>>()
                     .join("\n")
             })
@@ -2241,7 +2264,15 @@ fn help_is_a_tabbed_panel_and_reports_open_as_panels() {
     let mut t = Term::new(100, 40);
     t.typ("/help").key(KeyCode::Enter, KeyModifiers::NONE);
     let text = panel(&t);
-    for want in ["Help", "General", "Commands", "Custom commands", "/mode", "to switch", "esc to close"] {
+    for want in [
+        "Help",
+        "General",
+        "Commands",
+        "Custom commands",
+        "/mode",
+        "to switch",
+        "esc to close",
+    ] {
         assert!(text.contains(want), "{want}: {text}");
     }
     // Left shows the keys; the conversation has nothing printed in it.
@@ -2252,7 +2283,10 @@ fn help_is_a_tabbed_panel_and_reports_open_as_panels() {
 
     t.typ("/status").key(KeyCode::Enter, KeyModifiers::NONE);
     let text = panel(&t);
-    assert!(text.contains("version") && text.contains("telemetry"), "{text}");
+    assert!(
+        text.contains("version") && text.contains("telemetry"),
+        "{text}"
+    );
     t.key(KeyCode::Esc, KeyModifiers::NONE);
     assert!(panel(&t).is_empty());
 }
@@ -2260,10 +2294,12 @@ fn help_is_a_tabbed_panel_and_reports_open_as_panels() {
 #[test]
 fn autocompact_says_where_it_runs_and_refuses_a_bad_size() {
     let mut t = Term::new(100, 30);
-    t.typ("/autocompact").key(KeyCode::Enter, KeyModifiers::NONE);
+    t.typ("/autocompact")
+        .key(KeyCode::Enter, KeyModifiers::NONE);
     let text = t.text();
     assert!(text.contains("auto-compact runs at"), "{text}");
-    t.typ("/autocompact lots").key(KeyCode::Enter, KeyModifiers::NONE);
+    t.typ("/autocompact lots")
+        .key(KeyCode::Enter, KeyModifiers::NONE);
     assert!(t.text().contains("isn't a size"), "{}", t.text());
 }
 

@@ -382,7 +382,10 @@ mod tests {
         for frame in [1, 3, 5] {
             let changed = changed_rows(frame);
             assert!(!changed.is_empty(), "frame {frame}");
-            assert!(changed.iter().all(|r| (4..=8).contains(r)), "{frame}: {changed:?}");
+            assert!(
+                changed.iter().all(|r| (4..=8).contains(r)),
+                "{frame}: {changed:?}"
+            );
         }
     }
 

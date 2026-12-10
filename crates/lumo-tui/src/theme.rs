@@ -158,5 +158,4 @@ mod tests {
         }
         assert!(seen.len() >= 30, "plenty of phrases");
     }
-
 }

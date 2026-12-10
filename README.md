@@ -16,8 +16,8 @@
 > **Name:** "Owl" is the name of this fork. The GPL-3.0 gives you the right to copy and change the code, but it does not give you the right
 > to present your copy as the official Owl project. If you fork Owl, give your fork a different name.
 >
-> **Install commands below:** the install instructions in the rest of this README are Proton's original text and install Proton's official
-> `lumo` program, not Owl. To build Owl, see "About Owl" below.
+> **Installing:** there is no Owl release yet. To build Owl yourself, see "Build and run" below. The pages in `docs/kb/` are Lumo Code's
+> own articles: wherever they say `lumo`, use `owl`, and Proton's installer and updater do not apply to Owl.
 >
 > **Beta, and made with AI:** Owl is beta software. Most, if not all, of the changes in this fork were written with the help of AI, and
 > they have not all been reviewed line by line by a person. Expect bugs and rough edges, read what it does before you trust it with

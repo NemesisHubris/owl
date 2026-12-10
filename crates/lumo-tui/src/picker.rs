@@ -103,7 +103,11 @@ impl Picker {
         let mut scored: Vec<(u8, usize)> = vec![];
         for (i, r) in self.rows.iter().enumerate() {
             let label = r.label.to_lowercase();
-            let all = format!("{label} {} {}", r.detail.to_lowercase(), r.tag.to_lowercase());
+            let all = format!(
+                "{label} {} {}",
+                r.detail.to_lowercase(),
+                r.tag.to_lowercase()
+            );
             let typed = self.filter.to_lowercase();
             let rank = if label.starts_with(&typed) {
                 0
@@ -212,13 +216,22 @@ impl Picker {
         let mut out: Vec<Line<'static>> = vec![Line::styled("─".repeat(width), theme::accent())];
         // The heading, with tabs: the open tab filled.
         if self.tabs.is_empty() {
-            out.push(Line::styled(sanitize(&self.title), theme::bold().fg(theme::ACCENT)));
+            out.push(Line::styled(
+                sanitize(&self.title),
+                theme::bold().fg(theme::ACCENT),
+            ));
         } else {
-            let mut spans = vec![Span::styled(sanitize(&self.heading), theme::bold()), Span::raw("  ")];
+            let mut spans = vec![
+                Span::styled(sanitize(&self.heading), theme::bold()),
+                Span::raw("  "),
+            ];
             for (n, t) in self.tabs.iter().enumerate() {
                 let label = format!(" {} ", sanitize(t));
                 spans.push(if n == self.tab {
-                    Span::styled(label, Style::default().bg(theme::ACCENT).fg(theme::on_chip()))
+                    Span::styled(
+                        label,
+                        Style::default().bg(theme::ACCENT).fg(theme::on_chip()),
+                    )
                 } else {
                     Span::raw(label)
                 });
@@ -261,13 +274,24 @@ impl Picker {
             ]));
             out.push(Line::default());
             let room = height.saturating_sub(out.len() + bottom).max(1);
-            let top = if self.at >= room { self.at + 1 - room } else { 0 };
+            let top = if self.at >= room {
+                self.at + 1 - room
+            } else {
+                0
+            };
             let name_w = shown
                 .iter()
                 .map(|&i| unicode_width::UnicodeWidthStr::width(self.rows[i].label.as_str()))
                 .max()
                 .unwrap_or(0)
-                .clamp(8, if shown.iter().all(|&i| self.rows[i].detail.is_empty()) { width.saturating_sub(8).max(8) } else { 34 });
+                .clamp(
+                    8,
+                    if shown.iter().all(|&i| self.rows[i].detail.is_empty()) {
+                        width.saturating_sub(8).max(8)
+                    } else {
+                        34
+                    },
+                );
             if shown.is_empty() {
                 out.push(Line::styled("  nothing matches", theme::muted()));
             }
@@ -281,7 +305,11 @@ impl Picker {
                     theme::accent().add_modifier(Modifier::BOLD),
                 )];
                 spans.extend(label.spans.into_iter().map(|s| {
-                    s.style(if on { theme::accent().add_modifier(Modifier::BOLD) } else { Style::default() })
+                    s.style(if on {
+                        theme::accent().add_modifier(Modifier::BOLD)
+                    } else {
+                        Style::default()
+                    })
                 }));
                 spans.push(Span::raw(" ".repeat(pad + 2)));
                 if r.current {
@@ -289,7 +317,10 @@ impl Picker {
                 }
                 spans.push(Span::styled(sanitize(&r.detail), theme::muted()));
                 if !r.tag.is_empty() {
-                    spans.push(Span::styled(format!("  · {}", sanitize(&r.tag)), theme::muted()));
+                    spans.push(Span::styled(
+                        format!("  · {}", sanitize(&r.tag)),
+                        theme::muted(),
+                    ));
                 }
                 out.push(truncate(Line::from(spans), width));
             }
@@ -298,7 +329,10 @@ impl Picker {
                 more = format!("  ↓ {below} more");
             }
             keys = if self.tabs.is_empty() {
-                format!("↑↓ to navigate · enter to {} · type to filter · esc to close", self.enter)
+                format!(
+                    "↑↓ to navigate · enter to {} · type to filter · esc to close",
+                    self.enter
+                )
             } else {
                 "↓ to navigate · ←/→ to switch · enter to choose · esc to close".to_string()
             };
@@ -358,7 +392,10 @@ mod tests {
         for c in "rmb".chars() {
             p.on_key(key(KeyCode::Char(c)));
         }
-        assert_eq!(p.on_key(key(KeyCode::Enter)), Outcome::Choose("remember".into()));
+        assert_eq!(
+            p.on_key(key(KeyCode::Enter)),
+            Outcome::Choose("remember".into())
+        );
     }
 
     #[test]
@@ -373,7 +410,10 @@ mod tests {
     fn jk_move_only_while_the_search_is_empty() {
         let mut p = Picker::new("t", "open", "none", rows());
         p.on_key(key(KeyCode::Char('j')));
-        assert_eq!(p.on_key(key(KeyCode::Enter)), Outcome::Choose("review".into()));
+        assert_eq!(
+            p.on_key(key(KeyCode::Enter)),
+            Outcome::Choose("review".into())
+        );
     }
 
     #[test]

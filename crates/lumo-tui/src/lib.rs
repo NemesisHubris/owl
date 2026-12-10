@@ -18,10 +18,10 @@ mod pager;
 mod paste;
 mod peers;
 mod picker;
-mod settings;
 mod review;
 mod screen;
 mod search;
+mod settings;
 #[cfg(test)]
 mod snapshots;
 mod sound;

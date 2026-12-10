@@ -108,7 +108,11 @@ fn venv_python(home: &Path) -> PathBuf {
 }
 
 fn on_path(name: &str) -> Option<PathBuf> {
-    let exts: &[&str] = if cfg!(windows) { &["", ".exe", ".cmd"] } else { &[""] };
+    let exts: &[&str] = if cfg!(windows) {
+        &["", ".exe", ".cmd"]
+    } else {
+        &[""]
+    };
     std::env::split_paths(&std::env::var_os("PATH")?)
         .flat_map(|d| exts.iter().map(move |e| d.join(format!("{name}{e}"))))
         .find(|p| p.is_file())
@@ -148,10 +152,15 @@ fn handle(home: &Path, arg: &str) -> Result<Vec<String>, String> {
 }
 
 pub(crate) fn status(home: &Path) -> Vec<String> {
-    let mut out = vec!["Documents: PDF, Word, Excel, PowerPoint".to_string(), String::new()];
+    let mut out = vec![
+        "Documents: PDF, Word, Excel, PowerPoint".to_string(),
+        String::new(),
+    ];
     match python3() {
         Some(p) => out.push(format!("  python3        found ({})", p.display())),
-        None => out.push("  python3        not found: only the PDF command-line tools below can work".into()),
+        None => out.push(
+            "  python3        not found: only the PDF command-line tools below can work".into(),
+        ),
     }
     for (tool, what) in SYSTEM_TOOLS {
         let at = on_path(tool).map_or("not found".to_string(), |p| p.display().to_string());
@@ -207,7 +216,10 @@ fn install(home: &Path, full: bool, yes: bool) -> Result<Vec<String>, String> {
         ]);
     }
     let Some(python) = python3() else {
-        return Err("python3 was not found on PATH, so there is nothing to build the environment with".into());
+        return Err(
+            "python3 was not found on PATH, so there is nothing to build the environment with"
+                .into(),
+        );
     };
     std::fs::create_dir_all(base(home)).map_err(|e| e.to_string())?;
     let made = Process::new(&python)
@@ -216,7 +228,10 @@ fn install(home: &Path, full: bool, yes: bool) -> Result<Vec<String>, String> {
         .output()
         .map_err(|e| format!("could not run {}: {e}", python.display()))?;
     if !made.status.success() {
-        return Err(format!("creating the environment failed: {}", tail(&made.stderr)));
+        return Err(format!(
+            "creating the environment failed: {}",
+            tail(&made.stderr)
+        ));
     }
     let done = Process::new(venv_python(home))
         .args([
@@ -254,11 +269,18 @@ fn remove(home: &Path, yes: bool) -> Result<Vec<String>, String> {
     // Only ever the folder this command made: it must be exactly <home>/tools/docs and not a link.
     let meta = std::fs::symlink_metadata(&dir).map_err(|e| e.to_string())?;
     if meta.file_type().is_symlink() || !dir.ends_with("tools/docs") {
-        return Err(format!("{} is not a folder /doctools made; not touching it", dir.display()));
+        return Err(format!(
+            "{} is not a folder /doctools made; not touching it",
+            dir.display()
+        ));
     }
     if !yes {
         return Ok(vec![
-            format!("This deletes {} ({} MB) and nothing else.", dir.display(), folder_mb(&dir)),
+            format!(
+                "This deletes {} ({} MB) and nothing else.",
+                dir.display(),
+                folder_mb(&dir)
+            ),
             "To go ahead type: /doctools remove yes".into(),
         ]);
     }
@@ -280,11 +302,17 @@ mod tests {
     fn nothing_is_installed_or_deleted_without_a_yes() {
         let home = tempfile::tempdir().unwrap();
         let plan = handle(home.path(), "install").unwrap().join("\n");
-        assert!(plan.contains("/doctools install yes") && plan.contains("binary wheels only"), "{plan}");
+        assert!(
+            plan.contains("/doctools install yes") && plan.contains("binary wheels only"),
+            "{plan}"
+        );
         assert!(!base(home.path()).exists());
         std::fs::create_dir_all(base(home.path()).join("venv")).unwrap();
         let ask = handle(home.path(), "remove").unwrap().join("\n");
-        assert!(ask.contains("remove yes") && base(home.path()).exists(), "{ask}");
+        assert!(
+            ask.contains("remove yes") && base(home.path()).exists(),
+            "{ask}"
+        );
         handle(home.path(), "remove yes").unwrap();
         assert!(!base(home.path()).exists());
         assert!(handle(home.path(), "bogus").is_err());

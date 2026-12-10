@@ -195,8 +195,22 @@ fn strip_redirects(line: &str, redirects: &[&str]) -> String {
 fn names_private(command: &str) -> bool {
     let c = command.to_ascii_lowercase();
     [
-        ".ssh", ".aws", ".gnupg", ".lumo", ".config", ".env", "id_rsa", "id_ed25519", "credential",
-        "token", "secret", "passw", "keyring", "cookies", "/etc/shadow", "history",
+        ".ssh",
+        ".aws",
+        ".gnupg",
+        ".lumo",
+        ".config",
+        ".env",
+        "id_rsa",
+        "id_ed25519",
+        "credential",
+        "token",
+        "secret",
+        "passw",
+        "keyring",
+        "cookies",
+        "/etc/shadow",
+        "history",
     ]
     .iter()
     .any(|p| c.contains(p))
@@ -354,7 +368,8 @@ impl Rules {
         if Self::find(&self.ask, tool, subject).is_some() {
             return Decision::Ask;
         }
-        if self.allows(tool, subject) && (mode != Mode::Auto || self.allows_narrowly(tool, subject)) {
+        if self.allows(tool, subject) && (mode != Mode::Auto || self.allows_narrowly(tool, subject))
+        {
             return Decision::Allow;
         }
         // Auto mode skips the review for commands that only read and name nothing private.
@@ -960,16 +975,24 @@ mod tests {
         );
     }
 
-
     #[test]
     fn auto_mode_reviews_commands_and_ignores_broad_rules() {
         let none = HashSet::new();
         let mut always = HashSet::new();
         always.insert("bash__run".to_string());
         // The base policy: reads and edits run, commands go to review, "always" does not skip it.
-        assert_eq!(decide(Mode::Auto, Effect::Read, "r", &none), Decision::Allow);
-        assert_eq!(decide(Mode::Auto, Effect::Write, "w", &none), Decision::Allow);
-        assert_eq!(decide(Mode::Auto, Effect::Execute, "bash__run", &always), Decision::Ask);
+        assert_eq!(
+            decide(Mode::Auto, Effect::Read, "r", &none),
+            Decision::Allow
+        );
+        assert_eq!(
+            decide(Mode::Auto, Effect::Write, "w", &none),
+            Decision::Allow
+        );
+        assert_eq!(
+            decide(Mode::Auto, Effect::Execute, "bash__run", &always),
+            Decision::Ask
+        );
         let mut rules = Rules::new();
         rules.allow = vec!["bash__run(*)".into(), "bash__run(cargo test)".into()];
         let go = |c: &str| rules.decide(Mode::Auto, Effect::Execute, "bash__run", c, &always);
@@ -982,7 +1005,13 @@ mod tests {
         assert_eq!(go("cat ~/.ssh/id_ed25519"), Decision::Ask);
         // Other modes still honour the blanket rule.
         assert_eq!(
-            rules.decide(Mode::AutoEdit, Effect::Execute, "bash__run", "make deploy", &none),
+            rules.decide(
+                Mode::AutoEdit,
+                Effect::Execute,
+                "bash__run",
+                "make deploy",
+                &none
+            ),
             Decision::Allow
         );
     }

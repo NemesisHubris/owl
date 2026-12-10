@@ -94,7 +94,13 @@ impl Settings {
             "Changes apply when you close this. Everything else lives in ~/.lumo/config.json.",
             theme::muted(),
         ));
-        let label_w = self.rows.iter().map(|r| r.label.chars().count()).max().unwrap_or(0) + 3;
+        let label_w = self
+            .rows
+            .iter()
+            .map(|r| r.label.chars().count())
+            .max()
+            .unwrap_or(0)
+            + 3;
         let value_w = self
             .rows
             .iter()
@@ -104,15 +110,25 @@ impl Settings {
             + 3;
         for (n, r) in self.rows.iter().enumerate() {
             let on = n == self.at;
-            let st = if on { theme::accent().add_modifier(Modifier::BOLD) } else { ratatui::style::Style::default() };
+            let st = if on {
+                theme::accent().add_modifier(Modifier::BOLD)
+            } else {
+                ratatui::style::Style::default()
+            };
             let value = r.values.get(r.at).map(String::as_str).unwrap_or("");
             let mut spans = vec![
-                Span::styled(if on { "❯ " } else { "  " }, theme::accent().add_modifier(Modifier::BOLD)),
+                Span::styled(
+                    if on { "❯ " } else { "  " },
+                    theme::accent().add_modifier(Modifier::BOLD),
+                ),
                 Span::styled(format!("{:<label_w$}", r.label), st),
                 Span::styled(format!("{:<value_w$}", sanitize(value)), st),
             ];
             if on {
-                spans.push(Span::styled(r.notes.get(r.at).copied().unwrap_or(r.hint), theme::muted()));
+                spans.push(Span::styled(
+                    r.notes.get(r.at).copied().unwrap_or(r.hint),
+                    theme::muted(),
+                ));
             }
             out.push(truncate(Line::from(spans), width));
         }
@@ -133,8 +149,24 @@ mod tests {
 
     fn rows() -> Vec<Setting> {
         vec![
-            Setting { command: "privacy", label: "Privacy guard", hint: "", values: vec!["off".into(), "on".into()], at: 0, start: 0, notes: vec![] },
-            Setting { command: "theme", label: "Theme", hint: "", values: vec!["dark".into(), "light".into(), "auto".into()], at: 0, start: 0, notes: vec![] },
+            Setting {
+                command: "privacy",
+                label: "Privacy guard",
+                hint: "",
+                values: vec!["off".into(), "on".into()],
+                at: 0,
+                start: 0,
+                notes: vec![],
+            },
+            Setting {
+                command: "theme",
+                label: "Theme",
+                hint: "",
+                values: vec!["dark".into(), "light".into(), "auto".into()],
+                at: 0,
+                start: 0,
+                notes: vec![],
+            },
         ]
     }
 
@@ -149,7 +181,10 @@ mod tests {
         assert_eq!(s.on_key(key(KeyCode::Down)), Outcome::Stay);
         assert_eq!(s.on_key(key(KeyCode::Left)), Outcome::Stay);
         // Nothing runs until the panel closes, and then only what changed.
-        assert_eq!(s.changes(), [("privacy", "on".to_string()), ("theme", "auto".to_string())]);
+        assert_eq!(
+            s.changes(),
+            [("privacy", "on".to_string()), ("theme", "auto".to_string())]
+        );
         assert_eq!(s.on_key(key(KeyCode::Esc)), Outcome::Close);
         s.on_key(key(KeyCode::Left));
         s.on_key(key(KeyCode::Right));

@@ -88,3 +88,10 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - `crates/lumo-cli/src/doctools.rs`, `main.rs`: new `/doctools` command. It lists which tools are present, and `/doctools install [full] yes` makes a private Python environment under the Owl data folder with exact pinned versions from binary wheels only (about 110 MB; `full` adds markitdown, about 390 MB). Nothing is installed without the `yes`. `/doctools remove yes` deletes only that folder.
 - `crates/lumo-tools/src/shell.rs`: a test that the commands the skills use are not refused by the shell guard.
 
+## 2026-12-10: formatting and README note
+
+- All Rust code formatted with `cargo fmt` (upstream was already clean; Owl's own additions were not). No behaviour change.
+- `crates/lumo-tui/src/app.rs`: a type alias for the start-screen button list, which clears the one `clippy` warning Owl had added.
+- `README.md`: the note about install instructions now says there is no Owl release yet and points to "Build and run".
+- `crates/lumo-core/src/builtin/documents/pdf.md`: the password line now says to ask the user for the password.
+

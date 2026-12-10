@@ -25,7 +25,13 @@ pub enum Mode {
 }
 
 impl Mode {
-    pub const ALL: [Mode; 5] = [Mode::Ask, Mode::AutoEdit, Mode::Auto, Mode::Plan, Mode::Yolo];
+    pub const ALL: [Mode; 5] = [
+        Mode::Ask,
+        Mode::AutoEdit,
+        Mode::Auto,
+        Mode::Plan,
+        Mode::Yolo,
+    ];
 
     pub fn as_str(self) -> &'static str {
         match self {
@@ -42,7 +48,9 @@ impl Mode {
         match self {
             Mode::Ask => "asks before it edits files or runs commands",
             Mode::AutoEdit => "edits files by itself, asks before running commands",
-            Mode::Auto => "edits files itself; a second model checks each command, asks you if unsure",
+            Mode::Auto => {
+                "edits files itself; a second model checks each command, asks you if unsure"
+            }
             Mode::Plan => "read-only: looks and plans, changes nothing",
             Mode::Yolo => "never asks; use it only in a project you can restore",
         }

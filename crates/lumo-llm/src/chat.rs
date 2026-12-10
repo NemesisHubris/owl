@@ -269,15 +269,19 @@ impl ChatCompletions {
                 obj.entry(k.clone()).or_insert_with(|| v.clone());
             }
             // The user's own `extra_body` wins over `--effort`.
-            if let Some((style, level)) = self.effort.as_ref().filter(|_| {
-                !lumo && !self.effort_refused.load(Ordering::Relaxed)
-            }) {
+            if let Some((style, level)) = self
+                .effort
+                .as_ref()
+                .filter(|_| !lumo && !self.effort_refused.load(Ordering::Relaxed))
+            {
                 match style {
                     EffortStyle::ReasoningEffort => {
-                        obj.entry("reasoning_effort").or_insert_with(|| json!(level));
+                        obj.entry("reasoning_effort")
+                            .or_insert_with(|| json!(level));
                     }
                     EffortStyle::OpenRouter => {
-                        obj.entry("reasoning").or_insert_with(|| json!({ "effort": level }));
+                        obj.entry("reasoning")
+                            .or_insert_with(|| json!({ "effort": level }));
                     }
                     EffortStyle::Never => {}
                 }
@@ -376,7 +380,9 @@ impl ChatCompletions {
             if matches!(status.as_u16(), 400 | 422)
                 && self.effort.is_some()
                 && !self.effort_refused.swap(true, Ordering::Relaxed)
-                && ["reasoning", "effort", "thinking"].iter().any(|w| lower.contains(w))
+                && ["reasoning", "effort", "thinking"]
+                    .iter()
+                    .any(|w| lower.contains(w))
             {
                 let _ = tx
                     .send(Ok(StreamEvent::Notice(format!(
@@ -811,13 +817,27 @@ mod tests {
     #[test]
     fn effort_is_sent_in_the_providers_own_field_and_only_when_asked_for() {
         let plain = ChatCompletions::new("openai", "https://x/v1", None);
-        assert!(plain.build_body(&request(), None).unwrap().get("reasoning_effort").is_none());
+        assert!(
+            plain
+                .build_body(&request(), None)
+                .unwrap()
+                .get("reasoning_effort")
+                .is_none()
+        );
 
-        let p = plain.clone().with_effort(EffortStyle::ReasoningEffort, "high");
-        assert_eq!(p.build_body(&request(), None).unwrap()["reasoning_effort"], "high");
+        let p = plain
+            .clone()
+            .with_effort(EffortStyle::ReasoningEffort, "high");
+        assert_eq!(
+            p.build_body(&request(), None).unwrap()["reasoning_effort"],
+            "high"
+        );
         let off = ChatCompletions::new("o", "https://x/v1", None)
             .with_effort(EffortStyle::ReasoningEffort, "off");
-        assert_eq!(off.build_body(&request(), None).unwrap()["reasoning_effort"], "none");
+        assert_eq!(
+            off.build_body(&request(), None).unwrap()["reasoning_effort"],
+            "none"
+        );
 
         let r = ChatCompletions::new("or", "https://x/v1", None)
             .with_effort(EffortStyle::OpenRouter, "low");
@@ -826,18 +846,33 @@ mod tests {
         assert!(b.get("reasoning_effort").is_none());
 
         // A provider that has no such field gets nothing; the user's own extra_body wins.
-        let never = ChatCompletions::new("a", "https://x/v1", None)
-            .with_effort(EffortStyle::Never, "high");
-        assert!(never.build_body(&request(), None).unwrap().get("reasoning_effort").is_none());
+        let never =
+            ChatCompletions::new("a", "https://x/v1", None).with_effort(EffortStyle::Never, "high");
+        assert!(
+            never
+                .build_body(&request(), None)
+                .unwrap()
+                .get("reasoning_effort")
+                .is_none()
+        );
         let own = ChatCompletions::new("o", "https://x/v1", None)
             .with_extra_body("reasoning_effort", json!("low"))
             .with_effort(EffortStyle::ReasoningEffort, "high");
-        assert_eq!(own.build_body(&request(), None).unwrap()["reasoning_effort"], "low");
+        assert_eq!(
+            own.build_body(&request(), None).unwrap()["reasoning_effort"],
+            "low"
+        );
 
         // Once the provider has refused the field, it is left out.
         let refused = plain.with_effort(EffortStyle::ReasoningEffort, "high");
         refused.effort_refused.store(true, Ordering::Relaxed);
-        assert!(refused.build_body(&request(), None).unwrap().get("reasoning_effort").is_none());
+        assert!(
+            refused
+                .build_body(&request(), None)
+                .unwrap()
+                .get("reasoning_effort")
+                .is_none()
+        );
     }
 
     fn with_image() -> ChatRequest {

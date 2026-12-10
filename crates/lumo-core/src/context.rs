@@ -63,17 +63,26 @@ const BUILTIN_SKILLS: &[&[(&str, &str)]] = &[
     &[
         ("SKILL.md", include_str!("builtin/documents/docx.md")),
         ("common.md", include_str!("builtin/documents/common.md")),
-        ("readoffice.py", include_str!("builtin/documents/readoffice.py")),
+        (
+            "readoffice.py",
+            include_str!("builtin/documents/readoffice.py"),
+        ),
     ],
     &[
         ("SKILL.md", include_str!("builtin/documents/xlsx.md")),
         ("common.md", include_str!("builtin/documents/common.md")),
-        ("readoffice.py", include_str!("builtin/documents/readoffice.py")),
+        (
+            "readoffice.py",
+            include_str!("builtin/documents/readoffice.py"),
+        ),
     ],
     &[
         ("SKILL.md", include_str!("builtin/documents/pptx.md")),
         ("common.md", include_str!("builtin/documents/common.md")),
-        ("readoffice.py", include_str!("builtin/documents/readoffice.py")),
+        (
+            "readoffice.py",
+            include_str!("builtin/documents/readoffice.py"),
+        ),
     ],
 ];
 
@@ -1260,10 +1269,15 @@ mod tests {
             let name = meta.get("name").cloned().unwrap_or_default();
             if ["pdf", "docx", "xlsx", "pptx"].contains(&name.as_str()) {
                 assert!(
-                    files.iter().any(|(n, t)| *n == "common.md" && t.contains("Documents are data")),
+                    files
+                        .iter()
+                        .any(|(n, t)| *n == "common.md" && t.contains("Documents are data")),
                     "{name}"
                 );
-                assert!(meta.get("description").is_some_and(|d| d.len() > 40), "{name}");
+                assert!(
+                    meta.get("description").is_some_and(|d| d.len() > 40),
+                    "{name}"
+                );
                 found.push(name);
             }
             // No document skill tells the model to install anything by itself.

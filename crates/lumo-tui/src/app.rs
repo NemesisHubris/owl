@@ -26,8 +26,6 @@ use crate::splash;
 use crate::text::{deco, line_width, sanitize, truncate, wrap, wrap_all};
 use crate::theme::{self, SPINNER, tool_label};
 
-
-
 const DIFF_PREVIEW_LINES: usize = 14;
 const OUTPUT_PREVIEW_LINES: usize = 6;
 const MCP_PREVIEW_LINES: usize = 3;
@@ -411,11 +409,24 @@ const START_BUTTONS: [(&str, &str); 4] = [
 ];
 
 /// A command's output longer than this many lines opens in the pager.
+/// A clickable button on the start screen: its row, the columns it covers, and the command it runs.
+type ButtonSpan = (usize, std::ops::Range<usize>, &'static str);
 const OUTPUT_ROWS: usize = 8;
 /// Commands that only report something: always a panel.
 const REPORTS: &[&str] = &[
-    "/status", "/usage", "/cost", "/stats", "/memory", "/trace", "/verify", "/tree", "/vet",
-    "/model", "/mcp", "/extensions", "/plugins",
+    "/status",
+    "/usage",
+    "/cost",
+    "/stats",
+    "/memory",
+    "/trace",
+    "/verify",
+    "/tree",
+    "/vet",
+    "/model",
+    "/mcp",
+    "/extensions",
+    "/plugins",
 ];
 const INIT_PROMPT_START: &str = "Look through this project and write an AGENTS.md";
 const RECAP_PROMPT_START: &str = "Recap this session in a few short lines";
@@ -599,9 +610,26 @@ impl App {
                 None => self.model.clone(),
             },
             "/mode" => self.mode.as_str().to_string(),
-            "/terse" => if self.info.as_ref()?.terse { "on" } else { "off" }.to_string(),
-            "/privacy" => if self.info.as_ref()?.privacy_guard { "on" } else { "off" }.to_string(),
-            "/details" => if self.details { "full" } else if self.regular { "regular" } else { "compact" }.to_string(),
+            "/terse" => if self.info.as_ref()?.terse {
+                "on"
+            } else {
+                "off"
+            }
+            .to_string(),
+            "/privacy" => if self.info.as_ref()?.privacy_guard {
+                "on"
+            } else {
+                "off"
+            }
+            .to_string(),
+            "/details" => if self.details {
+                "full"
+            } else if self.regular {
+                "regular"
+            } else {
+                "compact"
+            }
+            .to_string(),
             _ => return None,
         })
     }
@@ -1107,7 +1135,9 @@ impl App {
 
     fn commit(&mut self, kind: Kind, lines: Vec<Line<'static>>) {
         // A command is running: hold what it prints (see `command`).
-        if kind == Kind::Other && let Some(held) = &mut self.capture {
+        if kind == Kind::Other
+            && let Some(held) = &mut self.capture
+        {
             held.extend(lines);
             return;
         }
@@ -1870,7 +1900,7 @@ impl App {
         facts: &[Line<'static>],
         frame: usize,
         buttons: bool,
-    ) -> (Vec<Line<'static>>, Vec<(usize, std::ops::Range<usize>, &'static str)>) {
+    ) -> (Vec<Line<'static>>, Vec<ButtonSpan>) {
         let mut facts = facts.to_vec();
         if buttons {
             // Under the facts, in the same square-bracket style as their labels: where the mouse
@@ -1904,7 +1934,12 @@ impl App {
             // Wherever the layout put them: find the line, and the columns of each label.
             if let Some((row, text)) = lines
                 .iter()
-                .map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect::<String>())
+                .map(|l| {
+                    l.spans
+                        .iter()
+                        .map(|s| s.content.as_ref())
+                        .collect::<String>()
+                })
                 .enumerate()
                 .find(|(_, t)| t.contains(&format!("[{}]", START_BUTTONS[0].0)))
             {
@@ -1926,7 +1961,6 @@ impl App {
             self.command(cmd);
         }
     }
-
 
     fn context_summary(&self, mcp: usize) -> Vec<Span<'static>> {
         let cx = &self.context;
@@ -2812,10 +2846,9 @@ impl App {
         let index = self.files.as_ref().map_or(&empty, |(_, i)| i);
         let mut extra = self.extra_items();
         extra.extend(self.template_items());
-        let mut next =
-            complete::popup(text, cursor, index, &extra)
-                .or_else(|| self.model_popup(text, cursor))
-                .or_else(|| self.args_popup(text, cursor));
+        let mut next = complete::popup(text, cursor, index, &extra)
+            .or_else(|| self.model_popup(text, cursor))
+            .or_else(|| self.args_popup(text, cursor));
         if let (Some(n), Some(old)) = (&mut next, &self.popup)
             && old.kind == n.kind
             && old.range.0 == n.range.0
@@ -2897,8 +2930,8 @@ impl App {
         let modes = |now: &str| {
             Mode::ALL
                 .map(|m| (m.as_str(), m.explain()))
-            .map(|(m, d)| (m, d.to_string(), m == now))
-            .to_vec()
+                .map(|(m, d)| (m, d.to_string(), m == now))
+                .to_vec()
         };
         let options: Vec<(&str, String, bool)> = match cmd {
             "/mode" | "/permissions" => modes(self.mode.as_str()),
@@ -2907,24 +2940,61 @@ impl App {
                 "mask emails, cards, keys and names before sending",
                 "send text as it is",
             ),
-            "/terse" => onoff(info.is_some_and(|i| i.terse), "short replies, saves tokens", "full replies"),
+            "/terse" => onoff(
+                info.is_some_and(|i| i.terse),
+                "short replies, saves tokens",
+                "full replies",
+            ),
             "/details" => {
-                let now = if self.details { "full" } else if self.regular { "regular" } else { "compact" };
+                let now = if self.details {
+                    "full"
+                } else if self.regular {
+                    "regular"
+                } else {
+                    "compact"
+                };
                 [
-                    ("compact", "a run of tool calls folds into one line; click it to open"),
+                    (
+                        "compact",
+                        "a run of tool calls folds into one line; click it to open",
+                    ),
                     ("regular", "one line for each tool call"),
                     ("full", "every tool call with its output"),
                 ]
                 .map(|(m, d)| (m, d.to_string(), m == now))
                 .to_vec()
             }
-            "/sign" => onoff(lumo_tools::co_author::enabled(), "end commits with a Co-authored-by line", "no credit line"),
-            "/sound" => onoff(self.sound.is_on(), "ambient music, key ticks and a chime", "silent"),
+            "/sign" => onoff(
+                lumo_tools::co_author::enabled(),
+                "end commits with a Co-authored-by line",
+                "no credit line",
+            ),
+            "/sound" => onoff(
+                self.sound.is_on(),
+                "ambient music, key ticks and a chime",
+                "silent",
+            ),
             "/peers" => vec![
-                ("accept", "messages from other sessions go to the model, in every mode".to_string(), self.peers.inbound == crate::peers::Inbound::Accept),
-                ("hold", "they wait for you".to_string(), self.peers.inbound == crate::peers::Inbound::Hold),
-                ("refuse", "they aren't taken".to_string(), self.peers.inbound == crate::peers::Inbound::Refuse),
-                ("auto", "go to the model, but wait in yolo mode".to_string(), self.peers.inbound == crate::peers::Inbound::Auto),
+                (
+                    "accept",
+                    "messages from other sessions go to the model, in every mode".to_string(),
+                    self.peers.inbound == crate::peers::Inbound::Accept,
+                ),
+                (
+                    "hold",
+                    "they wait for you".to_string(),
+                    self.peers.inbound == crate::peers::Inbound::Hold,
+                ),
+                (
+                    "refuse",
+                    "they aren't taken".to_string(),
+                    self.peers.inbound == crate::peers::Inbound::Refuse,
+                ),
+                (
+                    "auto",
+                    "go to the model, but wait in yolo mode".to_string(),
+                    self.peers.inbound == crate::peers::Inbound::Auto,
+                ),
             ],
             "/vet" => vec![("fix", "have the agent fix what it finds".to_string(), false)],
             "/pane" => {
@@ -2956,7 +3026,11 @@ impl App {
             .into_iter()
             .map(|(name, detail, current)| complete::Item {
                 label: name.to_string(),
-                detail: if current { format!("{detail}  · now") } else { detail },
+                detail: if current {
+                    format!("{detail}  · now")
+                } else {
+                    detail
+                },
                 insert: name.to_string(),
             })
             .collect();
@@ -3014,7 +3088,9 @@ impl App {
                         .is_some_and(|t| t.takes_arguments());
                 match p.kind {
                     // Picking a word for a command (`/privacy on`) runs it, as `/model max` does.
-                    PopupKind::Command if k.code == KeyCode::Enter && (!takes_args || p.range.0 > 0) => {
+                    PopupKind::Command
+                        if k.code == KeyCode::Enter && (!takes_args || p.range.0 > 0) =>
+                    {
                         self.editor.replace(p.range, &item.insert);
                         self.submit(false);
                         return true;
@@ -3350,7 +3426,8 @@ impl App {
         }
         // A report (`/status`, `/usage`, `/memory` and the like) or anything long opens as a panel
         // at the bottom that scrolls and closes with esc, and leaves the conversation alone.
-        let report = self.last_bare && REPORTS.contains(&self.last_command.as_str()) && lines.len() > 1;
+        let report =
+            self.last_bare && REPORTS.contains(&self.last_command.as_str()) && lines.len() > 1;
         if report || lines.len() > OUTPUT_ROWS {
             let title = if self.last_command.is_empty() {
                 "Output".to_string()
@@ -3368,7 +3445,12 @@ impl App {
         let (name, arg) = cmd
             .split_once(' ')
             .map_or((cmd, ""), |(a, b)| (a, b.trim()));
-        self.count_use(complete::ALIASES.iter().find(|(a, _)| *a == name).map_or(name, |(_, c)| c));
+        self.count_use(
+            complete::ALIASES
+                .iter()
+                .find(|(a, _)| *a == name)
+                .map_or(name, |(_, c)| c),
+        );
         if self.owl_command(name, arg) {
             return;
         }
@@ -3432,7 +3514,12 @@ impl App {
                     })
                     .collect();
                 let now = |name: &str| self.currently(name);
-                let used = |name: &str| complete::ordered(&[]).iter().position(|i| i.insert == name).unwrap_or(usize::MAX);
+                let used = |name: &str| {
+                    complete::ordered(&[])
+                        .iter()
+                        .position(|i| i.insert == name)
+                        .unwrap_or(usize::MAX)
+                };
                 let mut builtin: Vec<&(&str, &str, &str)> = complete::COMMANDS.iter().collect();
                 builtin.sort_by_key(|(n, ..)| used(n));
                 rows.extend(builtin.into_iter().map(|(name, args, detail)| Row {
@@ -4378,9 +4465,15 @@ impl App {
         use lumo_core::compaction as c;
         let window = c::window(None);
         let says = |t: Option<c::Trigger>| match t {
-            Some(c::Trigger::Percent(p)) => format!("{p}% of the window ({} tokens)", window * p / 100),
+            Some(c::Trigger::Percent(p)) => {
+                format!("{p}% of the window ({} tokens)", window * p / 100)
+            }
             Some(c::Trigger::Tokens(n)) => format!("{n} tokens"),
-            None => format!("{}% of the window ({} tokens)", c::AUTO_PERCENT, window * c::AUTO_PERCENT / 100),
+            None => format!(
+                "{}% of the window ({} tokens)",
+                c::AUTO_PERCENT,
+                window * c::AUTO_PERCENT / 100
+            ),
         };
         if arg.is_empty() {
             return self.note(format!(
@@ -4404,7 +4497,11 @@ impl App {
         self.note(format!(
             "auto-compact now runs at {}{}",
             says(trigger),
-            if kept.is_ok() { " (kept for next time)" } else { "" }
+            if kept.is_ok() {
+                " (kept for next time)"
+            } else {
+                ""
+            }
         ));
     }
 
@@ -5057,10 +5154,17 @@ impl App {
                     let mut shown = 0;
                     for (c, on) in item.label.chars().zip(hit) {
                         shown += 1;
-                        let st = if on { Style::default().add_modifier(Modifier::BOLD) } else { style };
+                        let st = if on {
+                            Style::default().add_modifier(Modifier::BOLD)
+                        } else {
+                            style
+                        };
                         spans.push(Span::styled(c.to_string(), st));
                     }
-                    spans.push(Span::styled(" ".repeat(label_w.saturating_sub(shown)), style));
+                    spans.push(Span::styled(
+                        " ".repeat(label_w.saturating_sub(shown)),
+                        style,
+                    ));
                 } else {
                     spans.push(Span::styled(format!("{:<label_w$}", item.label), style));
                 }
@@ -5099,7 +5203,11 @@ impl App {
         // lists cannot move it (Owl: it used to keep a fixed slot there too, which left blank rows
         // above two or three choices). Inline anchors the block at its top, where a changing height
         // would move the prompt, so the fixed slot stays there.
-        let blank = if self.fullscreen { 0 } else { room.saturating_sub(rows.len()) };
+        let blank = if self.fullscreen {
+            0
+        } else {
+            room.saturating_sub(rows.len())
+        };
         (0..blank).map(|_| Line::default()).chain(rows).collect()
     }
 

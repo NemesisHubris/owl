@@ -74,8 +74,10 @@ struct Overrides {
     trigger: Option<Trigger>,
 }
 
-static OVERRIDES: std::sync::RwLock<Overrides> =
-    std::sync::RwLock::new(Overrides { window: None, trigger: None });
+static OVERRIDES: std::sync::RwLock<Overrides> = std::sync::RwLock::new(Overrides {
+    window: None,
+    trigger: None,
+});
 
 /// Set once at startup (`--context-window`, `--compact-at`): what to treat as the model's
 /// window, which for an external model the provider often doesn't say, and when to compact.

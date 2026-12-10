@@ -26,64 +26,171 @@ pub(super) enum PickerKind {
 /// and a place in it at random and opens that video with the playlist around it, so it plays on
 /// to the next one.
 const MUSIC: &[(&str, &str, &[&str])] = &[
-    ("PLA_S85LPs0rKdn_ERZeQKAL9tHKAjI_kv", "Chants of the Church: Gregorian Chants & Hymns", &[
-        "s600PTbaDQs", "6SFF0rBzLMw", "oPI20FaCLqs", "GMUDkNHZRvY",
-        "QV8bCIQ9c_g", "we7OhQ-8MhI", "TRmP-9qHEgk", "qKaS2vv5XUs",
-        "70P_QM1ZEhE", "vTp2EN9rFD4", "-FH5xiud6jU", "r7bQl3IubU0",
-        "pbMdRuTO-nI", "4apJNn2Y-ds", "TFoaqMYfQV8", "0wIAqDKdNEo",
-        "TBKY63zh4jY", "JeHQA7YMx_4", "dPOdfPNF6Bs", "5-eBKM9H1eA",
-        "WjhkYN821lw", "y5ck-wbaGQA",
-    ]),
-    ("PLA_S85LPs0rJXbmzE5X6-xIouq97ef3Hi", "Chant Psalms in English", &[
-        "LGnKcHCkVrQ", "7iEopLiWpgU", "0cRaB_9frNs", "dQfoQIUEyqs",
-        "u-USQqn0XUw", "dEdsiIoLj6A", "Y2Nau39dU84", "uk7Jqv6rBB4",
-        "oKYbXrmMCK8", "IfAUhc-kEl4", "d9ySGSbYN8I", "h_VYcu3pq7U",
-        "rXnFlidfHI4", "aD0DSgcxJU8", "oQlrFs1VYqY", "vpFC1sZa68I",
-    ]),
-    ("PLA_S85LPs0rIzaeEzcKYqIiKRaR-Vv2oi", "In Honorem Beatæ Mariæ Virginis", &[
-        "5zn9Plj3RdA", "7gSBSrb44tQ", "ApPd50BH1DY", "H34_t_dorew",
-        "M6NWiAfWP58", "WH8eVIyCJRc", "tyQmF1gjOG8", "ijR7c9e1XIM",
-        "OmNok1DeU4c", "5-eBKM9H1eA", "yc0HsXDm_mM", "8z3YshnCViw",
-        "y5ck-wbaGQA", "iFTgM0WsWGI",
-    ]),
-    ("PLA_S85LPs0rJG7gZKlPl4ovGWsLFmysaW", "Corpus Christi: Chants of the Blessed Sacrament", &[
-        "WjhkYN821lw", "pGMLeclGLo0", "s600PTbaDQs", "5_vtZHtyQao",
-        "yjMMwD3asaA", "JByyFcVu_Yw", "TRmP-9qHEgk", "4apJNn2Y-ds",
-        "GOrWVX7A74c",
-    ]),
-    ("PLA_S85LPs0rLblbOjsg0fPngSU5OJ-2uC", "Chants for the Feast of Pentecost", &[
-        "pbMdRuTO-nI", "moDzo6HxC-k", "dPOdfPNF6Bs",
-    ]),
-    ("PLA_S85LPs0rIlAtnbiozrtxfPlNf-tEQU", "Lent: Penitential Chants", &[
-        "_jMlNin997g", "oPI20FaCLqs", "SabSzBisdX0", "QV8bCIQ9c_g",
-        "oKYbXrmMCK8", "WH8eVIyCJRc", "70P_QM1ZEhE", "r7bQl3IubU0",
-    ]),
-    ("PLA_S85LPs0rJVPR9CYHldbH_QQ4Wi1M35", "Adventus: Sacred Music of Advent", &[
-        "qKaS2vv5XUs", "we7OhQ-8MhI", "M6NWiAfWP58", "ApPd50BH1DY",
-        "ijR7c9e1XIM", "PgejQ9lIdG4", "9ys-yfyKZPc", "K9gcJR-2_sk",
-        "C7FqYIgRYOo", "PsegLwGvCbw", "6ou4CcRQjR4", "KsYAKhQRVDU",
-        "iFTgM0WsWGI",
-    ]),
-    ("PLA_S85LPs0rLaLdpky705niEPEL2bWZjz", "Nativity: Medieval and Traditional Christmas Carols", &[
-        "IhVWpk036cc", "6SFF0rBzLMw", "xOUKTZmahz0", "-FH5xiud6jU",
-        "M6NWiAfWP58", "qKaS2vv5XUs", "3dMKwKMsDM8", "TBKY63zh4jY",
-        "esO-mdkUFJA", "UbPFgRt_BJA", "YbgPCB89o6w", "MZYPT1YXh5Y",
-        "ijR7c9e1XIM", "5zn9Plj3RdA", "8nOPgNuqDTw", "PLg-efAUX1U",
-    ]),
-    ("PLA_S85LPs0rJz2KtMU2kLskCqO2LpEABc", "Requiem Aeternam: Chants for the Dead", &[
-        "0LUSgVbAnG0", "ZJfX4JzwbI0", "biLv54lK-Iw",
-    ]),
+    (
+        "PLA_S85LPs0rKdn_ERZeQKAL9tHKAjI_kv",
+        "Chants of the Church: Gregorian Chants & Hymns",
+        &[
+            "s600PTbaDQs",
+            "6SFF0rBzLMw",
+            "oPI20FaCLqs",
+            "GMUDkNHZRvY",
+            "QV8bCIQ9c_g",
+            "we7OhQ-8MhI",
+            "TRmP-9qHEgk",
+            "qKaS2vv5XUs",
+            "70P_QM1ZEhE",
+            "vTp2EN9rFD4",
+            "-FH5xiud6jU",
+            "r7bQl3IubU0",
+            "pbMdRuTO-nI",
+            "4apJNn2Y-ds",
+            "TFoaqMYfQV8",
+            "0wIAqDKdNEo",
+            "TBKY63zh4jY",
+            "JeHQA7YMx_4",
+            "dPOdfPNF6Bs",
+            "5-eBKM9H1eA",
+            "WjhkYN821lw",
+            "y5ck-wbaGQA",
+        ],
+    ),
+    (
+        "PLA_S85LPs0rJXbmzE5X6-xIouq97ef3Hi",
+        "Chant Psalms in English",
+        &[
+            "LGnKcHCkVrQ",
+            "7iEopLiWpgU",
+            "0cRaB_9frNs",
+            "dQfoQIUEyqs",
+            "u-USQqn0XUw",
+            "dEdsiIoLj6A",
+            "Y2Nau39dU84",
+            "uk7Jqv6rBB4",
+            "oKYbXrmMCK8",
+            "IfAUhc-kEl4",
+            "d9ySGSbYN8I",
+            "h_VYcu3pq7U",
+            "rXnFlidfHI4",
+            "aD0DSgcxJU8",
+            "oQlrFs1VYqY",
+            "vpFC1sZa68I",
+        ],
+    ),
+    (
+        "PLA_S85LPs0rIzaeEzcKYqIiKRaR-Vv2oi",
+        "In Honorem Beatæ Mariæ Virginis",
+        &[
+            "5zn9Plj3RdA",
+            "7gSBSrb44tQ",
+            "ApPd50BH1DY",
+            "H34_t_dorew",
+            "M6NWiAfWP58",
+            "WH8eVIyCJRc",
+            "tyQmF1gjOG8",
+            "ijR7c9e1XIM",
+            "OmNok1DeU4c",
+            "5-eBKM9H1eA",
+            "yc0HsXDm_mM",
+            "8z3YshnCViw",
+            "y5ck-wbaGQA",
+            "iFTgM0WsWGI",
+        ],
+    ),
+    (
+        "PLA_S85LPs0rJG7gZKlPl4ovGWsLFmysaW",
+        "Corpus Christi: Chants of the Blessed Sacrament",
+        &[
+            "WjhkYN821lw",
+            "pGMLeclGLo0",
+            "s600PTbaDQs",
+            "5_vtZHtyQao",
+            "yjMMwD3asaA",
+            "JByyFcVu_Yw",
+            "TRmP-9qHEgk",
+            "4apJNn2Y-ds",
+            "GOrWVX7A74c",
+        ],
+    ),
+    (
+        "PLA_S85LPs0rLblbOjsg0fPngSU5OJ-2uC",
+        "Chants for the Feast of Pentecost",
+        &["pbMdRuTO-nI", "moDzo6HxC-k", "dPOdfPNF6Bs"],
+    ),
+    (
+        "PLA_S85LPs0rIlAtnbiozrtxfPlNf-tEQU",
+        "Lent: Penitential Chants",
+        &[
+            "_jMlNin997g",
+            "oPI20FaCLqs",
+            "SabSzBisdX0",
+            "QV8bCIQ9c_g",
+            "oKYbXrmMCK8",
+            "WH8eVIyCJRc",
+            "70P_QM1ZEhE",
+            "r7bQl3IubU0",
+        ],
+    ),
+    (
+        "PLA_S85LPs0rJVPR9CYHldbH_QQ4Wi1M35",
+        "Adventus: Sacred Music of Advent",
+        &[
+            "qKaS2vv5XUs",
+            "we7OhQ-8MhI",
+            "M6NWiAfWP58",
+            "ApPd50BH1DY",
+            "ijR7c9e1XIM",
+            "PgejQ9lIdG4",
+            "9ys-yfyKZPc",
+            "K9gcJR-2_sk",
+            "C7FqYIgRYOo",
+            "PsegLwGvCbw",
+            "6ou4CcRQjR4",
+            "KsYAKhQRVDU",
+            "iFTgM0WsWGI",
+        ],
+    ),
+    (
+        "PLA_S85LPs0rLaLdpky705niEPEL2bWZjz",
+        "Nativity: Medieval and Traditional Christmas Carols",
+        &[
+            "IhVWpk036cc",
+            "6SFF0rBzLMw",
+            "xOUKTZmahz0",
+            "-FH5xiud6jU",
+            "M6NWiAfWP58",
+            "qKaS2vv5XUs",
+            "3dMKwKMsDM8",
+            "TBKY63zh4jY",
+            "esO-mdkUFJA",
+            "UbPFgRt_BJA",
+            "YbgPCB89o6w",
+            "MZYPT1YXh5Y",
+            "ijR7c9e1XIM",
+            "5zn9Plj3RdA",
+            "8nOPgNuqDTw",
+            "PLg-efAUX1U",
+        ],
+    ),
+    (
+        "PLA_S85LPs0rJz2KtMU2kLskCqO2LpEABc",
+        "Requiem Aeternam: Chants for the Dead",
+        &["0LUSgVbAnG0", "ZJfX4JzwbI0", "biLv54lK-Iw"],
+    ),
 ];
 
 fn music_link_ok(url: &str) -> bool {
     url.starts_with("https://www.youtube.com/watch?v=")
         && url.len() <= 160
-        && url.chars().all(|c| c.is_ascii_alphanumeric() || "-_:/.?=&".contains(c))
+        && url
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-_:/.?=&".contains(c))
 }
 
 /// A number from the clock, for picking a song. Nothing here needs better randomness.
 fn dice() -> usize {
-    let t = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default();
+    let t = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap_or_default();
     let mut x = t.as_nanos() as u64 ^ (u64::from(std::process::id()) << 32);
     x ^= x >> 33;
     x = x.wrapping_mul(0xff51afd7ed558ccd);
@@ -95,7 +202,14 @@ fn dice() -> usize {
 fn random_song() -> (String, &'static str) {
     let (list, name, videos) = MUSIC[dice() % MUSIC.len()];
     let at = dice() % videos.len();
-    (format!("https://www.youtube.com/watch?v={}&list={list}&index={}", videos[at], at + 1), name)
+    (
+        format!(
+            "https://www.youtube.com/watch?v={}&list={list}&index={}",
+            videos[at],
+            at + 1
+        ),
+        name,
+    )
 }
 
 /// Open a link in the browser, only if it is a YouTube watch link of the shape `random_song`
@@ -104,7 +218,11 @@ fn open_link(url: &str) -> bool {
     if !music_link_ok(url) {
         return false;
     }
-    let opener = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+    let opener = if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
     std::process::Command::new(opener)
         .arg(url)
         .stdout(std::process::Stdio::null())
@@ -227,8 +345,8 @@ impl App {
             detail: first_sentence(&sanitize(&t.description)),
             tag: format!("prompt · {}", t.scope.label()),
             current: false,
-                ..Default::default()
-            }));
+            ..Default::default()
+        }));
         self.open_picker(
             PickerKind::Skills,
             Picker::new(
@@ -277,7 +395,11 @@ impl App {
             .map(|e| Row {
                 id: e.name.clone(),
                 label: e.name.clone(),
-                detail: format!("{} tool{}", e.tools.len(), if e.tools.len() == 1 { "" } else { "s" }),
+                detail: format!(
+                    "{} tool{}",
+                    e.tools.len(),
+                    if e.tools.len() == 1 { "" } else { "s" }
+                ),
                 tag: e.scope.label().into(),
                 current: false,
                 ..Default::default()
@@ -324,17 +446,18 @@ impl App {
     }
 
     fn pick_permissions(&mut self) {
-        let rows = Mode::ALL.map(|m| (m.as_str(), m.explain()))
-        .iter()
-        .map(|(m, d)| Row {
-            id: m.to_string(),
-            label: m.to_string(),
-            detail: d.to_string(),
-            tag: String::new(),
-            current: self.mode.as_str() == *m,
+        let rows = Mode::ALL
+            .map(|m| (m.as_str(), m.explain()))
+            .iter()
+            .map(|(m, d)| Row {
+                id: m.to_string(),
+                label: m.to_string(),
+                detail: d.to_string(),
+                tag: String::new(),
+                current: self.mode.as_str() == *m,
                 ..Default::default()
             })
-        .collect();
+            .collect();
         self.open_picker(
             PickerKind::Permissions,
             Picker::new("Permission mode", "switch", "", rows),
@@ -346,7 +469,9 @@ impl App {
     fn play_music(&mut self) {
         let (url, name) = random_song();
         if open_link(&url) {
-            self.note(format!("playing {name} in your browser; /music for another, /music list to choose"));
+            self.note(format!(
+                "playing {name} in your browser; /music for another, /music list to choose"
+            ));
         } else {
             self.error("couldn't open the browser: is there a default one set?");
         }
@@ -357,7 +482,10 @@ impl App {
         let rows = MUSIC
             .iter()
             .map(|(id, name, videos)| Row {
-                id: format!("https://www.youtube.com/watch?v={}&list={id}&index=1", videos[0]),
+                id: format!(
+                    "https://www.youtube.com/watch?v={}&list={id}&index=1",
+                    videos[0]
+                ),
                 label: name.to_string(),
                 detail: String::new(),
                 tag: String::new(),
@@ -384,8 +512,20 @@ impl App {
         let mut rows = Vec::new();
         if !self.models.is_empty() {
             let ids: Vec<String> = self.models.iter().map(|m| m.id.clone()).collect();
-            let now = self.models.iter().position(|m| m.answers_to(&self.model)).unwrap_or(0);
-            rows.push(Setting { command: "model", label: "Model", hint: "the model that answers", values: ids, at: now, start: 0, notes: vec![] });
+            let now = self
+                .models
+                .iter()
+                .position(|m| m.answers_to(&self.model))
+                .unwrap_or(0);
+            rows.push(Setting {
+                command: "model",
+                label: "Model",
+                hint: "the model that answers",
+                values: ids,
+                at: now,
+                start: 0,
+                notes: vec![],
+            });
         }
         rows.push(Setting {
             command: "mode",
@@ -396,14 +536,34 @@ impl App {
             notes: Mode::ALL.iter().map(|m| m.explain()).collect(),
             values: modes,
         });
-        rows.push(Setting { command: "privacy", label: "Privacy guard", hint: "mask emails, cards, keys and names before sending", values: flip(), at: onoff(privacy), start: 0, notes: vec![] });
-        rows.push(Setting { command: "terse", label: "Short replies", hint: "fewer words, fewer tokens", values: flip(), at: onoff(terse), start: 0, notes: vec![] });
+        rows.push(Setting {
+            command: "privacy",
+            label: "Privacy guard",
+            hint: "mask emails, cards, keys and names before sending",
+            values: flip(),
+            at: onoff(privacy),
+            start: 0,
+            notes: vec![],
+        });
+        rows.push(Setting {
+            command: "terse",
+            label: "Short replies",
+            hint: "fewer words, fewer tokens",
+            values: flip(),
+            at: onoff(terse),
+            start: 0,
+            notes: vec![],
+        });
         rows.push(Setting {
             command: "details",
             label: "Tool call details",
             hint: "how much of each tool call shows",
             values: strs(&["compact", "regular", "full"]),
-            at: if self.details { 2 } else { usize::from(self.regular) },
+            at: if self.details {
+                2
+            } else {
+                usize::from(self.regular)
+            },
             start: 0,
             notes: vec![
                 "a run of tool calls folds into one line; click it or press ctrl+o to open",
@@ -411,7 +571,15 @@ impl App {
                 "every tool call with its output",
             ],
         });
-        rows.push(Setting { command: "sign", label: "Sign commits", hint: "end commits with a Co-authored-by line", values: flip(), at: onoff(lumo_tools::co_author::enabled()), start: 0, notes: vec![] });
+        rows.push(Setting {
+            command: "sign",
+            label: "Sign commits",
+            hint: "end commits with a Co-authored-by line",
+            values: flip(),
+            at: onoff(lumo_tools::co_author::enabled()),
+            start: 0,
+            notes: vec![],
+        });
         self.settings = Some(Settings::new(rows));
     }
 
@@ -427,7 +595,9 @@ impl App {
             }
             PickerKind::Permissions => self.command(&format!("/mode {id}")),
             PickerKind::Music => match open_link(id) {
-                true => self.note("opened in your browser: the music plays there, Owl keeps working"),
+                true => {
+                    self.note("opened in your browser: the music plays there, Owl keeps working")
+                }
                 false => self.note(format!("couldn't open your browser; the link is {id}")),
             },
             PickerKind::Skills => {
@@ -474,7 +644,10 @@ impl App {
                 let takes_args = complete::COMMANDS
                     .iter()
                     .any(|(n, a, _)| *n == id && !a.is_empty())
-                    || self.extra_commands().iter().any(|c| c.name == id && !c.args.is_empty())
+                    || self
+                        .extra_commands()
+                        .iter()
+                        .any(|c| c.name == id && !c.args.is_empty())
                     || self.template(id).is_some_and(|t| t.takes_arguments());
                 if takes_args {
                     let at = self.editor.text().len();
@@ -484,7 +657,11 @@ impl App {
                 }
             }
             PickerKind::Hooks => {
-                if let Some(h) = id.parse::<usize>().ok().and_then(|i| self.context.hooks.list.get(i)) {
+                if let Some(h) = id
+                    .parse::<usize>()
+                    .ok()
+                    .and_then(|i| self.context.hooks.list.get(i))
+                {
                     let text = format!(
                         "{} · {} · from {} · timeout {} ms",
                         h.event.name(),
@@ -523,12 +700,21 @@ impl App {
         lines.push(row("harness", i.harness.clone()));
         lines.push(row(
             "privacy",
-            if i.privacy_guard { "personal data masked" } else { "off" }.into(),
+            if i.privacy_guard {
+                "personal data masked"
+            } else {
+                "off"
+            }
+            .into(),
         ));
         lines.push(row("project", i.root.display().to_string()));
         lines.push(row(
             "session",
-            format!("{}{}", &i.id[..i.id.len().min(8)], i.name.map_or(String::new(), |n| format!(" · {n}"))),
+            format!(
+                "{}{}",
+                &i.id[..i.id.len().min(8)],
+                i.name.map_or(String::new(), |n| format!(" · {n}"))
+            ),
         ));
         if !i.mcp.is_empty() {
             lines.push(row("mcp", i.mcp.join(", ")));
@@ -539,7 +725,11 @@ impl App {
     }
 
     fn copy_reply(&mut self, arg: &str) {
-        let n = if arg.is_empty() { Ok(1) } else { arg.parse::<usize>() };
+        let n = if arg.is_empty() {
+            Ok(1)
+        } else {
+            arg.parse::<usize>()
+        };
         let Ok(n @ 1..) = n else {
             return self.error("usage: /copy [n]: the last reply, or the nth-last");
         };
@@ -606,7 +796,11 @@ impl App {
                 "/config details=on|off  (show every tool call)",
             ),
             row("mode", self.mode.as_str(), "/permissions"),
-            row("model", self.info.as_ref().map_or("", |i| i.model.as_str()), "/model"),
+            row(
+                "model",
+                self.info.as_ref().map_or("", |i| i.model.as_str()),
+                "/model",
+            ),
             Line::styled(
                 "More (providers, plugins, search scopes) lives in ~/.lumo/config.json",
                 theme::muted(),
@@ -633,7 +827,10 @@ mod music_tests {
         for (list, _, videos) in MUSIC {
             assert!(!videos.is_empty(), "{list}");
             for (i, v) in videos.iter().enumerate() {
-                let url = format!("https://www.youtube.com/watch?v={v}&list={list}&index={}", i + 1);
+                let url = format!(
+                    "https://www.youtube.com/watch?v={v}&list={list}&index={}",
+                    i + 1
+                );
                 assert!(music_link_ok(&url), "{url}");
             }
         }

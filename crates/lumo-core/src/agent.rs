@@ -831,7 +831,12 @@ impl Agent {
     /// Ask the reviewer about one action, for auto mode. Three blocks in a row, or twenty in all,
     /// send the session back to `ask` mode. No answer in time, or one that is not in the right
     /// shape, means no verdict, so the person is asked.
-    async fn review(&mut self, call_id: &str, tool: &str, args: &Value) -> crate::auto_review::Verdict {
+    async fn review(
+        &mut self,
+        call_id: &str,
+        tool: &str,
+        args: &Value,
+    ) -> crate::auto_review::Verdict {
         use crate::auto_review::{self, Verdict};
         let users: Vec<String> = (self.messages.iter())
             .filter_map(|m| match m {
@@ -846,7 +851,12 @@ impl Agent {
             return Verdict::Allow;
         }
         let req = ChatRequest {
-            model: self.cfg.permissions.auto_model.clone().unwrap_or_else(|| self.model.clone()),
+            model: self
+                .cfg
+                .permissions
+                .auto_model
+                .clone()
+                .unwrap_or_else(|| self.model.clone()),
             messages: auto_review::request(&users, tool, args, &auto_review::marker()),
             tools: Vec::new(),
             server_tools: Vec::new(),
@@ -867,13 +877,20 @@ impl Agent {
         })
         .await
         .unwrap_or(false);
-        let verdict = if done { auto_review::parse(&text) } else { Verdict::Unknown };
+        let verdict = if done {
+            auto_review::parse(&text)
+        } else {
+            Verdict::Unknown
+        };
         let by = match &verdict {
             Verdict::Allow => "allowed",
             Verdict::Block(_) => "blocked",
             Verdict::Unknown => "no verdict",
         };
-        self.record("approval", json!({ "call_id": call_id, "decision": by, "by": "reviewer", "mode": self.mode }));
+        self.record(
+            "approval",
+            json!({ "call_id": call_id, "decision": by, "by": "reviewer", "mode": self.mode }),
+        );
         match &verdict {
             Verdict::Allow => {
                 self.auto_blocks.0 = 0;
@@ -885,7 +902,9 @@ impl Agent {
             Verdict::Block(_) => {
                 self.auto_blocks.0 += 1;
                 self.auto_blocks.1 += 1;
-                if self.auto_blocks.0 >= auto_review::MAX_ROW || self.auto_blocks.1 >= auto_review::MAX_TOTAL {
+                if self.auto_blocks.0 >= auto_review::MAX_ROW
+                    || self.auto_blocks.1 >= auto_review::MAX_TOTAL
+                {
                     self.auto_blocks = (0, 0);
                     self.set_mode(Mode::Ask);
                     self.emit(Event::Note {
@@ -1482,7 +1501,11 @@ impl Agent {
             _ => None,
         });
         let stop = self
-            .run_hooks(HookEvent::TurnEnd, None, json!({ "last_message": last, "stop_hook_active": active }))
+            .run_hooks(
+                HookEvent::TurnEnd,
+                None,
+                json!({ "last_message": last, "stop_hook_active": active }),
+            )
             .await
             .stop;
         (!stop.is_empty()).then(|| {
@@ -2247,7 +2270,10 @@ impl Agent {
                 d => d,
             };
             // Auto mode: what would have asked goes to the reviewer first.
-            let decision = if decision == Decision::Ask && self.mode == Mode::Auto && place.is_none() {
+            let decision = if decision == Decision::Ask
+                && self.mode == Mode::Auto
+                && place.is_none()
+            {
                 match self.review(&call.id, &view.name, &args).await {
                     crate::auto_review::Verdict::Allow => Decision::Allow,
                     crate::auto_review::Verdict::Block(why) => Decision::Deny(format!(

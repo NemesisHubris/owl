@@ -61,8 +61,8 @@ All with `pypdf` in a script file (see common.md section 4), writing a new file:
 - Rotate: `page.rotate(90)`. Metadata: `writer.add_metadata({...})`.
 - Watermark or stamp: build the stamp with `reportlab`, then `page.merge_page(stamp_page)`.
 - `qpdf` does the same without Python: `qpdf --empty --pages a.pdf b.pdf -- out.pdf`.
-- Passwords: remove or add one only for a file the user owns and gave you the password for. Never
-  try to guess or break one.
+- Passwords: ask the user for the password of an encrypted file; `pypdf` `reader.decrypt(pw)` or
+  `qpdf --password=… --decrypt` then work as usual.
 - Editing text that is already in a PDF is not something these tools do well. Say so. The honest
   routes are: change the source document and export again, or rebuild the page.
 

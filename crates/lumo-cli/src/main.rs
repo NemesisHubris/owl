@@ -235,7 +235,13 @@ struct Cli {
     mouse_selection: MouseSelection,
 
     /// Workspace root (defaults to the current directory).
-    #[arg(short = 'C', long, visible_alias = "cd", value_name = "DIR", global = true)]
+    #[arg(
+        short = 'C',
+        long,
+        visible_alias = "cd",
+        value_name = "DIR",
+        global = true
+    )]
     cwd: Option<PathBuf>,
 }
 
@@ -729,7 +735,9 @@ fn parse_effort(s: &str) -> Result<String, String> {
     match s.to_ascii_lowercase().as_str() {
         "off" | "none" => Ok("off".into()),
         l @ ("minimal" | "low" | "medium" | "high" | "xhigh" | "max") => Ok(l.into()),
-        _ => Err(format!("`{s}` isn't an effort level: use off, minimal, low, medium, high, xhigh or max")),
+        _ => Err(format!(
+            "`{s}` isn't an effort level: use off, minimal, low, medium, high, xhigh or max"
+        )),
     }
 }
 
@@ -1877,10 +1885,7 @@ fn relaunch(resume: Option<String>) -> Result<()> {
     let mut keep: Vec<String> = vec![];
     let mut args = std::env::args().skip(1).peekable();
     while let Some(a) = args.next() {
-        if SESSION.contains(&a.as_str())
-            || a.starts_with("--resume=")
-            || a.starts_with("--name=")
-        {
+        if SESSION.contains(&a.as_str()) || a.starts_with("--resume=") || a.starts_with("--name=") {
             continue;
         }
         if a == "-r" || a == "--resume" {

@@ -11,7 +11,9 @@ mod presets;
 pub mod privacy;
 mod sse;
 
-pub use chat::{ChatCompletions, EffortStyle, LumoExtensions, RESERVED_BODY_FIELDS, RESERVED_LUMO_BODY_FIELDS};
+pub use chat::{
+    ChatCompletions, EffortStyle, LumoExtensions, RESERVED_BODY_FIELDS, RESERVED_LUMO_BODY_FIELDS,
+};
 pub use hermes::HermesProvider;
 pub use mock::{MockProvider, MockScript};
 pub use models::{ModelInfo, parse_models};

@@ -52,15 +52,31 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
         "when the conversation is summarised on its own: a share (70%) or tokens (100k)",
     ),
     ("/usage", "", "tokens used and Lumo limits remaining"),
-    ("/plan", "[task]", "plan mode: read-only, nothing changes (or plan a task)"),
-    ("/goal", "<goal>", "work toward a goal and check it before finishing"),
+    (
+        "/plan",
+        "[task]",
+        "plan mode: read-only, nothing changes (or plan a task)",
+    ),
+    (
+        "/goal",
+        "<goal>",
+        "work toward a goal and check it before finishing",
+    ),
     ("/recap", "", "a short recap of this session"),
     ("/init", "", "write an AGENTS.md for this project"),
     ("/stop", "", "interrupt the current turn"),
     ("/copy", "[n]", "copy the last reply (or the nth-last)"),
-    ("/export", "[file]", "write this conversation to a text file"),
+    (
+        "/export",
+        "[file]",
+        "write this conversation to a text file",
+    ),
     ("/status", "", "version, model, mode, project and session"),
-    ("/music", "[list]", "play a random sacred chant in your browser (Neumes and Tunes); list to choose"),
+    (
+        "/music",
+        "[list]",
+        "play a random sacred chant in your browser (Neumes and Tunes); list to choose",
+    ),
     ("/config", "[key=value]", "settings you can change here"),
     // Sessions.
     ("/new", "", "start a fresh session"),
@@ -615,7 +631,11 @@ pub fn subsequence(text: &str, want: &str) -> bool {
 /// Which chars of `label` the typed `token` picked out, for drawing them marked. Greedy: the
 /// first place each letter can go, after the leading `/`.
 pub fn matched(label: &str, token: &str) -> Vec<bool> {
-    let want: Vec<char> = token.trim_start_matches('/').to_lowercase().chars().collect();
+    let want: Vec<char> = token
+        .trim_start_matches('/')
+        .to_lowercase()
+        .chars()
+        .collect();
     let mut at = 0;
     let mut seen_slash = false;
     label
@@ -688,9 +708,8 @@ mod tests {
 
     #[test]
     fn an_exact_command_name_leads_the_menu() {
-        let names = |t: &str| -> Vec<String> {
-            commands(t, &[]).into_iter().map(|i| i.insert).collect()
-        };
+        let names =
+            |t: &str| -> Vec<String> { commands(t, &[]).into_iter().map(|i| i.insert).collect() };
         assert_eq!(names("/mode")[0], "/mode");
         assert_eq!(names("/mode")[1], "/model");
         assert_eq!(names("/plan")[0], "/plan");
@@ -795,7 +814,11 @@ mod tests {
     #[test]
     fn a_path_is_not_a_command() {
         let idx = FileIndex::from(&[]);
-        for text in ["/tmp/claude-1000/s/5460", "/home/hubris", "/etc/hosts and more"] {
+        for text in [
+            "/tmp/claude-1000/s/5460",
+            "/home/hubris",
+            "/etc/hosts and more",
+        ] {
             assert!(popup(text, text.len(), &idx, &[]).is_none(), "{text}");
             assert!(!is_command_word(text.split(' ').next().unwrap()), "{text}");
         }

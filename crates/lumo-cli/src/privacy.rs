@@ -445,7 +445,10 @@ fn choose<'a>(question: &str, options: &[(&'a str, &str)]) -> Result<&'a str> {
         let _ = err.flush();
     };
     if terminal::enable_raw_mode().is_err() {
-        eprint!("{question} [{}]: ", options.iter().map(|o| o.0).collect::<Vec<_>>().join("/"));
+        eprint!(
+            "{question} [{}]: ",
+            options.iter().map(|o| o.0).collect::<Vec<_>>().join("/")
+        );
         let _ = std::io::stderr().flush();
         let mut line = String::new();
         std::io::stdin().lock().read_line(&mut line)?;
@@ -457,7 +460,9 @@ fn choose<'a>(question: &str, options: &[(&'a str, &str)]) -> Result<&'a str> {
     }
     draw(at, true);
     let picked = loop {
-        let Ok(Event::Key(k)) = event::read() else { continue };
+        let Ok(Event::Key(k)) = event::read() else {
+            continue;
+        };
         if k.kind == KeyEventKind::Release {
             continue;
         }
@@ -466,7 +471,9 @@ fn choose<'a>(question: &str, options: &[(&'a str, &str)]) -> Result<&'a str> {
             KeyCode::Down | KeyCode::Char('j') => at = (at + 1).min(options.len() - 1),
             KeyCode::Enter => break options[at].0,
             KeyCode::Esc => break options[1].0,
-            KeyCode::Char('c') if k.modifiers.contains(KeyModifiers::CONTROL) => break options[1].0,
+            KeyCode::Char('c') if k.modifiers.contains(KeyModifiers::CONTROL) => {
+                break options[1].0;
+            }
             KeyCode::Char(c) => {
                 if let Some(n) = options.iter().position(|o| o.0.starts_with(c)) {
                     at = n;
