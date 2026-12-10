@@ -48,11 +48,6 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ),
     ("/usage", "", "tokens used and Lumo limits remaining"),
     ("/plan", "[task]", "plan mode: read-only, nothing changes (or plan a task)"),
-    (
-        "/permissions",
-        "[mode]",
-        "choose how much Owl may do without asking",
-    ),
     ("/goal", "<goal>", "work toward a goal and check it before finishing"),
     ("/recap", "", "a short recap of this session"),
     ("/init", "", "write an AGENTS.md for this project"),
@@ -60,11 +55,11 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("/copy", "[n]", "copy the last reply (or the nth-last)"),
     ("/export", "[file]", "write this conversation to a text file"),
     ("/status", "", "version, model, mode, project and session"),
+    ("/music", "", "sacred chant playlists from Neumes and Tunes, in your browser"),
     ("/config", "[key=value]", "settings you can change here"),
     // Sessions.
-    ("/resume", "", "pick an earlier session to continue"),
     ("/new", "", "start a fresh session"),
-    ("/sessions", "", "pick a session of this project (same as /resume)"),
+    ("/sessions", "", "pick an earlier session to continue"),
     (
         "/rename",
         "[name | -]",
@@ -97,7 +92,6 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
         "",
         "review every change this session made (ctrl+r)",
     ),
-    ("/diff", "", "same as /review"),
     (
         "/verify",
         "",
@@ -513,6 +507,19 @@ pub fn files(index: &FileIndex, query: &str) -> Vec<Item> {
         .collect()
 }
 
+/// Other names for a command: what Claude Code and Codex call it. Typing one lands on the
+/// command's own row, which says so; the menu never lists them apart, so there is one row per
+/// thing. Owl addition.
+pub const ALIASES: &[(&str, &str)] = &[
+    ("/resume", "/sessions"),
+    ("/continue", "/sessions"),
+    ("/diff", "/review"),
+    ("/branch", "/fork"),
+    ("/cost", "/usage"),
+    ("/stats", "/usage"),
+    ("/permissions", "/mode"),
+];
+
 /// Commands, in `ordered` order, that start with `prefix`. All of them: the menu windows them to
 /// `MENU_ROWS`, so the count it reports is the number that match, not the number on screen.
 pub fn commands(prefix: &str, extra: &[Item]) -> Vec<Item> {
@@ -523,9 +530,9 @@ pub fn commands(prefix: &str, extra: &[Item]) -> Vec<Item> {
     }
     // Names that start with it first, as before; then names that contain it, then names with its
     // letters in order ("rsm" finds /resume), then descriptions that mention it. Owl addition.
-    let rank = |i: &Item| -> Option<u8> {
+    let rank = |i: &Item| -> (Option<u8>, Option<&'static str>) {
         let name = i.insert.trim_start_matches('/').to_lowercase();
-        if name.starts_with(&want) {
+        let by_name = if name.starts_with(&want) {
             Some(0)
         } else if name.contains(&want) {
             Some(1)
@@ -535,11 +542,37 @@ pub fn commands(prefix: &str, extra: &[Item]) -> Vec<Item> {
             Some(3)
         } else {
             None
+        };
+        // The other names it goes by: typing one lands on this row.
+        let by_alias = ALIASES
+            .iter()
+            .filter(|(_, c)| *c == i.insert)
+            .filter_map(|(a, _)| {
+                let n = a.trim_start_matches('/');
+                if n.starts_with(&want) {
+                    Some((0, *a))
+                } else if n.contains(&want) {
+                    Some((1, *a))
+                } else {
+                    None
+                }
+            })
+            .min_by_key(|(r, _)| *r);
+        match (by_name, by_alias) {
+            (Some(n), Some((r, a))) if r < n => (Some(r), Some(a)),
+            (None, Some((r, a))) => (Some(r), Some(a)),
+            (n, _) => (n, None),
         }
     };
     let mut ranked: Vec<(u8, Item)> = all
         .into_iter()
-        .filter_map(|i| rank(&i).map(|r| (r, i)))
+        .filter_map(|mut i| {
+            let (r, alias) = rank(&i);
+            if let Some(a) = alias {
+                i.detail = format!("{}  · also {a}", i.detail);
+            }
+            r.map(|r| (r, i))
+        })
         .collect();
     // Stable: within a rank the menu's own order stays.
     ranked.sort_by_key(|(r, _)| *r);

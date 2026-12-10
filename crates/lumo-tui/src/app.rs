@@ -3058,7 +3058,7 @@ impl App {
     /// and each turn starts after the last phrase the one before showed.
     fn working_phrase(&self) -> &'static str {
         if self.mcp_connecting {
-            return "Connecting MCP servers";
+            return "Plugging in your tools";
         }
         let start = self.info.as_ref().map_or(0, |i| {
             (i.id.bytes()).fold(0usize, |h, b| h.wrapping_mul(31).wrapping_add(b as usize))
@@ -4080,14 +4080,18 @@ impl App {
         Some(format!("{star} Lumo · {}", sanitize(&what)))
     }
 
+    /// The open list or settings panel as rows for the bottom of the screen, a third to a half
+    /// of the terminal tall. Owl addition.
+    pub fn panel_rows(&self, width: usize, height: usize) -> Option<Vec<Line<'static>>> {
+        let h = (height / 2).clamp(8, 16);
+        if let Some(st) = &self.settings {
+            return Some(st.render(width, h).0);
+        }
+        self.picker.as_ref().map(|(_, p)| p.render(width, h).0)
+    }
+
     /// What's drawn full screen over the conversation, if anything: the review, or the pager.
     pub fn overlay_view(&mut self, width: usize, height: usize) -> Option<crate::review::Frame> {
-        if let Some(st) = &self.settings {
-            return Some(st.render(width, height));
-        }
-        if let Some((_, p)) = &self.picker {
-            return Some(p.render(width, height));
-        }
         if let Some(p) = &self.servers {
             return Some(p.render(width, height));
         }
@@ -4976,6 +4980,18 @@ impl App {
         }
         let body = live;
 
+        // Owl: a list or the settings panel takes the prompt's place at the bottom, short enough
+        // that the conversation stays in view above it.
+        if let Some(rows) = self.panel_rows(width, height) {
+            return Live {
+                body,
+                fold,
+                bottom: rows,
+                cursor: None,
+                prompt: (0, 0),
+            };
+        }
+
         let mut live = vec![Line::default()];
         if self.running && self.pending.is_none() && self.asking.is_none() {
             let secs = self.turn_started.map_or(0.0, |t| t.elapsed().as_secs_f64());
@@ -4984,7 +5000,7 @@ impl App {
                 Span::styled(format!("{spin} "), theme::accent()),
                 Span::styled(
                     if self.compacting {
-                        "Compacting the conversation"
+                        "Tidying up the conversation"
                     } else {
                         self.working_phrase()
                     },

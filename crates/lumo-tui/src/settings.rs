@@ -76,14 +76,11 @@ impl Settings {
         let width = width.max(30);
         let mut out: Vec<Line<'static>> = Vec::new();
         out.push(Line::styled("─".repeat(width), theme::accent()));
-        out.push(Line::default());
         out.push(Line::styled("Settings", theme::bold().fg(theme::ACCENT)));
-        out.push(Line::default());
         out.push(Line::styled(
             "Changes apply at once. Everything else lives in ~/.lumo/config.json.",
             theme::muted(),
         ));
-        out.push(Line::default());
         let label_w = self.rows.iter().map(|r| r.label.chars().count()).max().unwrap_or(0) + 3;
         let value_w = self
             .rows
@@ -106,7 +103,7 @@ impl Settings {
             }
             out.push(truncate(Line::from(spans), width));
         }
-        while out.len() + 2 < height {
+        while out.len() + 1 < height {
             out.push(Line::default());
         }
         out.push(Line::styled(

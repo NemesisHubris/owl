@@ -14,10 +14,10 @@ exit
 ────────────────────────────────────────────────────────────────────────
 › /█
 ────────────────────────────────────────────────────────────────────────
-› /permissions [mode]              choose how much Owl may do without a…
-  /goal <goal>                     work toward a goal and check it befo…
+› /goal <goal>                     work toward a goal and check it befo…
   /recap                           a short recap of this session
   /init                            write an AGENTS.md for this project
   /stop                            interrupt the current turn
-  +34 more
+  /copy [n]                        copy the last reply (or the nth-last)
+  +32 more
 lumo-lite · ask · 🔒 U2L · ⛓ 0                    shift+tab mode · /help

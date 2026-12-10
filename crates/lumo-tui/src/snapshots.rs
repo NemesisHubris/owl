@@ -710,7 +710,7 @@ fn skills_are_grouped_one_row_each() {
     });
     t.typ("/skills").key(KeyCode::Enter, KeyModifiers::NONE);
     // Owl: /skills opens a picker, one row per skill or prompt, instead of a text dump.
-    let (rows, _) = t.app.overlay_view(80, 24).expect("the skills picker opens");
+    let (rows, _) = t.app.panel_rows(80, 24).map(|r| (r, ())).expect("the skills picker opens");
     let text = rows
         .iter()
         .map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect::<String>())
@@ -723,7 +723,7 @@ fn skills_are_grouped_one_row_each() {
     let mut empty = Term::new(80, 24);
     empty.app.set_context(Context::default());
     empty.typ("/skills").key(KeyCode::Enter, KeyModifiers::NONE);
-    let (rows, _) = empty.app.overlay_view(80, 24).expect("the skills picker opens");
+    let (rows, _) = empty.app.panel_rows(80, 24).map(|r| (r, ())).expect("the skills picker opens");
     let text: String = rows
         .iter()
         .map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect::<String>())

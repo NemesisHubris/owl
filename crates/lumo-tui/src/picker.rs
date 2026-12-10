@@ -146,7 +146,6 @@ impl Picker {
             Span::styled(t, theme::bold()),
             Span::styled("─".repeat(fill), theme::muted()),
         ]));
-        out.push(Line::default());
         let shown = self.shown();
         if self.rows.is_empty() {
             out.push(Line::styled(format!("  {}", self.empty), theme::muted()));
@@ -159,16 +158,15 @@ impl Picker {
                     theme::muted(),
                 ),
             ]));
-            out.push(Line::default());
-            // Room for the rows: everything but the title, search, spacers and footer.
-            let room = height.saturating_sub(out.len() + 2).max(1);
+            // Room for the rows: everything but the title, search and footer.
+            let room = height.saturating_sub(out.len() + 1).max(1);
             let top = if self.at >= room { self.at + 1 - room } else { 0 };
             let name_w = shown
                 .iter()
                 .map(|&i| unicode_width::UnicodeWidthStr::width(self.rows[i].label.as_str()))
                 .max()
                 .unwrap_or(0)
-                .clamp(8, 34);
+                .clamp(8, if shown.iter().all(|&i| self.rows[i].detail.is_empty()) { width.saturating_sub(8).max(8) } else { 34 });
             if shown.is_empty() {
                 out.push(Line::styled("  nothing matches", theme::muted()));
             }

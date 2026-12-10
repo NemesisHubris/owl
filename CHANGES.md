@@ -29,6 +29,10 @@ This file lists every change Owl makes to upstream Lumo Code, as GPL-3.0 section
 - Commands that take a few fixed words (`/mode`, `/permissions`, `/privacy`, `/terse`, `/details`, `/sign`, `/sound`, `/theme`, `/peers`, `/vet`, `/pane`) list their words under the prompt as you type, with what each does and the current one marked, like `/model` already did. Enter on a word runs the command. `/config` opens a settings screen (`crates/lumo-tui/src/settings.rs`): up and down, space to change, applied at once. Typing the whole command still works as before.
 - The privacy guard's "download the name model?" question is chosen with the arrow keys (yes, not now, never) instead of typing a word (`choose` in `crates/lumo-cli/src/privacy.rs`).
 - New start-up picture: a pixel-art owl on a branch (blinks and looks left and right) replaces the Lumo cat. The version line reads `Owl x.y.z · unofficial fork of Lumo Code`, and the prompt says `ask Owl to do something…`. Model names (`lumo-lite` and so on) and everything plugins read stay as they were.
+- Lists (`/sessions`, `/skills`, `/plugins`, `/hooks`, `/music`) and `/config` open as a short panel at the bottom, where the prompt was, with the conversation still visible above (they used to take the whole screen).
+- Other names for a command (`/resume` and `/continue` for `/sessions`, `/diff` for `/review`, `/branch` for `/fork`, `/cost` and `/stats` for `/usage`, `/permissions` for `/mode`) are found by typing them but never listed as their own rows: the menu shows the command's own row marked "also /resume".
+- New `/music`: a list of the nine playlists of the YouTube channel Neumes and Tunes (sacred chant), opened in the browser. The links are fixed in the program (`MUSIC` in `crates/lumo-tui/src/app/owl.rs`).
+- The spinner's phrases are plain, owl-themed words ("Hooting softly", "Gliding through your files") instead of coding jargon; "Compacting the conversation" and "Connecting MCP servers" read "Tidying up the conversation" and "Plugging in your tools".
 - Tests and snapshots for the menu and `/skills` were updated for the new behaviour.
 
 ## Build status

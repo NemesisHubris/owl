@@ -3,24 +3,12 @@ source: crates/lumo-tui/src/snapshots.rs
 expression: text
 ---
 ── Skills and prompts ──────────────────────────────────────────────────────────
-
   search type to filter
-
 ❯ mail-tests                          Testing guidelines for the Proton Mail an…
   a-skill-with-a-very-long-name-ind…  Required workflow for every change to the…
   chrome-extensions                     · user
   lumo-config                         Set up Lumo Code itself  · built in
   /standup                            Summarise yesterday's commits  · prompt ·…
-
-
-
-
-
-
-
-
-
-
 
 
 

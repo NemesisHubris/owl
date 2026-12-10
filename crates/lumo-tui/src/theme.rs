@@ -283,49 +283,50 @@ pub fn bold() -> Style {
     Style::default().add_modifier(Modifier::BOLD)
 }
 
-/// What the spinner says, one per turn, from a point in the list that differs by session. Mostly
-/// cat, with the odd plain one; short enough to leave room for the timer on a narrow terminal.
+/// What the spinner says, one per turn, from a point in the list that differs by session. Owl
+/// themed and in plain words, with the odd plain one; short enough to leave room for the timer
+/// on a narrow terminal.
 pub const WORKING: &[&str] = &[
     "Working",
-    "Purring",
-    "Pawing through the code",
-    "Chasing the bug",
-    "Kneading the code",
-    "Sniffing around",
+    "Hooting softly",
+    "Looking it over",
+    "Ruffling feathers",
+    "Perched and thinking",
     "Thinking",
-    "Stalking the bug",
-    "Pouncing on a fix",
-    "Batting at the problem",
-    "Unravelling the yarn",
-    "Following the scent",
-    "Climbing the call stack",
-    "Catching the exception",
-    "Pawsing to think",
-    "Purr-gramming",
-    "Grooming the details",
-    "Working",
-    "Prowling the codebase",
-    "Twitching whiskers",
-    "Ears perked up",
+    "Swivelling my head",
+    "Eyes wide open",
+    "Reading carefully",
+    "Spotting the problem",
+    "Swooping in on a fix",
     "Hunting for clues",
-    "Tracking paw prints",
-    "Sharpening claws",
-    "Clawing through the logs",
-    "Chasing the red dot",
-    "Doing the zoomies",
-    "Thinking",
-    "Knocking bugs off the table",
-    "If it fits, it sits",
-    "Squeezing through the gap",
-    "Mewing over the tests",
-    "Herding the cats",
-    "Fetching you a mouse",
-    "Landing on its feet",
-    "Making biscuits",
-    "Scratching the surface",
-    "Using one of nine lives",
-    "Purring at the compiler",
-    "Tail up, on it",
+    "Up late for you",
+    "Night-shift thinking",
+    "Blinking slowly",
+    "Fluffing up",
+    "Listening closely",
+    "Gliding through your files",
+    "Gathering twigs",
+    "Building the nest",
+    "Preening the details",
+    "Tidying the nest",
+    "Who's got the answer?",
+    "Wise-owl thinking",
+    "Counting the stars",
+    "Mulling it over",
+    "Digging into it",
+    "Putting it together",
+    "Double-checking",
+    "Taking a closer look",
+    "Sorting things out",
+    "Peeking inside",
+    "Making a plan",
+    "Trying something out",
+    "Testing it out",
+    "Minding the details",
+    "Landing the fix",
+    "Almost there",
+    "Moonlit pondering",
+    "Wings tucked, thinking",
 ];
 
 pub const SPINNER: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
@@ -419,7 +420,7 @@ mod tests {
         for p in WORKING.iter().filter(|p| !plain.contains(p)) {
             assert!(seen.insert(p), "{p:?} is there twice");
         }
-        assert!(seen.len() >= 30, "plenty of cats");
+        assert!(seen.len() >= 30, "plenty of phrases");
     }
 
     #[test]

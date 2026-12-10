@@ -16,6 +16,37 @@ pub(super) enum PickerKind {
     Extensions,
     Hooks,
     Permissions,
+    Music,
+}
+
+/// Playlists of the YouTube channel Neumes and Tunes (@neumesandtunes), read from the channel's
+/// playlists page on 2026-12-10.
+const MUSIC: &[(&str, &str)] = &[
+    ("PLA_S85LPs0rKdn_ERZeQKAL9tHKAjI_kv", "Chants of the Church: Gregorian Chants & Hymns"),
+    ("PLA_S85LPs0rJXbmzE5X6-xIouq97ef3Hi", "Chant Psalms in English"),
+    ("PLA_S85LPs0rIzaeEzcKYqIiKRaR-Vv2oi", "In Honorem Beatæ Mariæ Virginis"),
+    ("PLA_S85LPs0rJG7gZKlPl4ovGWsLFmysaW", "Corpus Christi: Chants of the Blessed Sacrament"),
+    ("PLA_S85LPs0rLblbOjsg0fPngSU5OJ-2uC", "Chants for the Feast of Pentecost"),
+    ("PLA_S85LPs0rIlAtnbiozrtxfPlNf-tEQU", "Lent: Penitential Chants"),
+    ("PLA_S85LPs0rJVPR9CYHldbH_QQ4Wi1M35", "Adventus: Sacred Music of Advent"),
+    ("PLA_S85LPs0rLaLdpky705niEPEL2bWZjz", "Nativity: Medieval and Traditional Christmas Carols"),
+    ("PLA_S85LPs0rJz2KtMU2kLskCqO2LpEABc", "Requiem Aeternam: Chants for the Dead"),
+];
+
+/// Open a link in the browser, only if it is one of the fixed music links.
+fn open_link(url: &str) -> bool {
+    if !url.starts_with("https://www.youtube.com/playlist?list=PLA_S85LPs0r")
+        || url.chars().any(|c| !(c.is_ascii_alphanumeric() || "-_:/.?=".contains(c)))
+    {
+        return false;
+    }
+    let opener = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+    std::process::Command::new(opener)
+        .arg(url)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
 }
 
 fn ago(t: SystemTime) -> String {
@@ -38,6 +69,7 @@ impl App {
             "/plugins" => self.pick_plugins(),
             "/extensions" => self.pick_extensions(),
             "/hooks" => self.pick_hooks(),
+            "/music" => self.pick_music(),
             "/permissions" if arg.is_empty() => self.pick_permissions(),
             "/config" if arg.is_empty() => self.pick_config(),
             "/permissions" => self.command(&format!("/mode {arg}")),
@@ -242,6 +274,25 @@ impl App {
         );
     }
 
+    /// `/music`: playlists from the Neumes and Tunes channel, opened in the browser. The links
+    /// are fixed here, so nothing a model or a plugin says can change where this goes.
+    fn pick_music(&mut self) {
+        let rows = MUSIC
+            .iter()
+            .map(|(id, name)| Row {
+                id: format!("https://www.youtube.com/playlist?list={id}"),
+                label: name.to_string(),
+                detail: String::new(),
+                tag: String::new(),
+                current: false,
+            })
+            .collect();
+        self.open_picker(
+            PickerKind::Music,
+            Picker::new("Music · Neumes and Tunes (sacred chant)", "play", "", rows),
+        );
+    }
+
     /// `/config`: the settings worth a screen of their own, changed in place.
     fn pick_config(&mut self) {
         use crate::settings::{Setting, Settings};
@@ -292,6 +343,10 @@ impl App {
                 self.relaunch(Some(id.to_string()));
             }
             PickerKind::Permissions => self.command(&format!("/mode {id}")),
+            PickerKind::Music => match open_link(id) {
+                true => self.note("opened in your browser: the music plays there, Owl keeps working"),
+                false => self.note(format!("couldn't open your browser; the link is {id}")),
+            },
             PickerKind::Skills => {
                 let (is_prompt, name) = match id.split_once(':') {
                     Some(("prompt", n)) => (true, n),
