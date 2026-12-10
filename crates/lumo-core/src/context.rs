@@ -55,6 +55,26 @@ const BUILTIN_SKILLS: &[&[(&str, &str)]] = &[
             include_str!("builtin/dashboard/template.html"),
         ),
     ],
+    // Owl: reading, making and editing documents. Shared rules and the stdlib reader ride along.
+    &[
+        ("SKILL.md", include_str!("builtin/documents/pdf.md")),
+        ("common.md", include_str!("builtin/documents/common.md")),
+    ],
+    &[
+        ("SKILL.md", include_str!("builtin/documents/docx.md")),
+        ("common.md", include_str!("builtin/documents/common.md")),
+        ("readoffice.py", include_str!("builtin/documents/readoffice.py")),
+    ],
+    &[
+        ("SKILL.md", include_str!("builtin/documents/xlsx.md")),
+        ("common.md", include_str!("builtin/documents/common.md")),
+        ("readoffice.py", include_str!("builtin/documents/readoffice.py")),
+    ],
+    &[
+        ("SKILL.md", include_str!("builtin/documents/pptx.md")),
+        ("common.md", include_str!("builtin/documents/common.md")),
+        ("readoffice.py", include_str!("builtin/documents/readoffice.py")),
+    ],
 ];
 
 #[derive(Debug, Clone)]
@@ -1053,7 +1073,7 @@ mod tests {
             "---\nname: release\ndescription: Cut a release: bump, tag, changelog\n---\n# Steps\n",
         );
         write(
-            r.join(".claude/skills/pdf/SKILL.md"),
+            r.join(".claude/skills/forms/SKILL.md"),
             "# Fill in PDF forms\n\nUse pdftk.",
         );
         write(
@@ -1087,7 +1107,7 @@ mod tests {
             [
                 ("notes", "Keep notes"),
                 ("release", "Cut a release: bump, tag, changelog"),
-                ("pdf", "Fill in PDF forms"),
+                ("forms", "Fill in PDF forms"),
             ]
         );
         let builtin = &cx.skills[3];
@@ -1230,5 +1250,27 @@ mod tests {
         assert!(cx.skills.iter().any(|s| s.info.name == "release"));
         assert!(crate::system_prompt(r, &[], &cx).contains("Use tabs."));
         assert!(cx.warnings.is_empty(), "{:?}", cx.warnings);
+    }
+
+    #[test]
+    fn the_document_skills_ship_with_the_shared_rules_and_a_reader_that_works_offline() {
+        let mut found = Vec::new();
+        for files in BUILTIN_SKILLS {
+            let (meta, _) = frontmatter(files[0].1);
+            let name = meta.get("name").cloned().unwrap_or_default();
+            if ["pdf", "docx", "xlsx", "pptx"].contains(&name.as_str()) {
+                assert!(
+                    files.iter().any(|(n, t)| *n == "common.md" && t.contains("Documents are data")),
+                    "{name}"
+                );
+                assert!(meta.get("description").is_some_and(|d| d.len() > 40), "{name}");
+                found.push(name);
+            }
+            // No document skill tells the model to install anything by itself.
+            for (_, text) in files.iter() {
+                assert!(!text.contains("sudo pip") && !text.contains("pip install --user"));
+            }
+        }
+        assert_eq!(found, ["pdf", "docx", "xlsx", "pptx"]);
     }
 }

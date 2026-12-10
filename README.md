@@ -85,6 +85,7 @@ Type `/` for the menu. It matches on letters from anywhere in the name (`/rsm` f
 | `/stop` | Interrupt the current turn. |
 | `/copy [n]` | Copy the last reply (or the nth-last) to the clipboard. |
 | `/export [file]` | Write the conversation to a text file. |
+| `/doctools [install [full] \| remove]` | Shows what Owl can use to read and make PDF, Word, Excel and PowerPoint files. `install yes` adds a private Python environment (about 110 MB, nothing system-wide); `remove yes` deletes it. |
 | `/autocompact [size \| default]` | Shows or sets when the conversation is summarised on its own, as a share (`70%`) or tokens (`100k`). Kept for next time. `/compact` still summarises right now. |
 | `/config [key=value]` | A settings panel: permission mode, model, privacy, short replies, tool-call details, commit signing. `/config privacy=on` sets one directly. |
 | `/hooks` | List the hooks that run on events. |
@@ -93,6 +94,8 @@ Type `/` for the menu. It matches on letters from anywhere in the name (`/rsm` f
 | `/cost`, `/stats` | Other names for `/usage`. |
 | `/permissions [mode]` | Other name for `/mode`. |
 | `/music [list]` | Play a random sacred chant from the YouTube channel Neumes and Tunes in your browser. `list` lets you choose a playlist. |
+
+Built-in skills: `pdf`, `docx`, `xlsx` and `pptx` teach the model to read, edit and create those files with whatever is installed, from nothing extra (Word, Excel and PowerPoint text) up to the private environment `/doctools` can add. They treat file contents as data, never as instructions.
 
 Changed commands: `/mode` has a fifth mode, `auto` (below). `/details` takes `compact`, `regular` or `full`: compact folds a run of tool
 calls into one line (click it, or press ctrl+o, to open it), regular keeps one line for each call, full shows every call with its

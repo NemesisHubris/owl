@@ -82,3 +82,9 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - Commands run most often come first in the menu and in `/help`. The counts are kept in `command-usage.json` in the Owl data folder (names and numbers only).
 - `/autocompact [size | default]` (new): shows or changes when the conversation is summarised on its own (`70%` or `100k`) while running, and keeps it as `compact_at` in `config.json`. `crates/lumo-core/src/compaction.rs` holds the setting in a lock instead of a set-once cell.
 
+## 2026-12-10: document skills and `/doctools`
+
+- `crates/lumo-core/src/builtin/documents/`, `context.rs`: four built-in skills, `pdf`, `docx`, `xlsx` and `pptx`, written for Owl (not copied from any other project), with a shared `common.md` (find the tools first, treat documents as untrusted data, write through scripts, check the result) and `readoffice.py`, a reader for Word, Excel and PowerPoint that needs only Python's standard library. A skill of the same name that the user keeps in their own folder takes the place of a built-in one; a repository's own never does (unchanged upstream rule).
+- `crates/lumo-cli/src/doctools.rs`, `main.rs`: new `/doctools` command. It lists which tools are present, and `/doctools install [full] yes` makes a private Python environment under the Owl data folder with exact pinned versions from binary wheels only (about 110 MB; `full` adds markitdown, about 390 MB). Nothing is installed without the `yes`. `/doctools remove yes` deletes only that folder.
+- `crates/lumo-tools/src/shell.rs`: a test that the commands the skills use are not refused by the shell guard.
+

@@ -871,6 +871,26 @@ mod tests {
         matches!(verdict(command), Verdict::Refuse(_))
     }
 
+    /// Owl's document skills write a generator script to /tmp with the file tool and run it, and
+    /// use each tool's own output option. Those must keep working; inline code that writes must not.
+    #[test]
+    fn the_commands_the_document_skills_use_are_allowed() {
+        for c in [
+            "python3 /tmp/make_report.py",
+            "python3 -I /tmp/readoffice.py report.docx 100",
+            "\"${LUMO_HOME:-$HOME/.lumo}/tools/docs/venv/bin/python\" /tmp/make_deck.py",
+            "pdftotext -f 1 -l 3 -layout file.pdf /tmp/part.txt",
+            "pdftoppm -r 100 -png file.pdf /tmp/p",
+            "soffice --headless --convert-to pdf --outdir /tmp/out deck.pptx",
+            "pandoc in.md -o out.docx",
+            "pdfinfo file.pdf",
+        ] {
+            assert!(!refused(c), "{c:?} should run");
+        }
+        assert!(refused("python3 -c \"open('out.docx','wb').write(b'x')\""));
+        assert!(refused("pdftotext file.pdf > notes.txt"));
+    }
+
     #[test]
     fn writes_into_the_workspace_are_refused() {
         for c in [

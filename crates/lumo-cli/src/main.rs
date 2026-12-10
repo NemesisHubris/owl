@@ -5,6 +5,7 @@ mod account;
 mod acp;
 mod app_links;
 mod desktop;
+mod doctools;
 mod headless;
 mod hunt;
 mod hunt_dashboard;
@@ -1813,7 +1814,7 @@ async fn run(mut cli: Cli, root: PathBuf) -> Result<()> {
     }
     notices.extend(update_notice);
     notify_after_start(&mut handle, notices);
-    let commands = Arc::new(
+    let commands = Arc::new(doctools::WithDocTools::new(
         preferences::RememberModel::new(
             account::UiCommands::new(syncer.clone(), via_account),
             lumo_core::lumo_home(),
@@ -1823,7 +1824,8 @@ async fn run(mut cli: Cli, root: PathBuf) -> Result<()> {
             root: root.clone(),
             usage: usage.clone(),
         })),
-    );
+        lumo_core::lumo_home(),
+    ));
     let result = lumo_tui::run(
         handle,
         cli.prompt,
