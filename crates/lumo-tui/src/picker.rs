@@ -65,13 +65,14 @@ impl Picker {
         for (i, r) in self.rows.iter().enumerate() {
             let label = r.label.to_lowercase();
             let all = format!("{label} {} {}", r.detail.to_lowercase(), r.tag.to_lowercase());
-            let rank = if label.starts_with(&self.filter.to_lowercase()) {
+            let typed = self.filter.to_lowercase();
+            let rank = if label.starts_with(&typed) {
                 0
-            } else if label.contains(&self.filter.to_lowercase()) {
+            } else if label.contains(&typed) {
                 1
-            } else if in_order(&label, &want) {
+            } else if want.len() >= 3 && in_order(&label, &want) {
                 2
-            } else if all.contains(&self.filter.to_lowercase()) || in_order(&all, &want) {
+            } else if all.contains(&typed) {
                 3
             } else {
                 continue;
