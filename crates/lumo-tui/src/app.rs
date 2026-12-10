@@ -2859,14 +2859,6 @@ impl App {
             }
             "/sign" => onoff(lumo_tools::co_author::enabled(), "end commits with a Co-authored-by line", "no credit line"),
             "/sound" => onoff(self.sound.is_on(), "ambient music, key ticks and a chime", "silent"),
-            "/theme" => {
-                let light = theme::light();
-                vec![
-                    ("dark", "for a dark terminal".to_string(), !light),
-                    ("light", "for a light terminal".to_string(), light),
-                    ("auto", "follow the terminal".to_string(), false),
-                ]
-            }
             "/peers" => vec![
                 ("accept", "messages from other sessions go to the model, in every mode".to_string(), self.peers.inbound == crate::peers::Inbound::Accept),
                 ("hold", "they wait for you".to_string(), self.peers.inbound == crate::peers::Inbound::Hold),
@@ -4291,48 +4283,14 @@ impl App {
         self.pager.as_mut().map(|p| p.render(width, height))
     }
 
-    /// `/theme [light | dark | auto]`: switch the palette now and keep it for later runs.
+    /// `/theme` is still accepted, as Lumo Code has it, but Owl is dark only: it changes nothing.
     fn set_theme(&mut self, arg: &str) {
-        if arg.is_empty() {
-            let now = if theme::light() { "light" } else { "dark" };
-            return self.note(format!(
-                "theme: {now}. /theme light, /theme dark, or /theme auto to follow the terminal"
-            ));
-        }
-        let choice: theme::Choice = match arg.parse() {
-            Ok(c) => c,
-            Err(e) => return self.error(&e),
-        };
-        let light = match choice {
-            theme::Choice::Light => true,
-            theme::Choice::Dark => false,
-            theme::Choice::Auto => theme::guess(),
-        };
-        theme::set_light(light);
-        // The start screen's lines carry their colours from when they were made: make them again.
-        if self.splash.is_some()
-            && let Some(info) = self.info.clone()
+        if !arg.is_empty()
+            && let Err(e) = arg.parse::<theme::Choice>()
         {
-            self.banner(&info);
+            return self.error(&e);
         }
-        let saved = self
-            .commands
-            .as_ref()
-            .map_or(Ok(()), |c| c.save_theme(choice.as_str()));
-        match saved {
-            Ok(()) => self.note(format!(
-                "theme {}{}: new output uses it; what's above keeps its colours",
-                choice.as_str(),
-                if choice == theme::Choice::Auto {
-                    if light { " (light)" } else { " (dark)" }
-                } else {
-                    ""
-                }
-            )),
-            Err(e) => self.error(&format!(
-                "theme changed for this session, but couldn't save it: {e}"
-            )),
-        }
+        self.note("Owl only has the dark theme, so there is nothing to switch");
     }
 
     fn select_model(&mut self, model: String) {

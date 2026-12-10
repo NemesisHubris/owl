@@ -72,4 +72,6 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - `install.sh` and `install.ps1` now install Owl from this repository's GitHub releases (checksum checked) and stop with a message while there is no release. `update.sh`, `update.ps1` and `docs/install-from-folder.md`, which belonged to Proton's installer, are removed.
 - `.github/workflows/release.yml`: builds Owl for Linux x86_64, macOS arm64 and Windows x64 and publishes a pre-release when a `v*` tag is pushed. It has not run yet.
 - Typing a whole command name selects that command in the menu, so `/mode` then Enter is `/mode` and not `/model`. The `/mode` hint lists `auto`, and `/help` leaves room for the longest command name.
+- Owl is dark only. The colour scheme is never detected, the terminal is no longer asked for its background, the Theme row is gone from `/config` and `/theme` is out of the menu. `/theme`, `LUMO_THEME` and `"theme"` in `config.json` are still accepted so nothing that uses them breaks, but they change nothing. (The light palette stays in the code, for Lumo Code's own tests.)
+- `/config key=value` now sets `model`, `mode`, `privacy`, `terse`, `details` and `sign` (it took only `theme` and `details` before).
 

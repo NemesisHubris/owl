@@ -370,7 +370,6 @@ impl App {
         let privacy = self.info.as_ref().is_some_and(|i| i.privacy_guard);
         let terse = self.info.as_ref().is_some_and(|i| i.terse);
         let modes: Vec<String> = Mode::ALL.iter().map(|m| m.as_str().to_string()).collect();
-        let themes = strs(&["dark", "light", "auto"]);
         let flip = || strs(&["off", "on"]);
         let mut rows = Vec::new();
         if !self.models.is_empty() {
@@ -401,19 +400,6 @@ impl App {
                 "one line for each tool call",
                 "every tool call with its output",
             ],
-        });
-        rows.push(Setting {
-            command: "theme",
-            label: "Theme",
-            hint: "colours for a dark or light terminal",
-            at: at(&themes, if theme::light() { "light" } else { "dark" }),
-            start: 0,
-            notes: vec![
-                "text colours for a dark terminal",
-                "text colours for a light terminal",
-                "follow the terminal's own background",
-            ],
-            values: themes,
         });
         rows.push(Setting { command: "sign", label: "Sign commits", hint: "end commits with a Co-authored-by line", values: flip(), at: onoff(lumo_tools::co_author::enabled()), start: 0, notes: vec![] });
         self.settings = Some(Settings::new(rows));
@@ -570,8 +556,12 @@ impl App {
             let (key, value) = (key.trim(), value.trim());
             return match key {
                 "theme" => self.set_theme(value),
-                "details" => self.command(&format!("/details {value}")),
-                _ => self.error("/config can set theme and details; the rest is in config.json"),
+                "model" | "mode" | "privacy" | "terse" | "details" | "sign" => {
+                    self.command(&format!("/{key} {value}"))
+                }
+                _ => self.error(
+                    "/config sets model, mode, privacy, terse, details or sign; the rest is in config.json",
+                ),
             };
         }
         let row = |k: &str, v: &str, how: &str| {
@@ -581,10 +571,8 @@ impl App {
                 Span::styled(how.to_string(), theme::muted()),
             ])
         };
-        let theme_now = if theme::light() { "light" } else { "dark" };
         let lines = vec![
             Line::styled("Settings you can change here", theme::bold()),
-            row("theme", theme_now, "/config theme=light|dark|auto"),
             row(
                 "details",
                 if self.details { "on" } else { "off" },

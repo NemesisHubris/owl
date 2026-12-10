@@ -120,11 +120,6 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
         "how much of each tool call shows: one line per run, one per call, or everything (ctrl+o shows it whole)",
     ),
     (
-        "/theme",
-        "[light | dark | auto]",
-        "colours for a light or dark terminal, kept for next time (or set LUMO_THEME)",
-    ),
-    (
         "/sign",
         "[on | off]",
         "end Lumo's commits with Co-authored-by: Lumo <lumo@proton.me> (off by default)",

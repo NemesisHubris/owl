@@ -55,7 +55,8 @@ pub fn prefer(choice: Choice) {
 
 /// Whether the terminal's background is light. Dark until [`detect`] says otherwise.
 pub fn light() -> bool {
-    LIGHT.load(Ordering::Relaxed) == 2
+    // Owl is dark only. The light palette stays in the code, for Lumo Code's own tests.
+    cfg!(test) && LIGHT.load(Ordering::Relaxed) == 2
 }
 
 /// Switch the palette now. Text already drawn keeps its colours.
@@ -73,6 +74,11 @@ pub fn detect(ask: bool) {
     // Asking waits for the terminal, up to half a second when it doesn't answer, so once a run:
     // the welcome and the session both start here.
     static ASKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !cfg!(test) {
+        // Owl: always the dark palette, and the terminal is never asked what its background is.
+        set_light(false);
+        return;
+    }
     if ask && ASKED.swap(true, Ordering::Relaxed) {
         return;
     }
