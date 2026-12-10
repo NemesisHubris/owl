@@ -1,0 +1,15 @@
+# Owl: Proton's own crates are published in Proton's public registry
+# (https://rust-registry.proton.me/). Cargo.lock still names the internal
+# GitLab index, so we replace that source with the public one.
+[registries.proton]
+index = "sparse+https://rust.gitlab-pages.protontech.ch/shared/registry/index/"
+
+[source.proton]
+registry = "sparse+https://rust.gitlab-pages.protontech.ch/shared/registry/index/"
+replace-with = "proton-public"
+
+[source.proton-public]
+registry = "sparse+https://rust-registry.proton.me/index/"
+
+[registries.proton-public]
+index = "sparse+https://rust-registry.proton.me/index/"

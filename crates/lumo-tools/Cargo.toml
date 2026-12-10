@@ -19,7 +19,7 @@ hex.workspace = true
 htmd.workspace = true
 ignore.workspace = true
 lumo-llm.workspace = true
-proton-foundation-search = { version = "=3.0.0-pipeline4155", registry = "proton" }
+proton-foundation-search = { version = "=3.0.0", registry = "proton" }
 regex.workspace = true
 reqwest.workspace = true
 rustls.workspace = true
