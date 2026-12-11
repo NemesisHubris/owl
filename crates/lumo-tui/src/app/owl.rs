@@ -378,6 +378,7 @@ impl App {
             "/btw" => self.btw(arg),
             "/tasks" => self.tasks(arg),
             "/recap" => self.submit_text(RECAP_PROMPT.to_string(), false),
+            "/release-notes" => self.release_notes(),
             "/code-review" => self.submit_text(review_prompt(CODE_REVIEW_PROMPT, arg), false),
             "/security-review" => {
                 self.submit_text(review_prompt(SECURITY_REVIEW_PROMPT, arg), false)
@@ -1237,6 +1238,29 @@ impl App {
         self.commit(Kind::Other, preview);
         let text = foreign::handoff(tool, &record, &pick.path);
         self.send(Control::send(text));
+    }
+
+    /// `/release-notes`: what changed from upstream, newest first (the same text as CHANGES.md).
+    fn release_notes(&mut self) {
+        let text = include_str!("../../../../CHANGES.md");
+        let mut lines = Vec::new();
+        for section in text
+            .split("\n## ")
+            .skip(1)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+        {
+            let mut rows = section.lines();
+            if let Some(title) = rows.next() {
+                lines.push(Line::styled(sanitize(title), theme::bold()));
+            }
+            for row in rows.filter(|r| !r.trim().is_empty()) {
+                lines.push(Line::raw(sanitize(row)));
+            }
+            lines.push(Line::raw(""));
+        }
+        self.pager = Some(crate::pager::Pager::new("Release notes".to_string(), lines));
     }
 
     /// Open the prompt in the user's editor.

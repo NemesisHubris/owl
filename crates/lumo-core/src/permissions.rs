@@ -477,7 +477,7 @@ impl Rules {
         }
         // The user's settings: asked about each time, with no "always allow".
         if mode != Mode::Yolo && tool == "config__set" {
-            return Decision::Confirm("this changes your Owl settings".to_string());
+            return Decision::Confirm("changes your Owl settings".to_string());
         }
         if Self::find(&self.ask, tool, subject).is_some() {
             return Decision::Ask;
@@ -1058,7 +1058,7 @@ mod tests {
                     "set effort to low",
                     &none
                 ),
-                Decision::Confirm("this changes your Owl settings".to_string()),
+                Decision::Confirm("changes your Owl settings".to_string()),
                 "{mode:?}"
             );
         }
