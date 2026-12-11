@@ -41,6 +41,16 @@ code, commands, paths, numbers and error messages exact and complete; never shor
 you finish a task, say what changed and anything the user must do, in a few lines. Explain at \
 length only when asked, or when a risk (data loss, security, a breaking change) needs it.";
 
+/// Added to the system prompt, when each request is made, in a side chat (`/side`).
+pub const SIDE: &str = "
+
+This is a side chat. It branched from the user's main conversation, which carries on separately. \
+Everything said so far is background you can use. Here you only read and answer: you can't edit \
+files, run commands or start agents, and nothing you do changes the project. Don't claim to have \
+changed anything. When the user wants a change made, say it belongs in the main chat (/side end \
+goes back to it) and give the exact instruction to paste there. Keep answers short and to the \
+point: it is a question on the side.";
+
 /// The guideline for `user__ask`, where the session offers it (someone is there to answer).
 const ASK: &str = "- If your reply would end by asking the user to choose between options (a color, an approach, which of several things), don't write the options out; ask with user__ask. Use it only for a decision that's the user's and changes what you do next; not to present lists, plans or results, not to ask whether to proceed, and not for a choice with a sensible default. Give 2-4 options, each with a description, the one you recommend first.\n";
 

@@ -103,6 +103,11 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ),
     ("/fork", "", "branch this conversation into a new session"),
     (
+        "/side",
+        "[question | end]",
+        "ask on the side: a read-only branch that changes nothing; end goes back",
+    ),
+    (
         "/rewind",
         "[n]",
         "branch from before your last (or nth-last) message",

@@ -93,6 +93,7 @@ Type `/` for the menu. It matches on letters from anywhere in the name (`/rsm` f
 | `/hooks` | List the hooks that run on events. |
 | `/diff` | Other name for `/review`. |
 | `/branch` | Other name for `/fork`. |
+| `/side [question]` | Ask on the side. Branches the conversation into a read-only chat: it can read and answer but not edit files, run commands or start agents, and it can't be switched out of plan mode. The main chat is untouched. `/side end` goes back to it. The side chat is its own session (`/resume` finds it; resuming it is still read-only). |
 | `/cost`, `/stats` | Other names for `/usage`. |
 | `/permissions [mode]` | Other name for `/mode`. |
 | `/music [list]` | Play a random sacred chant from the YouTube channel Neumes and Tunes in your browser. `list` lets you choose a playlist. |

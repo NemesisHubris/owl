@@ -153,6 +153,9 @@ pub enum Control {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         rewind: Option<usize>,
     },
+    /// Branch into a read-only side chat: a question on the side that changes nothing and
+    /// leaves the main conversation as it was.
+    Side,
     /// Summarise the older part of the conversation now, optionally steering what to keep.
     Compact {
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -434,6 +437,10 @@ pub enum Event {
     },
     TerseChanged {
         terse: bool,
+    },
+    /// This is a side chat, branched from the session `parent` (`/side`), or (`None`) it isn't.
+    SideChanged {
+        parent: Option<String>,
     },
     PrivacyChanged {
         on: bool,

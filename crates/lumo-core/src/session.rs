@@ -605,6 +605,16 @@ pub fn name_of(entries: &[Entry]) -> Option<String> {
         .map(str::to_string)
 }
 
+/// The session a side chat (`/side`) branched from, if this is one.
+pub fn side_of(entries: &[Entry]) -> Option<String> {
+    entries
+        .iter()
+        .rev()
+        .find(|e| e.kind == "side")
+        .and_then(|e| e.body.get("parent").and_then(Value::as_str))
+        .map(str::to_string)
+}
+
 fn summarize(path: &Path) -> Option<SessionSummary> {
     let entries = read_entries(path).ok()?;
     let header = &entries.first()?.body;

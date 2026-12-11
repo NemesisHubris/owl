@@ -675,6 +675,27 @@ impl App {
         }
     }
 
+    /// `/side [question]`: a read-only side chat branched from this one, optionally asking
+    /// `question` in it at once. `/side end` goes back to the main chat.
+    pub(super) fn side_command(&mut self, arg: &str) {
+        if matches!(arg, "end" | "back" | "done" | "exit") {
+            return match self.side.clone() {
+                Some(parent) => self.relaunch(Some(parent)),
+                None => self.error("this is not a side chat; /side [question] starts one"),
+            };
+        }
+        if self.side.is_some() {
+            return self.error("already in a side chat; /side end goes back to the main chat");
+        }
+        if self.running {
+            return self.error("a turn is running: press esc to stop it first");
+        }
+        if !arg.is_empty() && self.initial.is_none() {
+            self.initial = Some(arg.to_string());
+        }
+        self.send(Control::Side);
+    }
+
     /// Leave for a fresh Owl session, or one that resumes `id`; the program starts it again.
     fn relaunch(&mut self, id: Option<String>) {
         if self.running {

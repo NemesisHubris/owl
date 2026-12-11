@@ -279,7 +279,13 @@ pub fn spawn(
                 .filter_map(|v| v.as_str().map(String::from))
                 .collect();
             let exposed = (exposed, reads_in(&entries));
-            (s, msgs, history, session::name_of(&entries), exposed)
+            (
+                s,
+                msgs,
+                history,
+                (session::name_of(&entries), session::side_of(&entries)),
+                exposed,
+            )
         }
         None => {
             let s = Session::create(
@@ -293,7 +299,7 @@ pub fn spawn(
             let msgs = vec![ChatMessage::System {
                 content: cfg.system_prompt.clone(),
             }];
-            (s, msgs, vec![], None, (vec![], vec![]))
+            (s, msgs, vec![], (None, None), (vec![], vec![]))
         }
     };
     Ok(start(
@@ -330,7 +336,7 @@ pub fn spawn_subagent(cfg: AgentConfig) -> anyhow::Result<AgentHandle> {
         messages,
         vec![],
         false,
-        None,
+        (None, None),
         (vec![], vec![]),
     ))
 }
@@ -391,7 +397,7 @@ fn start(
     messages: Vec<ChatMessage>,
     history: Vec<Event>,
     resumed: bool,
-    name: Option<String>,
+    (name, side): (Option<String>, Option<String>),
     (exposed, reads): (Vec<String>, Vec<(String, String)>),
 ) -> AgentHandle {
     let (ctl_tx, ctl_rx) = mpsc::unbounded_channel();
@@ -408,6 +414,7 @@ fn start(
         model: cfg.model.clone(),
         terse: cfg.terse,
         name,
+        side,
         cfg,
         messages,
         session,
@@ -437,6 +444,11 @@ fn start(
     agent.emit(Event::Session {
         info: agent.info(resumed),
     });
+    if let Some(parent) = agent.side.clone() {
+        agent.emit(Event::SideChanged {
+            parent: Some(parent),
+        });
+    }
     for h in history {
         agent.emit(h);
     }
@@ -479,10 +491,15 @@ fn enable_used(registry: &Registry, messages: &[ChatMessage]) {
 
 /// The conversation as sent: with short replies on, the reply-style instruction is added to the
 /// system prompt (the recorded prompt stays as it was).
-fn outgoing(messages: &[ChatMessage], terse: bool) -> Vec<ChatMessage> {
+fn outgoing(messages: &[ChatMessage], terse: bool, side: bool) -> Vec<ChatMessage> {
     let mut messages = messages.to_vec();
-    if terse && let Some(ChatMessage::System { content }) = messages.first_mut() {
-        content.push_str(crate::prompt::TERSE);
+    if let Some(ChatMessage::System { content }) = messages.first_mut() {
+        if terse {
+            content.push_str(crate::prompt::TERSE);
+        }
+        if side {
+            content.push_str(crate::prompt::SIDE);
+        }
     }
     messages
 }
@@ -587,6 +604,9 @@ struct Agent {
     terse: bool,
     /// The name the user gave the session, if any.
     name: Option<String>,
+    /// A side chat (`/side`): the session it branched from. It stays read-only, has no
+    /// subagents, and the model is told it is a side conversation.
+    side: Option<String>,
     messages: Vec<ChatMessage>,
     session: Session,
     always: HashSet<String>,
@@ -790,7 +810,7 @@ impl Agent {
                 self.set_name(name);
                 Flow::Continue
             }
-            Some(Control::Fork { .. }) => {
+            Some(Control::Fork { .. } | Control::Side) => {
                 self.emit(Event::Error {
                     kind: ErrorKind::Refused,
                     message: "can't branch while the agent is working; interrupt first".into(),
@@ -928,6 +948,13 @@ impl Agent {
     }
 
     fn set_mode(&mut self, mode: Mode) {
+        if self.side.is_some() && mode != Mode::Plan {
+            self.emit(Event::Error {
+                kind: ErrorKind::Refused,
+                message: "a side chat stays read-only; /side end goes back to the main chat".into(),
+            });
+            return;
+        }
         if mode != self.mode {
             self.mode = mode;
             self.record("mode", json!({ "mode": mode }));
@@ -976,8 +1003,17 @@ impl Agent {
         }
     }
 
+    /// The tools the model is offered. A side chat gets no subagents.
+    fn tool_specs(&self) -> Vec<lumo_llm::ToolSpec> {
+        let mut specs = self.cfg.registry.specs();
+        if self.side.is_some() {
+            specs.retain(|t| !t.name.starts_with("agent__"));
+        }
+        specs
+    }
+
     fn outgoing(&self) -> Vec<ChatMessage> {
-        outgoing(&self.messages, self.terse)
+        outgoing(&self.messages, self.terse, self.side.is_some())
     }
 
     async fn run(mut self) {
@@ -1028,6 +1064,16 @@ impl Agent {
                             self.emit(Event::Error {
                                 kind: ErrorKind::Fork,
                                 message: format!("fork failed: {e:#}"),
+                            });
+                        }
+                        self.emit(Event::Idle);
+                        continue;
+                    }
+                    Some(Control::Side) => {
+                        if let Err(e) = self.start_side() {
+                            self.emit(Event::Error {
+                                kind: ErrorKind::Fork,
+                                message: format!("side chat failed: {e:#}"),
                             });
                         }
                         self.emit(Event::Idle);
@@ -1131,6 +1177,21 @@ impl Agent {
         });
         self.emit(Event::Forked { from, at, text });
         self.emit_trace();
+        Ok(())
+    }
+
+    /// `/side`: branch the conversation into a read-only side chat. Nothing in it changes files
+    /// or runs commands, and it has no subagents; the main chat is left as it was.
+    fn start_side(&mut self) -> anyhow::Result<()> {
+        if self.side.is_some() {
+            anyhow::bail!("already in a side chat; /side end goes back to the main chat");
+        }
+        let from = self.session.id().to_string();
+        self.fork(None)?;
+        self.set_mode(Mode::Plan);
+        self.record("side", json!({ "parent": from }));
+        self.side = Some(from.clone());
+        self.emit(Event::SideChanged { parent: Some(from) });
         Ok(())
     }
 
@@ -1804,7 +1865,7 @@ impl Agent {
         let req = ChatRequest {
             model: self.model.clone(),
             messages: self.outgoing(),
-            tools: self.cfg.registry.specs(),
+            tools: self.tool_specs(),
             server_tools: self.cfg.server_tools.clone(),
             reasoning: self.cfg.reasoning,
             no_tool_calls: self.no_tools,
@@ -2799,8 +2860,8 @@ mod tests {
             },
             ChatMessage::user("hi"),
         ];
-        assert_eq!(outgoing(&msgs, false), msgs);
-        let sent = outgoing(&msgs, true);
+        assert_eq!(outgoing(&msgs, false, false), msgs);
+        let sent = outgoing(&msgs, true, false);
         assert!(
             matches!(&sent[0], ChatMessage::System { content } if content.starts_with("sys\n\nReply style: short."))
         );
@@ -5587,6 +5648,122 @@ mod tests {
         assert_eq!((fork.name, fork.title.as_str()), (None, "fix the waveform"));
         let v = crate::session::verify_file(&fork.path, None).unwrap();
         assert!(v.report.is_valid(), "{:?}", v.report.problems);
+    }
+
+    #[tokio::test]
+    async fn a_side_chat_branches_stays_read_only_and_comes_back_when_resumed() {
+        let _home = lumo_tools::testing::test_home();
+        let root = tempfile::tempdir().unwrap();
+        let cfg = || AgentConfig {
+            rate_limit_retries: 0,
+            root: root.path().to_path_buf(),
+            provider: Arc::new(MockProvider::instant()),
+            model: "mock".into(),
+            registry: Registry::builtin(),
+            mode: Mode::Yolo,
+            system_prompt: "sys".into(),
+            reasoning: false,
+            server_tools: vec![],
+            hooks: Default::default(),
+            permissions: crate::Rules::new(),
+            harness: "lumo".into(),
+            terse: false,
+            reload: None,
+            budget: None,
+        };
+        let mut h = spawn(cfg(), None).unwrap();
+        collect_until_idle(&mut h).await;
+        h.controls.send(Control::send("hello")).unwrap();
+        collect_until_idle(&mut h).await;
+        let main = crate::session::list(root.path())[0].id.clone();
+
+        h.controls.send(Control::Side).unwrap();
+        let mut parent = None;
+        let mut mode = None;
+        loop {
+            match h.events.recv().await.unwrap() {
+                Event::SideChanged { parent: p } => parent = p,
+                Event::ModeChanged { mode: m } => mode = Some(m),
+                Event::Idle => break,
+                _ => {}
+            }
+        }
+        assert_eq!(parent.as_deref(), Some(main.as_str()));
+        assert_eq!(mode, Some(Mode::Plan), "read-only from the start");
+
+        // Nothing can loosen it, and a write is refused.
+        h.controls
+            .send(Control::SetMode { mode: Mode::Yolo })
+            .unwrap();
+        h.controls
+            .send(Control::send(
+                "!tool filesystem__fs_write {\"path\":\"x.txt\",\"content\":\"no\\n\"}",
+            ))
+            .unwrap();
+        let mut refused = false;
+        let mut changed = false;
+        loop {
+            match h.events.recv().await.unwrap() {
+                Event::Error { message, .. } if message.contains("side chat") => refused = true,
+                Event::ModeChanged { .. } => changed = true,
+                Event::Idle => break,
+                _ => {}
+            }
+        }
+        assert!(refused && !changed);
+        assert!(!root.path().join("x.txt").exists());
+
+        // A second /side says so instead of nesting.
+        h.controls.send(Control::Side).unwrap();
+        let mut nested = false;
+        loop {
+            match h.events.recv().await.unwrap() {
+                Event::Error { message, .. } if message.contains("already in a side chat") => {
+                    nested = true
+                }
+                Event::Idle => break,
+                _ => {}
+            }
+        }
+        assert!(nested);
+        h.controls.send(Control::Shutdown).unwrap();
+        while h.events.recv().await.is_some() {}
+        h.task.await.unwrap();
+
+        // The side chat is its own session; the main one is as it was; resuming the side
+        // chat is still read-only.
+        let all = crate::session::list(root.path());
+        let side = all.iter().find(|s| s.id != main).unwrap();
+        let (s, entries) = Session::open(&side.path).unwrap();
+        assert_eq!(
+            crate::session::side_of(&entries).as_deref(),
+            Some(main.as_str())
+        );
+        let mut h = spawn(cfg(), Some((s, entries))).unwrap();
+        let mut again = None;
+        loop {
+            match h.events.recv().await.unwrap() {
+                Event::SideChanged { parent } => again = parent,
+                Event::Idle => break,
+                _ => {}
+            }
+        }
+        assert_eq!(again.as_deref(), Some(main.as_str()));
+        h.controls.send(Control::Shutdown).unwrap();
+        while h.events.recv().await.is_some() {}
+        h.task.await.unwrap();
+        let main_path = all.iter().find(|s| s.id == main).unwrap().path.clone();
+        assert!(crate::session::side_of(&Session::open(&main_path).unwrap().1).is_none());
+        let sent = outgoing(
+            &[ChatMessage::System {
+                content: "sys".into(),
+            }],
+            false,
+            true,
+        );
+        assert!(
+            matches!(&sent[0], ChatMessage::System { content } if content.contains("side chat"))
+        );
     }
 
     #[tokio::test]

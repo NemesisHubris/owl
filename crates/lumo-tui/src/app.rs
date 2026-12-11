@@ -259,6 +259,8 @@ pub struct App {
     /// The agents calls started, for the agent bar: the call, how each is getting on, when it
     /// began and when it ended.
     agents: Vec<AgentRow>,
+    /// In a side chat (`/side`): the session it branched from.
+    side: Option<String>,
     pending: Option<(ToolCallView, Option<Detail>)>,
     /// The model's questions, while they wait for answers.
     asking: Option<crate::ask::Asking>,
@@ -500,6 +502,7 @@ impl App {
             preparing: Vec::new(),
             active: Vec::new(),
             agents: Vec::new(),
+            side: None,
             pending: None,
             asking: None,
             asked: None,
@@ -2118,6 +2121,7 @@ impl App {
                     | Event::ModelChanged { .. }
                     | Event::Renamed { .. }
                     | Event::PrivacyChanged { .. }
+                    | Event::SideChanged { .. }
             );
         self.handle_event(ev);
         if changed {
@@ -2516,6 +2520,16 @@ impl App {
                     ),
                 ])],
             ),
+            Event::SideChanged { parent } => {
+                let starting = parent.is_some() && self.side.is_none();
+                self.side = parent.clone();
+                if starting {
+                    let back = parent.map_or(String::new(), |p| p[..8.min(p.len())].to_string());
+                    self.note(format!(
+                        "side chat · read-only, no agents, the main chat ({back}) is untouched · /side end goes back"
+                    ));
+                }
+            }
             Event::Forked { from, at, text } => {
                 let id = self
                     .info
@@ -3643,6 +3657,7 @@ impl App {
             },
             "/verify" => self.verify(),
             "/fork" => self.send(Control::Fork { rewind: None }),
+            "/side" => self.side_command(arg),
             "/rewind" => match if arg.is_empty() {
                 Ok(1)
             } else {
@@ -5250,6 +5265,10 @@ impl App {
             sep(),
             Span::styled(self.mode.as_str().to_string(), mode_style),
         ];
+        if self.side.is_some() {
+            left.push(sep());
+            left.push(Span::styled("side chat", theme::accent()));
+        }
         if let Some(info) = &self.info {
             left.push(sep());
             left.push(if info.encrypted {
