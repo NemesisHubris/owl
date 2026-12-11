@@ -137,6 +137,9 @@ pub(crate) fn private(ip: IpAddr) -> bool {
                 || a.is_documentation()
                 || o0 == 0
                 || (o0 == 100 && (o1 & 0xc0) == 64)
+                // Owl: benchmarking (198.18.0.0/15) and the reserved 240.0.0.0/4.
+                || (o0 == 198 && (o1 & 0xfe) == 18)
+                || o0 >= 240
         }
         IpAddr::V6(a) => {
             let s0 = a.segments()[0];
@@ -146,7 +149,32 @@ pub(crate) fn private(ip: IpAddr) -> bool {
                 || (s0 & 0xfe00) == 0xfc00
                 || (s0 & 0xffc0) == 0xfe80
                 || a.to_ipv4_mapped().is_some_and(|v4| private(IpAddr::V4(v4)))
+                || embedded_v4(a).is_some_and(|v4| private(IpAddr::V4(v4)))
+                // Owl: documentation (2001:db8::/32) and NAT64's local-use prefix.
+                || (a.segments()[0] == 0x2001 && a.segments()[1] == 0x0db8)
+                || (a.segments()[..3] == [0x64, 0xff9b, 1])
         }
+    }
+}
+
+/// The IPv4 address an IPv6 one carries, where a gateway would deliver to it: IPv4-compatible
+/// (`::a.b.c.d`), NAT64 (`64:ff9b::/96`) and 6to4 (`2002:aabb:ccdd::/48`).
+fn embedded_v4(a: std::net::Ipv6Addr) -> Option<std::net::Ipv4Addr> {
+    let s = a.segments();
+    let tail =
+        || std::net::Ipv4Addr::new((s[6] >> 8) as u8, s[6] as u8, (s[7] >> 8) as u8, s[7] as u8);
+    let compatible = s[..6] == [0; 6] && !a.is_loopback() && !a.is_unspecified();
+    if compatible || s[..6] == [0x64, 0xff9b, 0, 0, 0, 0] {
+        Some(tail())
+    } else if s[0] == 0x2002 {
+        Some(std::net::Ipv4Addr::new(
+            (s[1] >> 8) as u8,
+            s[1] as u8,
+            (s[2] >> 8) as u8,
+            s[2] as u8,
+        ))
+    } else {
+        None
     }
 }
 
@@ -498,10 +526,27 @@ mod tests {
             "fd00::1",
             "fe80::1",
             "::ffff:10.0.0.1",
+            "198.18.0.1",
+            "198.19.255.255",
+            "250.1.1.1",
+            "64:ff9b::a00:1",
+            "64:ff9b::7f00:1",
+            "::a00:1",
+            "2002:a00:1::1",
+            "2002:c0a8:101::",
+            "64:ff9b:1::1",
+            "2001:db8::1",
         ] {
             assert!(private(ip.parse().unwrap()), "{ip}");
         }
-        for ip in ["1.1.1.1", "185.70.42.37", "2606:4700::1111"] {
+        for ip in [
+            "1.1.1.1",
+            "185.70.42.37",
+            "2606:4700::1111",
+            "198.20.0.1",
+            "64:ff9b::101:101",
+            "2002:101:101::1",
+        ] {
             assert!(!private(ip.parse().unwrap()), "{ip}");
         }
     }

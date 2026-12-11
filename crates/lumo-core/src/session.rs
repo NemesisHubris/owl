@@ -43,6 +43,39 @@ pub struct SessionSummary {
     pub parent: Option<(String, u64)>,
 }
 
+/// Create the folder (and its parents) closed to everyone but the user, and make an existing one
+/// so (Owl): a transcript holds whatever the model read, including secrets.
+fn private_dir(dir: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        // The folder, and `sessions` above it when that is where it is; never anything else.
+        // A failure to tighten one isn't a reason to lose the session.
+        let closed = std::fs::Permissions::from_mode(0o700);
+        let _ = std::fs::set_permissions(dir, closed.clone());
+        if let Some(up) = dir
+            .parent()
+            .filter(|p| p.file_name().is_some_and(|n| n == "sessions"))
+        {
+            let _ = std::fs::set_permissions(up, closed);
+        }
+    }
+    Ok(())
+}
+
+/// A transcript file, created for appending, readable by the user only.
+fn create_private(path: &Path) -> std::io::Result<File> {
+    let mut o = OpenOptions::new();
+    o.create_new(true).append(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        o.mode(0o600);
+    }
+    o.open(path)
+}
+
 pub(crate) fn project_dir(root: &Path) -> PathBuf {
     let canon = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
     let slug: String = canon
@@ -203,14 +236,11 @@ impl Session {
         harness: &str,
         subagent: bool,
     ) -> Result<Self> {
-        std::fs::create_dir_all(dir)?;
+        private_dir(dir)?;
         let id = uuid::Uuid::new_v4().to_string();
         let path = dir.join(format!("{}_{}.jsonl", now_ms(), &id[..8]));
         let key = device_key()?;
-        let file = OpenOptions::new()
-            .create_new(true)
-            .append(true)
-            .open(&path)?;
+        let file = create_private(&path)?;
         let mut header = json!({
             "session_id": id,
             "format": FORMAT_VERSION,
@@ -259,6 +289,21 @@ impl Session {
             );
         }
         let id = report.session_id.clone().expect("valid chain has id");
+        // Owl: a checkpoint carries the key it was signed with, so a whole fake chain verifies by
+        // itself. Only the key the session started with, and this device's own, count.
+        let own = hex::encode(device_key()?.verifying_key().as_bytes());
+        let started = entries[0].body.get("device_key").and_then(Value::as_str);
+        if let Some(stranger) = report
+            .signers
+            .iter()
+            .find(|k| Some(k.as_str()) != started && **k != own)
+        {
+            bail!(
+                "session {} is signed with a key ({}…) that is neither the one it started with nor this device's, so it isn't opened",
+                path.display(),
+                &stranger[..stranger.len().min(12)]
+            );
+        }
         let file = OpenOptions::new().append(true).open(path)?;
         let s = Self {
             chain: ChainWriter::resume(id.clone(), &entries),
@@ -283,14 +328,11 @@ impl Session {
             .find(|e| e.seq == at)
             .with_context(|| format!("parent has no entry {at}"))?;
         let dir = project_dir(root);
-        std::fs::create_dir_all(&dir)?;
+        private_dir(&dir)?;
         let id = uuid::Uuid::new_v4().to_string();
         let path = dir.join(format!("{}_{}.jsonl", now_ms(), &id[..8]));
         let key = device_key()?;
-        let file = OpenOptions::new()
-            .create_new(true)
-            .append(true)
-            .open(&path)?;
+        let file = create_private(&path)?;
         let mut header = base.body.clone();
         header["session_id"] = json!(id);
         header["agent"] = json!(concat!("lumo-code/", env!("CARGO_PKG_VERSION")));
@@ -927,6 +969,54 @@ pub fn verify_file(path: &Path, root: Option<&Path>) -> Result<VerifyOutcome> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_session_signed_by_a_stranger_is_not_opened() {
+        let _home = lumo_tools::testing::test_home();
+        let root = tempfile::tempdir().unwrap();
+        let s = Session::create(root.path(), "mock", "m", "sys", &[], "lumo").unwrap();
+        let path = s.path().to_path_buf();
+        drop(s);
+        // Its own: opens.
+        Session::open(&path).unwrap();
+        // Rewritten from the header on by someone else with a key of their own, a chain that
+        // verifies by itself.
+        let entries = read_entries(&path).unwrap();
+        let mut header = entries[0].body.clone();
+        header["device_key"] = json!("00".repeat(32));
+        let mut chain = ChainWriter::new(entries[0].body["session_id"].as_str().unwrap());
+        let mut forged = vec![chain.append(now_ms(), SESSION_KIND, header)];
+        let stranger = ed25519_dalek::SigningKey::from_bytes(&[7u8; 32]);
+        forged.push(chain.checkpoint(now_ms(), &stranger).unwrap());
+        let text: String = forged
+            .iter()
+            .map(|e| serde_json::to_string(e).unwrap() + "\n")
+            .collect();
+        let fake = path.with_file_name("fake.jsonl");
+        std::fs::write(&fake, text).unwrap();
+        let err = Session::open(&fake).err().expect("refused").to_string();
+        assert!(err.contains("neither the one it started with"), "{err}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn transcripts_and_their_folders_are_private_to_the_user() {
+        use std::os::unix::fs::PermissionsExt;
+        let _home = lumo_tools::testing::test_home();
+        let root = tempfile::tempdir().unwrap();
+        // A folder made loose by an earlier version is closed again.
+        let dir = project_dir(root.path());
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let s = Session::create(root.path(), "mock", "m", "sys", &[], "lumo").unwrap();
+        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(s.path()), 0o600);
+        assert_eq!(mode(&dir), 0o700);
+        assert_eq!(mode(dir.parent().unwrap()), 0o700);
+        let entries = s.read_all().unwrap();
+        let (fork, _) = Session::fork(root.path(), &entries, entries.last().unwrap().seq).unwrap();
+        assert_eq!(mode(fork.path()), 0o600);
+    }
+
     use super::*;
 
     #[test]

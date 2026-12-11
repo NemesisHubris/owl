@@ -144,3 +144,12 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 ## 2026-12-10: untrusted tool results in tags
 
 - `lumo-core/src/untrusted.rs` (new): the result of a tool from outside (a web page, an MCP server, a command that fetched from the network) reaches the model between `<untrusted id="…" source="…">` and `</untrusted id="…">` tags with a random id, as pasted text already did; a result can't close the block early or pass for a note, and Lumo Code's own note about it follows the block. The system prompt has one rule about the tags. The trace keeps what the model got, so a resumed session sends the same; the screen shows the page without the tags. (Hidden characters were already stripped from results.)
+
+## 2026-12-10: security fixes from the audit (F5, F6, F7, F8, F11)
+
+- F5: session transcripts are created mode 0600, and the project's session folder and `sessions` mode 0700 (`session.rs`), also for forks and for folders an earlier version left open.
+- F6: the "dangerous command" check (`permissions::dangerous`) reads `/bin/rm`, `\rm`, `'rm'`, `command rm`, `env X=1 rm`, `nohup`/`timeout`/`nice`/`xargs` wrappers and `sh -c '…'` as the command they run.
+- F7: a prefix allow rule with a `*` (`find *`, `git *`, `cargo test*`) no longer covers a command that runs another program through its arguments (`find -exec/-delete`, `git -c`, `cargo --config`, `env`, `xargs`, `sh -c`, `tar --to-command`, interpreters with `-e`/`-c`); only a rule that spells the whole command out does (`permissions::runs_through_args`).
+- F8: resuming a session now refuses one whose checkpoints are signed by a key that is neither the key in its header nor this device's (`Session::open`).
+- F11: the web fetch private-address list also covers 198.18.0.0/15, 240.0.0.0/4, IPv4-compatible, NAT64 (and its local-use prefix), 6to4 and documentation IPv6 addresses (`web::private`).
+- F9 is the folder trust entry above; F12 stays as designed (the private scratch folder replaced the shared `/tmp` earlier); F10 is not reachable because the updater is off. F1 to F4 wait for the owner's yes.
