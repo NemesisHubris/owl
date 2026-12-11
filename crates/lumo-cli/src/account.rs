@@ -806,14 +806,17 @@ const DEFAULT_KEY_DAYS: u64 = 90;
 
 /// Account commands inside the UI: the same as `lumo whoami`, `lumo keys` and `lumo logout`.
 pub struct UiCommands {
+    /// The workspace, for `/plugins add` and the like.
+    root: std::path::PathBuf,
     syncer: Option<Arc<Syncer>>,
     /// The running session reaches Lumo with the account's key or session.
     via_account: bool,
 }
 
 impl UiCommands {
-    pub fn new(syncer: Option<Arc<Syncer>>, via_account: bool) -> Self {
+    pub fn new(root: std::path::PathBuf, syncer: Option<Arc<Syncer>>, via_account: bool) -> Self {
         Self {
+            root,
             syncer,
             via_account,
         }
@@ -915,6 +918,19 @@ impl Commands for UiCommands {
     fn run(&self, name: &str, arg: &str) -> Option<Running> {
         let running: Running = match name {
             "/whoami" => Box::pin(async { text(Ok(whoami_lines())) }),
+            // Not in the menu (the built-in `/plugins` is): its add, remove, update, enable and
+            // disable forms are handed here.
+            "/plugins" => {
+                let (root, arg) = (self.root.clone(), arg.to_string());
+                Box::pin(async move {
+                    let lines =
+                        tokio::task::spawn_blocking(move || crate::plugin::admin(&root, &arg))
+                            .await
+                            .map_err(|e| e.to_string())
+                            .and_then(|r| r.map_err(|e| format!("{e:#}")));
+                    text(lines.map_err(anyhow::Error::msg))
+                })
+            }
             "/logout" => {
                 let (syncer, via_account) = (self.syncer.clone(), self.via_account);
                 Box::pin(async move {

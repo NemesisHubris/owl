@@ -2011,7 +2011,7 @@ async fn run(mut cli: Cli, root: PathBuf) -> Result<()> {
     notify_after_start(&mut handle, notices);
     let commands = Arc::new(doctools::WithDocTools::new(
         preferences::RememberModel::new(
-            account::UiCommands::new(syncer.clone(), via_account),
+            account::UiCommands::new(root.clone(), syncer.clone(), via_account),
             lumo_core::lumo_home(),
             cli.provider.clone().unwrap_or_else(|| "lumo".into()),
         )

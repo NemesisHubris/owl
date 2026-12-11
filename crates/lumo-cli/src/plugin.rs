@@ -511,6 +511,79 @@ fn head(dir: &Path) -> Result<String> {
     git(dir, &["rev-parse", "HEAD"])
 }
 
+/// `/plugins add|remove|update|enable|disable ...` inside a session: the same work as `owl plugin`,
+/// with what it prints handed back as lines. Adding, removing and updating run the program's own
+/// `plugin` command (so there is one implementation) with the arguments passed whole, never
+/// through a shell; the source goes after `--` so it can't be read as an option.
+pub fn admin(root: &Path, arg: &str) -> Result<Vec<String>> {
+    let words: Vec<&str> = arg.split_whitespace().collect();
+    let Some((action, rest)) = words.split_first() else {
+        bail!(
+            "usage: /plugins add <source> | remove <name> | update [name] | enable <name> | disable <name>"
+        );
+    };
+    let project = rest.contains(&"--project");
+    let rest: Vec<&str> = rest.iter().copied().filter(|w| *w != "--project").collect();
+    let mut args: Vec<String> = vec!["plugin".into()];
+    match (*action, rest.as_slice()) {
+        ("add", [source]) | ("add", [source, ..]) if !source.is_empty() => {
+            args.push("add".into());
+            if project {
+                args.push("--project".into());
+            }
+            // `--name <name>` after the source.
+            if let [_, "--name", name] = rest.as_slice() {
+                args.extend(["--name".into(), (*name).into()]);
+            }
+            args.extend(["--".into(), (*source).into()]);
+        }
+        ("remove", [name]) => {
+            args.push("remove".into());
+            if project {
+                args.push("--project".into());
+            }
+            args.extend(["--".into(), (*name).into()]);
+        }
+        ("update", []) => args.push("update".into()),
+        ("update", [name]) => args.extend(["update".into(), "--".into(), (*name).into()]),
+        ("enable" | "disable", [name]) => {
+            let config = config_path(root, project);
+            let current = plugins::read_config(&config).map_err(anyhow::Error::msg)?;
+            let Some(entry) = current.plugins.get(*name) else {
+                bail!("`{name}` isn't in {}", config.display());
+            };
+            let mut entry = entry.clone();
+            entry.enabled = *action == "enable";
+            plugins::set_entry(&config, name, Some(&entry))?;
+            return Ok(vec![format!(
+                "{} `{name}` in {}. /reload applies it.",
+                if entry.enabled { "Enabled" } else { "Disabled" },
+                config.display()
+            )]);
+        }
+        _ => bail!(
+            "usage: /plugins add <source> [--name <name>] [--project] | remove <name> [--project] | update [name] | enable <name> | disable <name>"
+        ),
+    }
+    let out = Command::new(std::env::current_exe().context("can't find the owl program")?)
+        .arg("--cwd")
+        .arg(root)
+        .args(&args)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .context("couldn't run `owl plugin`")?;
+    let mut lines: Vec<String> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(str::to_string)
+        .collect();
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        bail!("{}", err.trim().trim_start_matches("Error: "));
+    }
+    lines.push("A running session picks it up with /reload.".into());
+    Ok(lines)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -519,6 +592,32 @@ mod tests {
     fn write(path: &Path, body: &[u8]) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, body).unwrap();
+    }
+
+    #[test]
+    fn plugins_can_be_switched_from_a_session_and_bad_input_is_refused() {
+        let _home = lumo_tools::testing::test_home();
+        let root = tempfile::tempdir().unwrap();
+        let config = root.path().join(".lumo/config.json");
+        write(
+            &config,
+            br#"{"plugins":{"demo":{"path":"../demo","enabled":true}}}"#,
+        );
+        let said = admin(root.path(), "disable demo --project").unwrap();
+        assert!(said[0].starts_with("Disabled `demo`"), "{said:?}");
+        let text = std::fs::read_to_string(&config).unwrap();
+        assert!(text.contains(r#""enabled": false"#), "{text}");
+        admin(root.path(), "enable demo --project").unwrap();
+        // On is the default, so the key is simply not written.
+        assert!(
+            !std::fs::read_to_string(&config)
+                .unwrap()
+                .contains("enabled")
+        );
+        assert!(admin(root.path(), "enable nope --project").is_err());
+        assert!(admin(root.path(), "").is_err());
+        assert!(admin(root.path(), "frobnicate x").is_err());
+        assert!(admin(root.path(), "remove").is_err());
     }
 
     fn plugin_zip() -> Vec<u8> {

@@ -337,7 +337,8 @@ impl App {
             "/info" | "/session-info" => self.run_command("/status"),
             "/settings" => self.run_command("/config"),
             "/skills" => self.pick_skills(),
-            "/plugins" => self.pick_plugins(),
+            "/plugins" if arg.is_empty() => self.pick_plugins(),
+            "/plugins" => self.plugins_admin(arg),
             "/extensions" => self.pick_extensions(),
             "/hooks" => self.pick_hooks(),
             "/music" if arg == "list" => self.pick_music(),
@@ -512,10 +513,24 @@ impl App {
             Picker::new(
                 "Plugins",
                 "show",
-                "no plugins: `owl plugin add <git url>` installs one",
+                "no plugins: /plugins add <git url, folder or .zip> installs one",
                 rows,
             ),
         );
+    }
+
+    /// `/plugins add|remove|update|enable|disable ...`: the front end does the work (see
+    /// `Commands::run`); its lines come back like any front-end command's.
+    fn plugins_admin(&mut self, arg: &str) {
+        if let Some(running) = self.commands.as_ref().and_then(|c| c.run("/plugins", arg))
+            && let Some(done) = self.commands_done.clone()
+        {
+            tokio::spawn(async move {
+                let _ = done.send(running.await);
+            });
+        } else {
+            self.error("managing plugins from here isn't available; use `owl plugin`");
+        }
     }
 
     fn pick_extensions(&mut self) {

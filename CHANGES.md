@@ -238,3 +238,4 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - First beta release `v0.6.2-beta.1` published by the release workflow (Linux, macOS, Windows; x86_64 and ARM; checksums beside each file); README says how to install it. 2026-12-11.
 - New tool `todo__write` and command `/todos`: the model keeps a task list for work with several steps, shown above the prompt with a count (done, in progress, waiting) and updated as it goes. It needs no approval, works in plan mode, and subagents do not get it.
 - New command `/login`: sign in (or sign in again) from inside Owl, as `owl login` does. The sign-in link is shown in the conversation at once and the result when it is done.
+- `/plugins` takes `add`, `remove`, `update`, `enable` and `disable`, so plugins can be managed inside a session (the same work as `owl plugin`; a running session picks changes up with `/reload`).
