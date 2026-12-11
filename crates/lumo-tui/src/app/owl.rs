@@ -1960,9 +1960,15 @@ impl App {
             ["network", "off"] => sandbox::set(None, Some(sandbox::Network::Off)),
             ["network", "allow", host] => sandbox::edit_hosts(host, true),
             ["network", "deny", host] => sandbox::edit_hosts(host, false),
+            ["also", what, state @ ("on" | "off")] => match sandbox::Part::parse(what) {
+                Some(part) => sandbox::set_part(part, *state == "on"),
+                None => {
+                    return self.error("usage: /sandbox also hooks|mcp|extensions|mods on|off");
+                }
+            },
             _ => {
                 return self.error(
-                    "usage: /sandbox [on | off | network on | network off | network allow <host> | network deny <host> | status]",
+                    "usage: /sandbox [on | off | network on | network off | network allow <host> | network deny <host> | also hooks|mcp|extensions|mods on|off | status]",
                 );
             }
         };
@@ -2040,9 +2046,23 @@ impl App {
             "hidden",
             "~/.ssh, ~/.gnupg, ~/.aws, Owl's own folder and other secrets".into(),
         ));
+        let (inside, outside): (Vec<_>, Vec<_>) = sandbox::Part::ALL
+            .into_iter()
+            .partition(|p| s.also.contains(p));
+        let names = |v: &[sandbox::Part]| v.iter().map(|p| p.name()).collect::<Vec<_>>().join(", ");
+        if !inside.is_empty() {
+            lines.push(row("also inside", names(&inside)));
+        }
         lines.push(row(
             "not covered",
-            "the file tools (own path checks), hooks, MCP servers, extensions, mods".into(),
+            if outside.is_empty() {
+                "the file tools (own path checks)".into()
+            } else {
+                format!(
+                    "the file tools (own path checks), {} (/sandbox also <name> on)",
+                    names(&outside)
+                )
+            },
         ));
         self.commit(Kind::Other, lines);
     }

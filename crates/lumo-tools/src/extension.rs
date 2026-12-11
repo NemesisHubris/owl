@@ -64,7 +64,13 @@ impl Tool for CommandTool {
 
 impl CommandTool {
     async fn exec(&self, args: &Value, ctx: &ToolContext) -> Result<ToolOutput, String> {
-        let mut cmd = shell_command(&self.command);
+        // Owl: inside the OS sandbox when the user put extension tools in it.
+        let mut cmd = crate::sandbox::confine_part(
+            crate::sandbox::Part::Extensions,
+            shell_command(&self.command),
+            &ctx.root,
+            &ctx.root,
+        )?;
         cmd.current_dir(&ctx.root)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

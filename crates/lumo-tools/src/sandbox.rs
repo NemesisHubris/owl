@@ -28,9 +28,13 @@
 //! Owl (`netproxy.rs`; Linux only for now). Programs that don't use the `HTTP_PROXY` variables
 //! can't connect at all.
 //!
+//! Hooks, MCP servers, extension tools and mods are commands the user set up, so they run as the
+//! user unless asked: `"also": ["hooks", "mcp", "extensions", "mods"]` (or `/sandbox also hooks on`)
+//! puts the ones named inside the same sandbox, with the same folders and network rules. A server
+//! that needs the network then needs `network` turned on or its host on the list.
+//!
 //! What it does not do: file tools (`fs__write`, ...) run inside Owl, not in the sandbox; they
-//! have their own path checks. Hooks, MCP servers, extensions and mods are commands the user set
-//! up and are not sandboxed.
+//! have their own path checks.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -73,10 +77,41 @@ pub enum Network {
     Hosts(Vec<String>),
 }
 
+/// A kind of command, besides the ones the model runs, that can be put in the sandbox too.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Part {
+    Hooks,
+    Mcp,
+    Extensions,
+    Mods,
+}
+
+impl Part {
+    pub const ALL: [Part; 4] = [Part::Hooks, Part::Mcp, Part::Extensions, Part::Mods];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Part::Hooks => "hooks",
+            Part::Mcp => "mcp",
+            Part::Extensions => "extensions",
+            Part::Mods => "mods",
+        }
+    }
+
+    pub fn parse(word: &str) -> Option<Part> {
+        let word = word.to_ascii_lowercase();
+        Part::ALL
+            .into_iter()
+            .find(|p| p.name() == word || (word == "mcp-servers" && *p == Part::Mcp))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Settings {
     pub enabled: bool,
     pub network: Network,
+    /// Hooks, MCP servers, extensions and mods that run in the sandbox as well.
+    pub also: Vec<Part>,
     /// Extra folders commands may write to (`~` is the home folder).
     pub writable: Vec<PathBuf>,
 }
@@ -121,6 +156,14 @@ fn settings_in(home: &Path) -> Settings {
     Settings {
         enabled: flag("enabled"),
         network,
+        also: s
+            .get("also")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .filter_map(Part::parse)
+            .collect(),
         writable: s
             .get("writable")
             .and_then(Value::as_array)
@@ -199,6 +242,32 @@ fn set_in(home: &Path, enabled: Option<bool>, network: Option<Network>) -> Resul
     })
 }
 
+/// Put one kind of command in or out of the sandbox, keeping the rest of the config.
+pub fn set_part(part: Part, on: bool) -> Result<(), String> {
+    set_part_in(&crate::lumo_home(), part, on)
+}
+
+fn set_part_in(home: &Path, part: Part, on: bool) -> Result<(), String> {
+    let mut parts = settings_in(home).also;
+    if on {
+        if !parts.contains(&part) {
+            parts.push(part);
+        }
+    } else {
+        parts.retain(|p| *p != part);
+    }
+    crate::config::edit(home, |config| {
+        let entry = config
+            .entry("sandbox")
+            .or_insert_with(|| Value::Object(Map::new()));
+        if !entry.is_object() {
+            let was = entry.as_bool().unwrap_or(false);
+            *entry = serde_json::json!({ "enabled": was });
+        }
+        entry["also"] = serde_json::json!(parts.iter().map(|p| p.name()).collect::<Vec<_>>());
+    })
+}
+
 /// Which mechanism this system has, by name, or why there is none. Asked once per process.
 pub fn available() -> Result<&'static str, String> {
     static PROBE: std::sync::OnceLock<Result<&'static str, String>> = std::sync::OnceLock::new();
@@ -272,6 +341,22 @@ struct Plan<'a> {
     lumo_home: &'a Path,
     network: bool,
     writable: &'a [PathBuf],
+}
+
+/// Like [`confine`], for a hook, MCP server, extension tool or mod: wrapped only when the sandbox
+/// is on and the user asked for that kind of command to be in it. Set the command's environment
+/// and folder on the result, as for `confine`.
+pub fn confine_part(
+    part: Part,
+    cmd: tokio::process::Command,
+    root: &Path,
+    cwd: &Path,
+) -> Result<tokio::process::Command, String> {
+    let s = settings();
+    if !s.enabled || !s.also.contains(&part) {
+        return Ok(cmd);
+    }
+    confine(cmd, root, cwd).map_err(|e| format!("{e} ({} not started)", part.name()))
 }
 
 /// `cmd` (a shell about to run a script) wrapped so it runs inside the sandbox, or `Ok(cmd)`
@@ -484,6 +569,29 @@ mod tests {
     }
 
     #[test]
+    fn hooks_mcp_extensions_and_mods_are_in_only_when_named() {
+        let home = tempfile::tempdir().unwrap();
+        assert!(settings_in(home.path()).also.is_empty());
+        set_part_in(home.path(), Part::Hooks, true).unwrap();
+        set_part_in(home.path(), Part::Mcp, true).unwrap();
+        set_part_in(home.path(), Part::Hooks, true).unwrap();
+        assert_eq!(settings_in(home.path()).also, vec![Part::Hooks, Part::Mcp]);
+        set_part_in(home.path(), Part::Hooks, false).unwrap();
+        assert_eq!(settings_in(home.path()).also, vec![Part::Mcp]);
+        std::fs::write(
+            home.path().join("config.json"),
+            r#"{"sandbox":{"enabled":true,"also":["Extensions","mods","nonsense",7]}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            settings_in(home.path()).also,
+            vec![Part::Extensions, Part::Mods]
+        );
+        assert_eq!(Part::parse("mcp-servers"), Some(Part::Mcp));
+        assert_eq!(Part::parse("shell"), None);
+    }
+
+    #[test]
     fn it_is_off_unless_the_user_config_turns_it_on() {
         let home = tempfile::tempdir().unwrap();
         assert!(!settings_in(home.path()).enabled);
@@ -506,6 +614,7 @@ mod tests {
             Settings {
                 enabled: true,
                 network: Network::On,
+                also: vec![],
                 writable: vec![]
             }
         );

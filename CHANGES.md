@@ -256,3 +256,8 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - Windows: a path made with `canonicalize` no longer carries the `\\?\` prefix, so it compares equal to one that was never canonicalized; project instructions, skills and prompts are no longer reported as "linking outside the workspace" there.
 - Windows tests: 25 tests are skipped there (listed in the README under "Not done yet").
 - A `.gitattributes` makes text files check out with LF endings on Windows too, so the embedded key matches its test fixture there.
+
+## 2026-12-11: sandbox for hooks, MCP servers, extension tools and mods
+
+- `lumo-tools/src/sandbox.rs`: new `"also"` setting (`"sandbox": {"also": ["hooks", "mcp", "extensions", "mods"]}`) and `confine_part()`. With the sandbox on, the kinds named run inside the same sandbox as the model's commands (same folders, hidden secrets, network rules); the others run as before. If the sandbox can't start, the command is not run.
+- Used where each kind starts a command: `lumo-core/src/hooks.rs`, `lumo-tools/src/extension.rs`, `lumo-tui/src/mods.rs`, `lumo-mcp/src/client.rs`. `/sandbox also <hooks|mcp|extensions|mods> on|off` sets it and `/sandbox` lists what is inside.

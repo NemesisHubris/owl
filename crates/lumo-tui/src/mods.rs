@@ -519,7 +519,13 @@ async fn run(
     input: &Value,
     timeout: Duration,
 ) -> Result<String, String> {
-    let mut cmd = lumo_tools::shell_command(command);
+    // Owl: inside the OS sandbox when the user put mods in it.
+    let mut cmd = lumo_tools::sandbox::confine_part(
+        lumo_tools::sandbox::Part::Mods,
+        lumo_tools::shell_command(command),
+        root,
+        root,
+    )?;
     cmd.current_dir(root)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

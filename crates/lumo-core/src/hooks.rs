@@ -287,7 +287,13 @@ async fn run_one(
         .flatten()
         .filter_map(|f| f["path"].as_str())
         .collect();
-    let mut cmd = lumo_tools::shell_command(&h.command);
+    // Owl: inside the OS sandbox when the user put hooks in it.
+    let mut cmd = lumo_tools::sandbox::confine_part(
+        lumo_tools::sandbox::Part::Hooks,
+        lumo_tools::shell_command(&h.command),
+        root,
+        root,
+    )?;
     cmd.current_dir(root)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

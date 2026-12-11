@@ -343,19 +343,28 @@ impl Connection {
             "lumo" => std::env::current_exe().unwrap_or_else(|_| command.into()),
             _ => command.into(),
         };
+        let workdir = match cwd {
+            Some(c) if c.is_absolute() => c.clone(),
+            Some(c) => self.opts.root.join(c),
+            None => self.opts.root.clone(),
+        };
         let spawn = |program: &std::path::Path| {
-            let mut cmd = tokio::process::Command::new(program);
-            cmd.args(args)
-                .env_clear()
+            let mut plain = tokio::process::Command::new(program);
+            plain.args(args);
+            // Owl: inside the OS sandbox when the user put MCP servers in it.
+            let mut cmd = lumo_tools::sandbox::confine_part(
+                lumo_tools::sandbox::Part::Mcp,
+                plain,
+                &self.opts.root,
+                &workdir,
+            )
+            .map_err(std::io::Error::other)?;
+            cmd.env_clear()
                 .envs(crate::child_env::inherited_env(std::env::vars_os()))
                 .envs(&env)
                 .env("LUMO_CODE", "1")
                 .env("OWL_CODE", "1")
-                .current_dir(match cwd {
-                    Some(c) if c.is_absolute() => c.clone(),
-                    Some(c) => self.opts.root.join(c),
-                    None => self.opts.root.clone(),
-                });
+                .current_dir(&workdir);
             let mut cmd = CommandWrap::from(cmd);
             #[cfg(unix)]
             cmd.wrap(process_wrap::tokio::ProcessGroup::leader());
