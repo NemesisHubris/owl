@@ -192,4 +192,4 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 
 - `/fork [name]` (and `/branch`): the new session is named after its source with "(Branch)" (or the given name), which shows on the rule above the prompt; its note says how to go back; `/sessions` lists a branch under the session it came from (`nested` in `app/owl.rs`).
 
-- `/dashboard` (ctrl+\\): several sessions run in one program (`crates/lumo-cli/src/hub.rs`, `crates/lumo-tui/src/orchestrator.rs`, `dashboard.rs`); the dashboard lists them by status, starts new ones (optionally in a git worktree), opens, stops, pins, renames and closes them. 2026-12-10.
+- `/dashboard` (ctrl+\): several sessions run in one program (`crates/lumo-cli/src/hub.rs`, `crates/lumo-tui/src/orchestrator.rs`, `dashboard.rs`); the dashboard lists them by status, starts new ones (optionally in a git worktree), opens, stops, pins, renames and closes them. 2026-12-10.
