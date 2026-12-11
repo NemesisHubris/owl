@@ -1,0 +1,2 @@
+# Text files are checked out with LF on every system, so embedded keys and test fixtures read the same on Windows.
+* text=auto eol=lf
