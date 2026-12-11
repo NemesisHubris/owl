@@ -34,6 +34,11 @@ jobs:
       matrix:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    # The temp folder of a Windows runner has a short 8.3 name (RUNNER~1) that doesn't match its
+    # real path, which trips path comparisons in tests; the runner's own temp folder doesn't.
+    env:
+      TMP: ${{ runner.temp }}
+      TEMP: ${{ runner.temp }}
     steps:
       - uses: actions/checkout@v4
       - name: Rust toolchain
