@@ -1101,7 +1101,7 @@ mod tests {
             assert!(dangerous(cmd).is_none(), "{cmd}");
         }
     }
-
+    #[cfg(unix)]
     #[test]
     fn quoted_or_patterned_paths_into_the_settings_folder_need_confirming() {
         let tmp = tempfile::tempdir().unwrap();

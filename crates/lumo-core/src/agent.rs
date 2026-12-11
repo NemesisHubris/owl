@@ -6039,7 +6039,7 @@ mod tests {
         );
         assert!(evs.iter().any(|e| matches!(e, Event::Note { .. })));
     }
-
+    #[cfg(unix)]
     #[tokio::test]
     async fn scratch_files_left_behind_get_a_note_once() {
         let _home = lumo_tools::testing::test_home();

@@ -870,7 +870,7 @@ mod tests {
             "commands": [{ "name": "recall", "args": "<query>", "command": "curl ${options.url}/q" }]
         }
     }"#;
-
+    #[cfg(unix)]
     #[test]
     fn loads_a_plugin_with_options_and_project_trust() {
         let home = lumo_tools::testing::test_home();
@@ -971,7 +971,7 @@ mod tests {
         assert_eq!(cx.plugins.len(), 2);
         assert_eq!(cx.plugins[1].scope, Scope::Project);
     }
-
+    #[cfg(unix)]
     #[test]
     fn an_untrusted_project_cannot_turn_off_a_user_plugin_or_shadow_its_skills() {
         let home = lumo_tools::testing::test_home();

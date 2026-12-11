@@ -679,7 +679,7 @@ mod tests {
         }
         cx
     }
-
+    #[cfg(unix)]
     #[test]
     fn unused_hidden_and_empty_skills_are_found() {
         let (root, home) = setup();

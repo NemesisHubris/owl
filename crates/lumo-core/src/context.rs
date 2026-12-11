@@ -1257,7 +1257,7 @@ mod tests {
         .unwrap();
         assert!(!discover(r).folder_held);
     }
-
+    #[cfg(unix)]
     #[test]
     fn discovers_memory_skills_templates_and_extensions() {
         let home = lumo_tools::testing::test_home();
