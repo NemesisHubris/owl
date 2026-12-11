@@ -157,3 +157,7 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 ## 2026-12-10: more flags
 
 - `--add-dir <dir>` and `/add-dir` (`lumo_tools::add_dir`, used by every path check; inside `/sandbox` the folders are writable); `--system-prompt`, `--system-prompt-file`, `--append-system-prompt`, `--append-system-prompt-file` (`Setup.prompt_replace`, `prompt_append`; they also apply after a reload); `--max-turns` (a `Budget` with no context clearing); `--allowedTools` and `--disallowedTools` with Claude Code's rule names (`agents::rule_from_claude`); `--worktree [name]` (the agents' worktree code, removed at exit when nothing changed); `--sandbox` (`OWL_SANDBOX=1`).
+
+## 2026-12-10: /effort and /cd
+
+- `/effort [level]` sets the thinking level in a session (`Control::SetEffort`, `Event::EffortChanged`, `Provider::effort`/`set_effort`; the level is shared by clones of the provider and recorded as an "effort" entry). `/cd <folder>` ends the session and starts Owl again in that folder (`Exit::Cd`; `--worktree` and `-C` are not carried over).

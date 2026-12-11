@@ -798,6 +798,10 @@ impl Agent {
                 self.set_model(model);
                 Flow::Continue
             }
+            Some(Control::SetEffort { level }) => {
+                self.set_effort(level);
+                Flow::Continue
+            }
             Some(Control::SetTerse { terse }) => {
                 self.set_terse(terse);
                 Flow::Continue
@@ -970,6 +974,13 @@ impl Agent {
         }
     }
 
+    fn set_effort(&mut self, level: String) {
+        let sent = self.cfg.provider.set_effort(&level);
+        self.cfg.reasoning = level != "off";
+        self.record("effort", json!({ "level": level, "sent": sent }));
+        self.emit(Event::EffortChanged { level, sent });
+    }
+
     fn set_privacy(&mut self, on: bool) {
         let provider = &self.cfg.provider;
         if !provider.set_privacy_guard(on) {
@@ -1041,6 +1052,10 @@ impl Agent {
                     ) => Input { text, images },
                     Some(Control::SetMode { mode }) => {
                         self.set_mode(mode);
+                        continue;
+                    }
+                    Some(Control::SetEffort { level }) => {
+                        self.set_effort(level);
                         continue;
                     }
                     Some(Control::SetModel { model }) => {
@@ -5682,6 +5697,56 @@ mod tests {
         assert_eq!((fork.name, fork.title.as_str()), (None, "fix the waveform"));
         let v = crate::session::verify_file(&fork.path, None).unwrap();
         assert!(v.report.is_valid(), "{:?}", v.report.problems);
+    }
+
+    #[tokio::test]
+    async fn effort_is_set_in_the_session_and_recorded() {
+        let _home = lumo_tools::testing::test_home();
+        let root = tempfile::tempdir().unwrap();
+        let mut h = spawn(
+            AgentConfig {
+                rate_limit_retries: 0,
+                root: root.path().to_path_buf(),
+                provider: Arc::new(MockProvider::instant()),
+                model: "mock".into(),
+                registry: Registry::builtin(),
+                mode: Mode::Ask,
+                system_prompt: "sys".into(),
+                reasoning: false,
+                server_tools: vec![],
+                hooks: Default::default(),
+                permissions: crate::Rules::new(),
+                harness: "lumo".into(),
+                terse: false,
+                reload: None,
+                budget: None,
+            },
+            None,
+        )
+        .unwrap();
+        collect_until_idle(&mut h).await;
+        h.controls
+            .send(Control::SetEffort {
+                level: "high".into(),
+            })
+            .unwrap();
+        h.controls.send(Control::send("hi")).unwrap();
+        let evs = collect_until_idle(&mut h).await;
+        // The mock provider has no thinking setting, so it isn't "sent".
+        assert!(evs.iter().any(|e| matches!(
+            e,
+            Event::EffortChanged { level, sent: false } if level == "high"
+        )));
+        h.controls.send(Control::Shutdown).unwrap();
+        while h.events.recv().await.is_some() {}
+        h.task.await.unwrap();
+        let path = crate::session::list(root.path())[0].path.clone();
+        let (_, entries) = Session::open(&path).unwrap();
+        assert!(
+            entries
+                .iter()
+                .any(|e| e.kind == "effort" && e.body["level"] == "high")
+        );
     }
 
     #[tokio::test]

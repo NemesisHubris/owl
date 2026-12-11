@@ -283,6 +283,8 @@ pub enum Exit {
     Stopped,
     /// `/new` or `/resume`: start Owl again, resuming this session if one is given.
     Relaunch(Option<String>),
+    /// `/cd`: start Owl again in this folder, as a new session.
+    Cd(std::path::PathBuf),
 }
 
 /// Resolves when the terminal hangs up (SIGHUP on Unix); never elsewhere.

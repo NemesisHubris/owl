@@ -113,6 +113,16 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
         "trust this folder's AGENTS.md, memory, skills and prompt templates (cloned projects start untrusted)",
     ),
     (
+        "/cd",
+        "[folder]",
+        "work in another folder: starts Owl again there as a new session",
+    ),
+    (
+        "/effort",
+        "[level]",
+        "how hard the model thinks: off, low, medium, high, max",
+    ),
+    (
         "/sandbox",
         "[on | off | network on | network off]",
         "run the model's commands in an OS sandbox: project writable, rest read-only, no network",

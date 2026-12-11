@@ -38,6 +38,14 @@ impl Provider for HermesProvider {
         self.inner.set_privacy_guard(on)
     }
 
+    fn effort(&self) -> Option<String> {
+        self.inner.effort()
+    }
+
+    fn set_effort(&self, level: &str) -> bool {
+        self.inner.set_effort(level)
+    }
+
     fn models(&self) -> crate::ModelsFuture {
         self.inner.models()
     }

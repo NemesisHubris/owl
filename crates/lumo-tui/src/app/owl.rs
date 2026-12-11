@@ -684,6 +684,60 @@ impl App {
         }
     }
 
+    /// `/cd [folder]`: work in another folder. The session is tied to its project, so this
+    /// starts Owl again there as a new session; this one stays in the list.
+    pub(super) fn cd_command(&mut self, arg: &str) {
+        let Some(root) = self.info.as_ref().map(|i| i.root.clone()) else {
+            return self.note("the session hasn't started yet");
+        };
+        if arg.is_empty() {
+            return self.note(format!(
+                "working in {} (/cd <folder> goes to another)",
+                root.display()
+            ));
+        }
+        if self.running {
+            return self.error("a turn is running: press esc to stop it first");
+        }
+        let asked = match arg.strip_prefix("~/") {
+            Some(rest) => std::env::var_os("HOME")
+                .map_or_else(|| arg.into(), |h| std::path::PathBuf::from(h).join(rest)),
+            None if arg == "~" => std::env::var_os("HOME").map_or_else(|| arg.into(), Into::into),
+            None => std::path::PathBuf::from(arg),
+        };
+        let path = if asked.is_absolute() {
+            asked
+        } else {
+            root.join(asked)
+        };
+        match path.canonicalize() {
+            Ok(p) if p.is_dir() => self.exit = Some(crate::Exit::Cd(p)),
+            Ok(p) => self.error(&format!("{} isn't a folder", p.display())),
+            Err(e) => self.error(&format!("{}: {e}", path.display())),
+        }
+    }
+
+    /// `/effort [off | minimal | low | medium | high | xhigh | max]`: how hard the model
+    /// thinks, from the next request on.
+    pub(super) fn effort_command(&mut self, arg: &str) {
+        const LEVELS: [&str; 7] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
+        let level = arg.to_ascii_lowercase();
+        if level.is_empty() {
+            return self.note(match &self.effort {
+                Some(l) => format!("thinking: {l} (/effort {} sets it)", LEVELS.join(" | ")),
+                None => format!(
+                    "thinking: not set, so nothing about it is sent (/effort {} sets it)",
+                    LEVELS.join(" | ")
+                ),
+            });
+        }
+        let level = if level == "none" { "off".into() } else { level };
+        if !LEVELS.contains(&level.as_str()) {
+            return self.error(&format!("usage: /effort [{}]", LEVELS.join(" | ")));
+        }
+        self.send(Control::SetEffort { level });
+    }
+
     /// `/trust`: say what this folder's instruction text is, and with `yes` trust the folder, so
     /// its AGENTS.md, memory, skills and prompt templates reach the model. `/trust off` takes
     /// the trust back.

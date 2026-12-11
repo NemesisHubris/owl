@@ -261,6 +261,8 @@ pub struct App {
     agents: Vec<AgentRow>,
     /// In a side chat (`/side`): the session it branched from.
     side: Option<String>,
+    /// The thinking level set with `/effort` this session.
+    effort: Option<String>,
     /// Commands the model runs are inside the OS sandbox (`/sandbox`).
     sandbox: bool,
     pending: Option<(ToolCallView, Option<Detail>)>,
@@ -505,6 +507,7 @@ impl App {
             active: Vec::new(),
             agents: Vec::new(),
             side: None,
+            effort: None,
             sandbox: lumo_tools::sandbox::settings().enabled,
             pending: None,
             asking: None,
@@ -2533,6 +2536,16 @@ impl App {
                     ),
                 ])],
             ),
+            Event::EffortChanged { level, sent } => {
+                self.effort = Some(level.clone());
+                self.note(if sent {
+                    format!("thinking: {level} · sent with every request from now on")
+                } else if level == "off" {
+                    "thinking off".to_string()
+                } else {
+                    format!("thinking on ({level}): this provider only takes thinking on or off")
+                });
+            }
             Event::SideChanged { parent } => {
                 let starting = parent.is_some() && self.side.is_none();
                 self.side = parent.clone();
@@ -3671,6 +3684,8 @@ impl App {
             "/verify" => self.verify(),
             "/fork" => self.send(Control::Fork { rewind: None }),
             "/side" => self.side_command(arg),
+            "/effort" => self.effort_command(arg),
+            "/cd" => self.cd_command(arg),
             "/sandbox" => self.sandbox_command(arg),
             "/trust" => self.trust_command(arg),
             "/add-dir" => match arg {

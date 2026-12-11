@@ -991,10 +991,11 @@ fn provider(cli: &Cli, account: Option<&lumo_auth::Account>) -> Result<Chosen> {
         lumo_core::compaction::set_window(w);
     }
     let mut built = cfg.build(&name, key, !cli.no_u2l);
-    if !cfg.lumo
-        && let Some(level) = &cli.effort
-    {
-        built = built.with_effort(cfg.effort_style(), level);
+    if !cfg.lumo {
+        built = built.with_effort_style(cfg.effort_style());
+        if let Some(level) = &cli.effort {
+            built = built.with_effort(cfg.effort_style(), level);
+        }
     }
     Ok(Chosen {
         provider: Arc::new(built),
@@ -1990,7 +1991,7 @@ async fn run(mut cli: Cli, root: PathBuf) -> Result<()> {
         Ok(lumo_tui::Exit::CtrlC) => "ctrl_c",
         Ok(lumo_tui::Exit::Hangup) => "hangup",
         Ok(lumo_tui::Exit::Stopped) => "stopped",
-        Ok(lumo_tui::Exit::Relaunch(_)) => "relaunch",
+        Ok(lumo_tui::Exit::Relaunch(_) | lumo_tui::Exit::Cd(_)) => "relaunch",
         Err(_) => "error",
     };
     tally.end(&usage, exit);
@@ -2000,7 +2001,13 @@ async fn run(mut cli: Cli, root: PathBuf) -> Result<()> {
     setup.shutdown().await;
     usage.finish(telemetry::FLUSH).await;
     if let Ok(lumo_tui::Exit::Relaunch(id)) = &result {
-        relaunch(id.clone())?;
+        relaunch(id.clone(), false)?;
+    }
+    if let Ok(lumo_tui::Exit::Cd(dir)) = &result {
+        // Owl: `/cd` starts again in the new folder, without the flags tied to the old one.
+        finish_worktree().await;
+        std::env::set_current_dir(dir).with_context(|| format!("/cd {}", dir.display()))?;
+        relaunch(None, true)?;
     }
     result.map(|_| ())
 }
@@ -2008,7 +2015,7 @@ async fn run(mut cli: Cli, root: PathBuf) -> Result<()> {
 /// `/new` and `/resume`: start Owl again with the flags it was given, minus the ones that picked
 /// a session or named it and the first prompt, resuming `resume` if there is one. On Unix this
 /// replaces the running program, so it only returns when that failed.
-fn relaunch(resume: Option<String>) -> Result<()> {
+fn relaunch(resume: Option<String>, moved: bool) -> Result<()> {
     const WITH_VALUE: &[&str] = &[
         "--provider",
         "-m",
@@ -2027,6 +2034,13 @@ fn relaunch(resume: Option<String>) -> Result<()> {
     let mut keep: Vec<String> = vec![];
     let mut args = std::env::args().skip(1).peekable();
     while let Some(a) = args.next() {
+        // Moved to another folder: its own, not the old `-C` or `--worktree`.
+        if moved && matches!(a.as_str(), "-C" | "--cwd" | "--cd" | "--worktree") {
+            if args.peek().is_some_and(|n| !n.starts_with('-')) {
+                args.next();
+            }
+            continue;
+        }
         if SESSION.contains(&a.as_str()) || a.starts_with("--resume=") || a.starts_with("--name=") {
             continue;
         }

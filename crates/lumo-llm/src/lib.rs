@@ -235,6 +235,14 @@ pub trait Provider: Send + Sync {
     fn set_privacy_guard(&self, _on: bool) -> bool {
         false
     }
+    /// The thinking level now asked for (`off`, `low`, ...), when this provider sends one.
+    fn effort(&self) -> Option<String> {
+        None
+    }
+    /// Ask for this thinking level from now on. False when this provider has no such setting.
+    fn set_effort(&self, _level: &str) -> bool {
+        false
+    }
     fn stream(&self, request: ChatRequest) -> EventRx;
     /// The models this provider serves; empty when it can't say.
     fn models(&self) -> ModelsFuture {

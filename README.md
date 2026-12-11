@@ -93,6 +93,8 @@ Type `/` for the menu. It matches on letters from anywhere in the name (`/rsm` f
 | `/hooks` | List the hooks that run on events. |
 | `/diff` | Other name for `/review`. |
 | `/branch` | Other name for `/fork`. |
+| `/effort [level]` | How hard the model thinks (`off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`), from the next request on; recorded in the session. Same as `--effort`. Lumo's own model only thinks on or off. |
+| `/cd <folder>` | Work in another folder: Owl starts again there as a new session (this one stays in the list). |
 | `/add-dir [folder]` | Let the file tools use another folder besides the workspace, for this session. Without a folder it lists the ones added. |
 | `/trust [yes \| off]` | A project's `AGENTS.md`, memory, skills and prompt templates are read by the model as instructions, so Owl uses them only in folders you trusted. `/trust` shows what the folder has; `/trust yes` trusts it and reloads; `/trust off` takes it back. `lumo trust` does the same from the shell. `"trust": {"all_folders": true}` in `$LUMO_HOME/config.json` trusts every folder. Your home folder's own files are never held. |
 | `/sandbox [on \| off \| network on \| network off]` | Run every command the model starts inside the operating system's sandbox (bubblewrap on Linux; Seatbelt on macOS, untested): the disk is read-only except the project and the session's scratch folder, `.git` `.owl` `.lumo` `.claude` `.mcp.json` in the project stay read-only, `~/.ssh` `~/.gnupg` `~/.aws` and Owl's own folder are empty, and there is no network unless you allow it. If the sandbox can't start, commands don't run. Off by default. Does not cover the file tools, hooks, MCP servers, extensions or mods. |

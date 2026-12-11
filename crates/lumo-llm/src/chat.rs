@@ -57,7 +57,9 @@ pub struct ChatCompletions {
     extra_body: serde_json::Map<String, Value>,
     lumo: Option<LumoExtensions>,
     /// How much to think, as the user asked for it, and how this provider spells it.
-    effort: Option<(EffortStyle, String)>,
+    effort: Arc<std::sync::Mutex<Option<(EffortStyle, String)>>>,
+    /// How this provider spells a thinking level, so `/effort` can set one later (Owl).
+    effort_style: EffortStyle,
     /// Set once the provider refused the effort field: later requests leave it out.
     effort_refused: Arc<AtomicBool>,
 }
@@ -104,7 +106,8 @@ impl ChatCompletions {
             headers: Vec::new(),
             extra_body: serde_json::Map::new(),
             lumo: None,
-            effort: None,
+            effort: Arc::default(),
+            effort_style: EffortStyle::Never,
             effort_refused: Arc::default(),
         }
     }
@@ -118,7 +121,18 @@ impl ChatCompletions {
     /// `style` says. Without it nothing about thinking is sent, which every model accepts.
     pub fn with_effort(mut self, style: EffortStyle, level: &str) -> Self {
         let level = if level == "off" { "none" } else { level };
-        self.effort = (style != EffortStyle::Never).then(|| (style, level.to_string()));
+        self.effort_style = style;
+        // A new cell, so a clone made earlier isn't changed with it.
+        self.effort = Arc::new(std::sync::Mutex::new(
+            (style != EffortStyle::Never).then(|| (style, level.to_string())),
+        ));
+        self
+    }
+
+    /// How this provider spells a thinking level, without asking for one yet (Owl): `/effort`
+    /// can then set it in a session.
+    pub fn with_effort_style(mut self, style: EffortStyle) -> Self {
+        self.effort_style = style;
         self
     }
 
@@ -269,8 +283,12 @@ impl ChatCompletions {
                 obj.entry(k.clone()).or_insert_with(|| v.clone());
             }
             // The user's own `extra_body` wins over `--effort`.
-            if let Some((style, level)) = self
+            let asked = self
                 .effort
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone();
+            if let Some((style, level)) = asked
                 .as_ref()
                 .filter(|_| !lumo && !self.effort_refused.load(Ordering::Relaxed))
             {
@@ -298,6 +316,32 @@ impl Provider for ChatCompletions {
 
     fn encrypted(&self) -> bool {
         self.u2l()
+    }
+
+    fn effort(&self) -> Option<String> {
+        (self
+            .effort
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref())
+        .map(|(_, level)| {
+            if level == "none" {
+                "off".to_string()
+            } else {
+                level.clone()
+            }
+        })
+    }
+
+    fn set_effort(&self, level: &str) -> bool {
+        if self.effort_style == EffortStyle::Never || self.lumo.is_some() {
+            return false;
+        }
+        let level = if level == "off" { "none" } else { level };
+        *self.effort.lock().unwrap_or_else(|e| e.into_inner()) =
+            Some((self.effort_style, level.to_string()));
+        self.effort_refused.store(false, Ordering::Relaxed);
+        true
     }
 
     fn stream(&self, request: ChatRequest) -> EventRx {
@@ -378,7 +422,11 @@ impl ChatCompletions {
             // a model that never thinks). Say so, drop the field, and ask again once.
             let lower = body.to_ascii_lowercase();
             if matches!(status.as_u16(), 400 | 422)
-                && self.effort.is_some()
+                && self
+                    .effort
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .is_some()
                 && !self.effort_refused.swap(true, Ordering::Relaxed)
                 && ["reasoning", "effort", "thinking"]
                     .iter()
@@ -862,6 +910,33 @@ mod tests {
             own.build_body(&request(), None).unwrap()["reasoning_effort"],
             "low"
         );
+
+        // `/effort` sets it later, through the provider, for the requests that follow, and
+        // forgets an earlier refusal; a provider with no field refuses to take one.
+        let live = ChatCompletions::new("l", "https://x/v1", None)
+            .with_effort_style(EffortStyle::ReasoningEffort);
+        assert!(live.effort().is_none());
+        assert!(
+            live.build_body(&request(), None)
+                .unwrap()
+                .get("reasoning_effort")
+                .is_none()
+        );
+        let sent = live.clone();
+        assert!(Provider::set_effort(&live, "medium"));
+        assert_eq!(
+            sent.build_body(&request(), None).unwrap()["reasoning_effort"],
+            "medium",
+            "the running request path sees it"
+        );
+        assert!(Provider::set_effort(&live, "off"));
+        assert_eq!(live.effort().as_deref(), Some("off"));
+        assert_eq!(
+            live.build_body(&request(), None).unwrap()["reasoning_effort"],
+            "none"
+        );
+        let no_field = ChatCompletions::new("n", "https://x/v1", None);
+        assert!(!Provider::set_effort(&no_field, "high"));
 
         // Once the provider has refused the field, it is left out.
         let refused = plain.with_effort(EffortStyle::ReasoningEffort, "high");

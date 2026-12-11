@@ -469,6 +469,14 @@ impl Provider for PrivacyProvider {
         self.guard.ml
     }
 
+    fn effort(&self) -> Option<String> {
+        self.inner.effort()
+    }
+
+    fn set_effort(&self, level: &str) -> bool {
+        self.inner.set_effort(level)
+    }
+
     fn set_privacy_guard(&self, on: bool) -> bool {
         self.on.store(on, Ordering::Relaxed);
         if let Some(f) = &self.on_change {

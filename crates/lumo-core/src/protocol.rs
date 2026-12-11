@@ -153,6 +153,11 @@ pub enum Control {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         rewind: Option<usize>,
     },
+    /// How hard the model thinks from now on: `off`, `minimal`, `low`, `medium`, `high`,
+    /// `xhigh` or `max`.
+    SetEffort {
+        level: String,
+    },
     /// Branch into a read-only side chat: a question on the side that changes nothing and
     /// leaves the main conversation as it was.
     Side,
@@ -437,6 +442,12 @@ pub enum Event {
     },
     TerseChanged {
         terse: bool,
+    },
+    /// The thinking level was set (`/effort`). `sent` is whether the provider takes a level;
+    /// Lumo's own only thinks on or off, so there any level but `off` is on.
+    EffortChanged {
+        level: String,
+        sent: bool,
     },
     /// This is a side chat, branched from the session `parent` (`/side`), or (`None`) it isn't.
     SideChanged {
