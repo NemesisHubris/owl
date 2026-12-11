@@ -27,3 +27,28 @@ Owl keeps your own settings in one file: `$LUMO_HOME/config.json` (`~/.lumo/conf
 Other files in the same folder: `providers.json` (your own providers), `mcp.json` (MCP servers), `permissions.json` (what is allowed and blocked), `AGENTS.md` (instructions for every project), `memory.md`, and the `skills/` and `prompts/` folders.
 
 Environment variables win over the file where both exist (`LUMO_HOME`, `LUMO_SUBAGENT_MODEL`, `LUMO_AUTO_MODEL`, `OWL_SANDBOX`).
+
+## Every file Owl keeps
+
+All in `~/.lumo/` (or `$LUMO_HOME`) unless it says "in a project". A project's `.lumo/` folder can hold its own copy of some of them; a project can never switch off a protection your own file turns on.
+
+| File or folder | What it holds | Edit it? |
+|---|---|---|
+| `config.json` | Your settings: model, helper models, effort, starting mode, summarise threshold, context size, display, sandbox, plugins. The `/config` screen is the picture version. | Use `/config` |
+| `permissions.json` (also in a project) | Your allow, ask and deny rules for tools and commands. | Rarely; `a` at a prompt adds to it |
+| `privacy.json` (also in a project) | Whether the privacy guard is on, terms to always mask (`deny`), strings to leave alone (`allow`), the name-finding model choice. | `/privacy`, or by hand for `deny` |
+| `mcp.json` (also in a project) | The MCP servers you added. Secrets in it are `${secret:NAME}` references; the values are in your system keychain. | `/mcp` |
+| `providers.json` | Your own model providers (address, key variable, context size). | By hand, or `owl setup` |
+| `memory.md` (also in a project) | Notes Owl remembers for you and for the project. | `/memory <note>`, or by hand |
+| `hooks.json`, `skills/`, `plugins`, `extensions` | Things that run or add to Owl. Owl only reads them from your own folder, or from a project you trusted. | By hand |
+| `trusted.json` | The project folders you said to trust. | `/trust` |
+| `sessions/` | Your saved conversations, each a signed chain you can verify. | No |
+| `keys/` | The key that signs your sessions. Never share it. | No |
+| `models/` | The downloaded name-finding model for the privacy guard. | `owl privacy download-model` |
+| `command-usage.json` | How often you run each command, so the menu lists your favourites first. | No |
+| `run/` | One small file per open session, so sessions can see each other (`/peers`, `/dashboard`). | No |
+| `images/` | Pictures you pasted. | No |
+| `account.json`, `credentials.json` | Your sign-in, if you use one, and keys saved without a keychain. | No; `owl logout` removes them |
+| `update-check.json`, `telemetry.json` | Left by Lumo Code; Owl does not check for updates or send telemetry. | No |
+
+In a project (not in `~/.lumo`): `AGENTS.md` (instructions for the agent), `.lumo/skills/`, `.lumo/mcp.json`, `.lumo/permissions.json`, `.lumo/privacy.json`. Owl adds the personal ones of these to the repository's local exclude list so they are not committed by accident.
