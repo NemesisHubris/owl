@@ -25,6 +25,7 @@ mod plugin_zip;
 mod preferences;
 mod privacy;
 mod proton_mail;
+mod release_check;
 mod setup;
 mod telemetry;
 mod ui;
@@ -63,7 +64,7 @@ Examples:
   owl keys create ci --days 30      make an API key for LUMO_API_KEY
   owl plugin add github:org/repo    add a plugin (MCP servers, hooks, tools, skills)
   owl acp                           be the coding agent of an editor that speaks ACP, e.g. Zed
-  owl update                        (Owl never updates itself: rebuild it from its own source)
+  owl update --check                say whether a newer Owl release exists (Owl never updates itself)
   owl --yolo                        never ask before editing or running (also --dangerously-skip-permissions)
   owl --full-auto                   edit files without asking, still ask before commands
   owl --permission-mode plan        Claude Code's names for the modes: default, acceptEdits, plan, bypassPermissions

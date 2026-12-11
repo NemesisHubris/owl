@@ -46,7 +46,7 @@ beside each file. A pre-release is not what `releases/latest` points to, so name
 curl -fsSL https://raw.githubusercontent.com/NemesisHubris/owl/main/install.sh | OWL_VERSION=0.6.2-beta.1 sh
 ```
 
-On Windows, set `$env:OWL_VERSION = '0.6.2-beta.1'` before the `install.ps1` line. Owl never updates itself; install a newer
+On Windows, set `$env:OWL_VERSION = '0.6.2-beta.1'` before the `install.ps1` line. Owl never updates itself, but `owl update --check` says whether a newer release exists (and `"update_check": true` in `~/.lumo/config.json` makes a session say so once a day; off unless you set it); install a newer
 release the same way. Or build it yourself (below).
 
 ## Build and run

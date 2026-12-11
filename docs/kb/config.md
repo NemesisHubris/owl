@@ -55,6 +55,17 @@ shows a notice with the command that updates them instead.
 Builds from source, and runs with `LUMO_REF` or `LUMO_CODE_SSH`, don't check; use `lumo update`.
 `-p`/`--print` runs and `lumo acp` don't check either.
 
+**Owl:** the paragraphs above describe Lumo Code's updater, which Owl has switched off for good (it
+would replace Owl with Proton's release). Owl has its own, much smaller check. `owl update --check`
+asks GitHub, once, for the newest release of Owl and tells you whether it is newer than yours,
+with the install line to run. Setting `"update_check": true` in `~/.lumo/config.json` also makes an
+interactive session look once a day in the background and say so at the start when a newer release
+exists. It is off unless you set it, because the request shows your address to GitHub, and
+`LUMO_NO_UPDATE_CHECK=1` turns it off whatever the config says. It never downloads or installs
+anything: Owl's releases aren't signed, so installing stays with `install.sh`, which checks the
+file's checksum. A new beta of the version you already have isn't offered (the check compares
+version numbers only).
+
 ## Preferred model and provider
 
 `model` sets the preferred startup model, for example `lumo-max`.

@@ -614,9 +614,13 @@ fn walk_release(target: &Path, bin: &str) -> Result<Option<PathBuf>> {
 
 pub async fn run(opts: Options) -> Result<()> {
     if OWL_UPDATES_OFF {
+        if opts.check {
+            return crate::release_check::check_now().await;
+        }
         bail!(
             "Owl does not update itself: Proton's releases would replace Owl with Lumo Code. \
-             Rebuild Owl from its own source instead."
+             `owl update --check` says whether a newer Owl release exists; install it with the \
+             line it prints, or rebuild Owl from its own source."
         );
     }
     let exe = std::env::current_exe()?;
@@ -875,8 +879,9 @@ const OWL_UPDATES_OFF: bool = true;
 /// it's installing. Returns a notice for the session.
 pub async fn on_start(home: &Path) -> Option<String> {
     // Owl never checks for or installs Proton's releases: they would replace Owl with Lumo Code.
+    // Its own release check only tells you (and only if you turned it on).
     if OWL_UPDATES_OFF {
-        return None;
+        return crate::release_check::on_start(home).await;
     }
     let policy = policy(home);
     // Source builds track commits and LUMO_REF or SSH builds another channel; `lumo update`
