@@ -1,9 +1,10 @@
-//! A subagent opened from the agent bar: what it has done so far, a line to send it a message,
-//! and keys to stop it or close it. Esc goes back to the conversation. Owl addition.
+//! A subagent opened from the list under the prompt: what it has done so far, a box to send it a
+//! message (its task named on the box's top rule, as in Claude Code), and the same list of agents
+//! underneath, to move to another agent or back to the main one. Esc goes back. Owl addition.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use lumo_core::{AgentState, AgentStatus};
-use ratatui::style::{Modifier, Style};
+use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
 use crate::text::{sanitize, truncate, wrap_all};
@@ -20,6 +21,10 @@ pub enum Outcome {
     Close,
     /// A message for the agent.
     Say(String),
+    /// The list's cursor moves by this many rows (↑ and ↓).
+    Move(isize),
+    /// Enter on the list with nothing typed: the row the cursor is on.
+    Pick,
 }
 
 pub struct AgentView {
@@ -33,6 +38,8 @@ pub struct AgentView {
     lines: Vec<Line<'static>>,
     /// A line to show under the body: what the last key did.
     note: String,
+    /// Which row of the last drawing is which row of the list (0 is main), for clicks.
+    drawn: std::cell::RefCell<Vec<(usize, usize)>>,
 }
 
 impl AgentView {
@@ -44,7 +51,17 @@ impl AgentView {
             up: 0,
             lines,
             note: String::new(),
+            drawn: Default::default(),
         }
+    }
+
+    /// The list row (0 is main) drawn on panel row `row`, if one is.
+    pub fn select_row(&self, row: usize) -> Option<usize> {
+        self.drawn
+            .borrow()
+            .iter()
+            .find(|(r, _)| *r == row)
+            .map(|(_, i)| *i)
     }
 
     pub fn set_lines(&mut self, lines: Vec<Line<'static>>) {
@@ -71,8 +88,8 @@ impl AgentView {
             KeyCode::Char('s') if ctrl => return Outcome::Stop,
             KeyCode::Char('x') if ctrl => return Outcome::Close,
             KeyCode::Char('u') if ctrl => self.input.clear(),
-            KeyCode::Up => self.up += 1,
-            KeyCode::Down => self.up = self.up.saturating_sub(1),
+            KeyCode::Up => return Outcome::Move(-1),
+            KeyCode::Down => return Outcome::Move(1),
             KeyCode::PageUp => self.up += 10,
             KeyCode::PageDown => self.up = self.up.saturating_sub(10),
             KeyCode::End => self.up = 0,
@@ -82,6 +99,7 @@ impl AgentView {
                     self.input.clear();
                     return Outcome::Say(text);
                 }
+                return Outcome::Pick;
             }
             KeyCode::Backspace => {
                 self.input.pop();
@@ -94,8 +112,15 @@ impl AgentView {
         Outcome::Stay
     }
 
-    /// The panel `height` rows tall for the agent `status`.
-    pub fn render(&self, status: &AgentStatus, width: usize, height: usize) -> Vec<Line<'static>> {
+    /// The view `height` rows tall for the agent `status`: what it did, the box with its task on
+    /// the top rule, and `list` (the rows of the agent list, drawn by the app) under it.
+    pub fn render(
+        &self,
+        status: &AgentStatus,
+        width: usize,
+        height: usize,
+        list: Vec<(Option<usize>, Line<'static>)>,
+    ) -> Vec<Line<'static>> {
         let width = width.max(30);
         let height = height.max(8);
         let running = status.state == AgentState::Running;
@@ -105,33 +130,34 @@ impl AgentView {
             AgentState::Failed => ("failed", Style::default().fg(theme::err())),
             AgentState::Stopped => ("stopped", theme::muted()),
         };
-        let head = vec![
-            Line::styled("─".repeat(width), theme::accent()),
-            truncate(
-                Line::from(vec![
-                    Span::styled(sanitize(&status.name), theme::bold().fg(theme::ACCENT)),
-                    Span::styled(format!("  {state}"), style),
-                    Span::styled(
-                        format!(
-                            "  ·  {} tool call{} · {} tok  ·  {}",
-                            status.tool_calls,
-                            if status.tool_calls == 1 { "" } else { "s" },
-                            status.tokens,
-                            sanitize(&status.task)
-                        ),
-                        theme::muted(),
-                    ),
-                ]),
-                width,
+        // The box: a rule with the task on a tab at its right end, the line to type in, a rule.
+        let label = format!(
+            " {} ",
+            sanitize(&status.task)
+                .chars()
+                .take(width / 2)
+                .collect::<String>()
+        );
+        let fill = width.saturating_sub(label.chars().count() + 1);
+        let top = Line::from(vec![
+            Span::styled("─".repeat(fill), theme::accent()),
+            Span::styled(
+                label,
+                Style::default()
+                    .fg(ratatui::style::Color::Black)
+                    .bg(theme::ACCENT),
             ),
-        ];
-        let body = wrap_all(&self.lines, width.saturating_sub(2));
+            Span::styled("─", theme::accent()),
+        ]);
         let typed = if self.input.is_empty() {
             Span::styled(
                 if running {
-                    "tell this agent something…"
+                    format!("Message @{}…", sanitize(&status.name))
                 } else {
-                    "ask about its work (goes to the main agent, it is finished)…"
+                    format!(
+                        "Ask the main agent about @{}'s work…",
+                        sanitize(&status.name)
+                    )
                 },
                 theme::muted(),
             )
@@ -140,39 +166,61 @@ impl AgentView {
         };
         let input = truncate(
             Line::from(vec![
-                Span::styled("  ❯ ", theme::accent().add_modifier(Modifier::BOLD)),
+                Span::styled("› ", theme::bold().fg(theme::ACCENT)),
                 typed,
             ]),
             width,
         );
-        let keys = Line::styled(
-            if running {
-                "  enter sends · ctrl+s stops it · ctrl+x closes it · ↑↓ scroll · esc goes back"
-            } else {
-                "  enter sends · ctrl+x takes it off the bar · ↑↓ scroll · esc goes back"
-            },
-            theme::muted(),
-        );
+        let bottom = Line::styled("─".repeat(width), theme::accent());
+        let status_row = Line::from(vec![
+            Span::styled(format!("  {} {state}", sanitize(&status.name)), style),
+            Span::styled(
+                format!(
+                    "  ·  {} tool call{} · {} tok",
+                    status.tool_calls,
+                    if status.tool_calls == 1 { "" } else { "s" },
+                    status.tokens,
+                ),
+                theme::muted(),
+            ),
+        ]);
         let extra = usize::from(!self.note.is_empty());
-        let room = height.saturating_sub(head.len() + 2 + extra);
+        let fixed = 4 + list.len() + extra;
+        let room = height.saturating_sub(fixed);
+        let body = wrap_all(&self.lines, width.saturating_sub(2));
         let end = body
             .len()
             .saturating_sub(self.up.min(body.len().saturating_sub(1)));
         let start = end.saturating_sub(room);
-        let mut out = head;
+        let mut out: Vec<Line<'static>> = Vec::new();
         out.extend(body[start..end].iter().cloned().map(|l| {
             let mut spans = vec![Span::raw("  ")];
             spans.extend(l.spans);
             Line::from(spans)
         }));
+        // The transcript starts at the top and the screen is filled down to the box, as Claude
+        // Code's is.
+        while out.len() < room {
+            out.push(Line::default());
+        }
+        out.push(truncate(status_row, width));
         if !self.note.is_empty() {
             out.push(Line::styled(
                 format!("  {}", sanitize(&self.note)),
                 Style::default().fg(theme::warn()),
             ));
         }
+        out.push(top);
         out.push(input);
-        out.push(keys);
+        out.push(bottom);
+        let mut drawn = self.drawn.borrow_mut();
+        drawn.clear();
+        for (index, line) in list {
+            if let Some(i) = index {
+                drawn.push((out.len(), i));
+            }
+            out.push(line);
+        }
         out
     }
 }
@@ -199,9 +247,18 @@ mod tests {
             v.on_key(key(KeyCode::Enter, KeyModifiers::NONE)),
             Outcome::Say("look at b.rs".into())
         );
+        // Enter with nothing typed is the list's choice, ↑ ↓ move its cursor.
         assert_eq!(
             v.on_key(key(KeyCode::Enter, KeyModifiers::NONE)),
-            Outcome::Stay
+            Outcome::Pick
+        );
+        assert_eq!(
+            v.on_key(key(KeyCode::Down, KeyModifiers::NONE)),
+            Outcome::Move(1)
+        );
+        assert_eq!(
+            v.on_key(key(KeyCode::Up, KeyModifiers::NONE)),
+            Outcome::Move(-1)
         );
         assert_eq!(
             v.on_key(key(KeyCode::Char('s'), KeyModifiers::CONTROL)),

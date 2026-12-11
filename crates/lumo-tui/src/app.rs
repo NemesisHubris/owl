@@ -377,6 +377,9 @@ pub struct App {
     goal_interrupted: std::cell::Cell<bool>,
     /// A subagent opened from the agent bar.
     agent_view: Option<crate::agentview::AgentView>,
+    /// The cursor on the agent list under the prompt, when it has the keys: 0 is main, 1 the
+    /// first agent. In an open agent it is always set.
+    agent_cursor: Option<usize>,
     /// A session picked in the dashboard, for the main loop to put on the screen.
     pub(crate) switch_to: Option<String>,
     /// Notes are held back while the settings panel applies what you chose.
@@ -607,6 +610,7 @@ impl App {
             dashboard: None,
             btw: None,
             agent_view: None,
+            agent_cursor: None,
             goal: None,
             goal_interrupted: Default::default(),
             switch_to: None,
@@ -1344,6 +1348,13 @@ impl App {
     /// A click on row `row` (from the top rule) of the open panel: the row is chosen, as if it
     /// had been moved to and enter pressed.
     pub fn panel_click(&mut self, row: usize, col: usize) {
+        if let Some(v) = &self.agent_view {
+            if let Some(n) = v.select_row(row) {
+                self.agent_cursor = Some(n);
+                self.agent_view_outcome(crate::agentview::Outcome::Pick);
+            }
+            return;
+        }
         let hit = if let Some(e) = self.effort_panel.as_mut() {
             e.click(row, col)
         } else if let Some(rw) = self.rewind.as_mut() {
@@ -3906,6 +3917,9 @@ impl App {
             return;
         }
 
+        if self.agent_list_key(&k) {
+            return;
+        }
         if self.popup_key(&k) {
             return;
         }
@@ -5163,70 +5177,161 @@ impl App {
         });
     }
 
-    /// The agent bar: one row for each agent running or lately finished, under the conversation
-    /// and above the prompt. A click on a row opens what the agent did.
-    fn agent_bar(&mut self, width: usize) -> Vec<Line<'static>> {
+    /// The agent list under the prompt, as Claude Code draws it: a hint, `main`, then one row
+    /// for each agent running or lately finished with its task, time and tokens. `viewing` is
+    /// the agent whose own view is open (0-based), `None` for the main conversation. The index
+    /// with each row is its place in the list (0 is main), for a click.
+    fn agent_list(
+        &self,
+        width: usize,
+        viewing: Option<usize>,
+    ) -> Vec<(Option<usize>, Line<'static>)> {
         use lumo_core::AgentState::*;
-        self.expire_agents();
         if self.agents.is_empty() {
             return Vec::new();
         }
-        let spin = self.spinner();
-        let mut rows: Vec<Line<'static>> = Vec::new();
-        for r in self.agents.iter().take(BAR_ROWS) {
+        let cursor = self.agent_cursor;
+        let hint = if viewing.is_some() {
+            "  ↑/↓ to select · enter to view · ctrl+s stops it · ctrl+x closes it · pgup/pgdn scroll · esc back"
+        } else if cursor.is_some() {
+            "  ↑/↓ to select · enter to view · x to stop · esc to leave the list"
+        } else {
+            "  ↓ to manage agents · or click one"
+        };
+        let mut rows = vec![(None, Line::styled(hint, theme::muted()))];
+        let pointer = |on: bool| {
+            Span::styled(
+                if on { "❯ " } else { "  " },
+                theme::accent().add_modifier(Modifier::BOLD),
+            )
+        };
+        let marker = |here: bool| if here { "●" } else { "○" };
+        let selected = |on: bool| {
+            if on {
+                theme::bold().fg(theme::ACCENT)
+            } else {
+                Style::default()
+            }
+        };
+        rows.push((
+            Some(0),
+            Line::from(vec![
+                pointer(cursor == Some(0)),
+                Span::styled(
+                    format!("{} main", marker(viewing.is_none())),
+                    selected(cursor == Some(0) || (cursor.is_none() && viewing.is_none())),
+                ),
+            ]),
+        ));
+        for (i, r) in self.agents.iter().take(BAR_ROWS).enumerate() {
             let s = &r.status;
-            let (icon, style) = match s.state {
-                Running => (spin.to_string(), theme::accent()),
-                Done => ("✓".to_string(), Style::default().fg(theme::ok())),
-                Failed => ("✗".to_string(), Style::default().fg(theme::err())),
-                Stopped => ("■".to_string(), theme::muted()),
-            };
             let secs = r
                 .ended
                 .unwrap_or_else(Instant::now)
                 .duration_since(r.started)
                 .as_secs();
-            let calls = s.tool_calls;
-            let right = format!(
-                "{calls} tool{} · {} tok · {}",
-                if calls == 1 { "" } else { "s" },
-                tokens(s.tokens),
-                lumo_tools::human_elapsed(secs)
-            );
-            let left_room = width.saturating_sub(right.chars().count() + 4);
-            let mut left = format!("{}  {}", s.name, sanitize(&s.task));
-            if s.state == Running && !s.last.is_empty() {
-                left = format!("{left}  ↳ {}", sanitize(&s.last));
+            let time = lumo_tools::human_elapsed(secs);
+            let (word, state_style) = match s.state {
+                Running => (String::new(), Style::default()),
+                Done => ("done · ".to_string(), Style::default().fg(theme::ok())),
+                Failed => ("failed · ".to_string(), Style::default().fg(theme::err())),
+                Stopped => ("stopped · ".to_string(), theme::muted()),
+            };
+            let right = format!("{word}{time} · ↓ {} tokens", tokens(s.tokens));
+            let on = cursor == Some(i + 1);
+            let head = format!("{} {}  ", marker(viewing == Some(i)), s.name);
+            let room = width.saturating_sub(head.chars().count() + right.chars().count() + 4);
+            let mut task = sanitize(&s.task);
+            if s.state == Running && !s.last.is_empty() && task.chars().count() + 4 < room {
+                task = format!("{task}  ↳ {}", sanitize(&s.last));
             }
-            let left: String = left.chars().take(left_room.max(8)).collect();
+            let task: String = task.chars().take(room.max(8)).collect();
             let pad = width
-                .saturating_sub(left.chars().count() + right.chars().count() + 4)
+                .saturating_sub(
+                    2 + head.chars().count() + task.chars().count() + right.chars().count() + 2,
+                )
                 .max(1);
-            let (name, rest) = left.split_at(
-                left.char_indices()
-                    .nth(s.name.chars().count())
-                    .map_or(left.len(), |(i, _)| i),
-            );
-            rows.push(Line::from(vec![
-                Span::styled(format!(" {icon} "), style),
-                Span::styled(name.to_string(), theme::bold()),
-                Span::raw(rest.to_string()),
-                Span::raw(" ".repeat(pad)),
-                Span::styled(right, theme::muted()),
-            ]));
+            rows.push((
+                Some(i + 1),
+                Line::from(vec![
+                    pointer(on),
+                    Span::styled(head, selected(on || viewing == Some(i))),
+                    Span::styled(task, if on { selected(true) } else { Style::default() }),
+                    Span::raw(" ".repeat(pad)),
+                    Span::styled(
+                        right,
+                        if s.state == Running {
+                            theme::muted()
+                        } else {
+                            state_style
+                        },
+                    ),
+                ]),
+            ));
         }
         let more = self.agents.len().saturating_sub(BAR_ROWS);
         if more > 0 {
-            rows.push(Line::styled(
-                format!("   +{more} more · /agent N"),
-                theme::muted(),
+            rows.push((
+                None,
+                Line::styled(format!("    +{more} more · /agent N"), theme::muted()),
             ));
         }
-        rows.push(Line::styled(
-            "   click an agent, or /agent N, to see it, message it, stop it or close it",
-            theme::muted(),
-        ));
         rows
+    }
+
+    /// Keys for the agent list under the prompt. ↓ on an empty prompt gives it the keys; then
+    /// ↑ ↓ move, enter opens the agent (or stays on main), `x` stops it, esc or any other key
+    /// gives the keys back. `true` if the key was taken.
+    fn agent_list_key(&mut self, k: &KeyEvent) -> bool {
+        if self.agents.is_empty() {
+            self.agent_cursor = None;
+            return false;
+        }
+        let plain = k.modifiers.is_empty() || k.modifiers == KeyModifiers::SHIFT;
+        let rows = self.agents.len().min(BAR_ROWS);
+        let Some(c) = self.agent_cursor else {
+            if k.code == KeyCode::Down
+                && plain
+                && self.editor.text().is_empty()
+                && self.popup.is_none()
+                && self.pending.is_none()
+                && self.asking.is_none()
+            {
+                self.agent_cursor = Some(0);
+                return true;
+            }
+            return false;
+        };
+        match k.code {
+            KeyCode::Up if plain => self.agent_cursor = Some(c.saturating_sub(1)),
+            KeyCode::Down if plain => self.agent_cursor = Some((c + 1).min(rows)),
+            KeyCode::Enter if plain => {
+                self.agent_cursor = None;
+                if c > 0 {
+                    self.open_agent(c);
+                }
+            }
+            KeyCode::Char('x') if plain && c > 0 => {
+                let session = self
+                    .agents
+                    .get(c - 1)
+                    .and_then(|r| r.status.session.clone());
+                let running = self
+                    .agents
+                    .get(c - 1)
+                    .is_some_and(|r| r.status.state == lumo_core::AgentState::Running);
+                if running && session.as_deref().is_some_and(lumo_core::subagent::stop) {
+                    self.note("stopping the agent…");
+                }
+            }
+            KeyCode::Esc => self.agent_cursor = None,
+            _ => {
+                // Anything else is typing for the prompt.
+                self.agent_cursor = None;
+                return false;
+            }
+        }
+        true
     }
 
     /// Show what agent `n` of the bar did, from its own trace.
@@ -5240,6 +5345,7 @@ impl App {
         let (call, index) = (row.call.clone(), row.status.index);
         let lines = self.agent_lines(n - 1);
         self.agent_view = Some(crate::agentview::AgentView::new(call, index, lines));
+        self.agent_cursor = Some(n);
     }
 
     /// What agent `i` of the bar did, from its own trace, as lines.
@@ -5290,6 +5396,7 @@ impl App {
             .position(|r| r.call == v.call && r.status.index == v.index);
         let Some(i) = found else {
             self.agent_view = None;
+            self.agent_cursor = None;
             return;
         };
         let (session, running, name, task) = {
@@ -5303,7 +5410,23 @@ impl App {
         };
         match outcome {
             O::Stay => {}
-            O::Back => self.agent_view = None,
+            O::Back => {
+                self.agent_view = None;
+                self.agent_cursor = None;
+            }
+            O::Move(by) => {
+                let rows = self.agents.len().min(BAR_ROWS);
+                let at = self.agent_cursor.unwrap_or(i + 1) as isize + by;
+                self.agent_cursor = Some(at.clamp(0, rows as isize) as usize);
+            }
+            O::Pick => match self.agent_cursor {
+                Some(0) => {
+                    self.agent_view = None;
+                    self.agent_cursor = None;
+                }
+                Some(n) if n != i + 1 => self.open_agent(n),
+                _ => {}
+            },
             O::Stop => {
                 let done = running && session.as_deref().is_some_and(lumo_core::subagent::stop);
                 if let Some(v) = self.agent_view.as_mut() {
@@ -5320,6 +5443,7 @@ impl App {
                 }
                 self.agents.remove(i);
                 self.agent_view = None;
+                self.agent_cursor = None;
             }
             O::Say(text) => {
                 let sent = running
@@ -5334,6 +5458,7 @@ impl App {
                 } else {
                     // Finished: the main agent takes the question, with what the agent was for.
                     self.agent_view = None;
+                    self.agent_cursor = None;
                     self.submit_text(
                         format!(
                             "About the {name} agent that was asked \"{task}\" (it has finished; \
@@ -5606,7 +5731,16 @@ impl App {
                 .iter()
                 .find(|r| r.call == v.call && r.status.index == v.index)
         {
-            return Some(v.render(&row.status, width, h));
+            let viewing = self
+                .agents
+                .iter()
+                .position(|r| r.call == v.call && r.status.index == v.index);
+            return Some(v.render(
+                &row.status,
+                width,
+                height.saturating_sub(1).max(h),
+                self.agent_list(width, viewing),
+            ));
         }
         if let Some(b) = &self.btw {
             let waiting = if self.pending.is_some() {
@@ -6661,6 +6795,12 @@ impl App {
         // Owl: a list or the settings panel takes the prompt's place at the bottom, short enough
         // that the conversation stays in view above it.
         if let Some(rows) = self.panel_rows(width, height) {
+            // An open agent takes the whole screen, as in Claude Code.
+            let body = if self.agent_view.is_some() {
+                Vec::new()
+            } else {
+                body
+            };
             return Live {
                 body,
                 fold,
@@ -6749,11 +6889,7 @@ impl App {
                 .map(|l| truncate(l, width)),
         );
 
-        let agents_top = live.len();
-        let bar = self.agent_bar(width);
-        let agents_rows = bar.len();
-        live.extend(bar);
-
+        self.expire_agents();
         if self.mode == Mode::Yolo {
             live.push(truncate(
                 Line::from(vec![
@@ -6813,6 +6949,19 @@ impl App {
             live.extend(menu.unwrap_or_default());
         }
         live.push(self.status_line(width));
+        // The agent list, under the prompt and its status line as in Claude Code. The rows of
+        // the agents themselves are what a click opens.
+        let list = self.agent_list(width, None);
+        let agents_top = live.len()
+            + list
+                .iter()
+                .take_while(|(i, _)| i.is_none_or(|i| i == 0))
+                .count();
+        let agents_rows = list
+            .iter()
+            .filter(|(i, _)| i.is_some_and(|i| i > 0))
+            .count();
+        live.extend(list.into_iter().map(|(_, l)| truncate(l, width)));
         // Owl: a blank row under the status line in full screen, so it doesn't sit on the edge.
         if self.fullscreen {
             live.push(Line::default());

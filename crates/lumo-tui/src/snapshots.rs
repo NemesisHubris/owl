@@ -2673,17 +2673,47 @@ fn the_agent_bar_shows_each_agent_until_it_has_been_done_a_while_and_a_click_ope
         "{text}"
     );
     assert!(
-        text.contains("↳ fs_read src/main.rs") && text.contains("2 tools"),
+        text.contains("↳ fs_read src/main.rs") && text.contains("↓ 1.5k tokens"),
         "{text}"
     );
-    assert!(text.contains("click an agent"), "{text}");
-    // One finishes: its row stays, now with its final count, and no "↳" line.
+    assert!(
+        text.contains("↓ to manage agents") && text.contains("● main"),
+        "{text}"
+    );
+    // The list is under the prompt, as in Claude Code.
+    assert!(
+        text.find("ask Owl").unwrap() < text.find("● main").unwrap(),
+        "{text}"
+    );
+    // ↓ on the empty prompt gives the list the keys, ↓ again moves to the first agent, enter
+    // opens it: its task is on the box, and the list stays under it.
+    t.key(KeyCode::Down, KeyModifiers::NONE);
+    assert!(
+        at(&mut t).contains("↑/↓ to select · enter to view"),
+        "{}",
+        at(&mut t)
+    );
+    t.key(KeyCode::Down, KeyModifiers::NONE);
+    t.key(KeyCode::Enter, KeyModifiers::NONE);
+    let text = at(&mut t);
+    assert!(
+        text.contains("check part 1 ─")
+            && text.contains("Message @reviewer…")
+            && text.contains("○ main")
+            && text.contains("● reviewer  check part 1"),
+        "{text}"
+    );
+    // ↑ then enter on main goes back to the conversation.
+    t.key(KeyCode::Up, KeyModifiers::NONE);
+    t.key(KeyCode::Enter, KeyModifiers::NONE);
+    assert!(at(&mut t).contains("ask Owl"), "{}", at(&mut t));
+    // One finishes: its row stays, saying so, and no "↳" line.
     t.event(Event::AgentStatus {
         id: "call-1".into(),
         status: status(1, AgentState::Done, 3),
     });
     let text = at(&mut t);
-    assert!(text.contains("3 tools") && text.contains('✓'), "{text}");
+    assert!(text.contains("done ·"), "{text}");
     // The row numbers match what `/agent N` opens; one that doesn't exist says so.
     t.typ("/agent 9").key(KeyCode::Enter, KeyModifiers::NONE);
     assert!(t.text().contains("no agent 9 in the bar"), "{}", t.text());
