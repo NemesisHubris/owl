@@ -49,6 +49,8 @@ curl -fsSL https://raw.githubusercontent.com/NemesisHubris/owl/main/install.sh |
 On Windows, set `$env:OWL_VERSION = '0.6.2-beta.1'` before the `install.ps1` line. Owl never updates itself, but `owl update --check` says whether a newer release exists (and `"update_check": true` in `~/.lumo/config.json` makes a session say so once a day; off unless you set it); install a newer
 release the same way. Or build it yourself (below).
 
+Where things live: [ARCHITECTURE.md](ARCHITECTURE.md). Contributing: [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Build and run
 
 Build in a container, so the build scripts of the dependencies never run on your computer:

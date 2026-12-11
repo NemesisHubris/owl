@@ -247,3 +247,4 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - `/privacy report` (what the guard hid this session, by kind, never the values) and `/privacy deny list|add|remove` (the always-hidden words, kept in `privacy.json`).
 - New hook event `notification`: runs when Owl is waiting for you (an approval or a question), with `kind` and `message`, so a hook can send a desktop notification. It runs in the background and cannot answer or block. Claude Code's `Notification` name is accepted.
 - `owl update --check` says whether a newer Owl release exists and prints the install line; `"update_check": true` in `config.json` makes sessions look once a day. Off by default, only asks Owl's own releases page, never downloads or installs anything.
+- Added ARCHITECTURE.md (where Owl's additions live and the rules behind them) and CONTRIBUTING.md.
