@@ -156,6 +156,7 @@ instead of filling the conversation.
 |---|---|
 | ![Slash menu](docs/img/owl-menu.png) | ![Permission modes](docs/img/owl-mode.png) |
 | ![Settings](docs/img/owl-config.png) | ![Help](docs/img/owl-help.png) |
+| ![What fills the context window](docs/img/owl-context.png) | ![Importing from Claude Code, and vim keys in the prompt](docs/img/owl-import.png) |
 
 ### Auto permission mode
 
