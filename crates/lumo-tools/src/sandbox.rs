@@ -568,6 +568,7 @@ mod tests {
         assert_eq!(settings_in(home.path()).network, Network::On);
     }
 
+    #[cfg(unix)]
     #[test]
     fn bwrap_gets_a_read_only_disk_no_network_and_a_writable_project_with_protected_corners() {
         let root = tempfile::tempdir().unwrap();
@@ -632,6 +633,7 @@ mod tests {
         assert!(!a.iter().any(|x| x.ends_with("/.aws")), "{a:?}");
     }
 
+    #[cfg(unix)]
     #[test]
     fn the_seatbelt_profile_denies_writes_and_network_and_allows_the_project() {
         let root = tempfile::tempdir().unwrap();

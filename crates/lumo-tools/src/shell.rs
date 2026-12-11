@@ -924,6 +924,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[test]
     fn other_commands_run() {
         for c in [
@@ -1126,6 +1127,7 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     #[test]
     fn reading_and_searching_files_gets_a_note() {
         for (c, note) in [
@@ -1213,6 +1215,7 @@ mod tests {
         assert_eq!(cmds[1].words, ["echo", "done"]);
     }
 
+    #[cfg(unix)]
     #[test]
     fn scratch_targets_are_what_a_command_may_create() {
         let paths = |c: &str| -> Vec<String> {

@@ -1026,6 +1026,7 @@ mod tests {
         FsSearch.run(args, c).await
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn globs_starting_with_a_bang_leave_files_out() {
         let dir = tree();
@@ -1043,6 +1044,7 @@ mod tests {
         assert_eq!(o.summary, "2 files");
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn a_root_that_isnt_there_says_what_is() {
         let dir = tree();
@@ -1068,6 +1070,7 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn a_root_can_be_a_pattern() {
         let dir = tree();
@@ -1111,6 +1114,7 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn symbol_mode_lists_definitions_then_uses() {
         let dir = tempfile::tempdir().unwrap();
@@ -1167,6 +1171,7 @@ mod tests {
         assert!(o.content.contains("a.ts:5:   load() {}"), "{}", o.content);
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn outlines_a_file_and_a_directory() {
         let dir = tempfile::tempdir().unwrap();
@@ -1221,6 +1226,7 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn write_read_edit_search() {
         let dir = tempfile::tempdir().unwrap();
@@ -1378,6 +1384,7 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn scratch_files_work_but_are_not_workspace_changes() {
         let dir = tempfile::tempdir().unwrap();
