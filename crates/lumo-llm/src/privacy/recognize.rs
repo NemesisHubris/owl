@@ -504,12 +504,8 @@ mod tests {
     #[test]
     fn more_key_formats_are_found() {
         let p = Patterns::new(&[]);
-        let key = |prefix: &str, n: usize| {
-            format!(
-                "{prefix}{}",
-                "aB3dE5gH7j".repeat(n / 10 + 1)[..n].to_string()
-            )
-        };
+        let key =
+            |prefix: &str, n: usize| format!("{prefix}{}", &"aB3dE5gH7j".repeat(n / 10 + 1)[..n]);
         for secret in [
             key("xai-", 60),
             key("gsk_", 52),
