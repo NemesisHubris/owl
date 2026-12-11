@@ -1770,7 +1770,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_guided_setup_offers_goals_and_connects_only_catalog_servers() {
+    async fn the_guided_setup_offers_goals_and_connects_no_ready_made_servers() {
         let home = lumo_tools::testing::test_home();
         let root = tempfile::tempdir().unwrap();
         // SAFETY: test_home holds the environment lock.
@@ -1801,12 +1801,9 @@ mod tests {
         };
         assert_eq!(goal("errors").unwrap()["kind"], "problems");
         assert_eq!(goal("reviews").unwrap()["web"], "app_store");
-        let sentry = (v["connectors"].as_array().unwrap().iter())
-            .find(|c| c["id"] == "sentry")
-            .unwrap();
-        assert_eq!(
-            (sentry["server"].as_str(), sentry["added"].as_bool()),
-            (Some("sentry"), Some(false))
+        assert!(
+            v["connectors"].as_array().unwrap().is_empty(),
+            "no ready-made servers are offered"
         );
         assert!(
             !v["connectors"]

@@ -257,18 +257,30 @@ pub const LAST: &[&str] = &["/clear", "/exit"];
 /// `LAST`.
 /// How many times each command has been run, kept by the app: the commands used most come first
 /// in the menu and in `/help`. Owl addition.
+#[cfg(not(test))]
 static USAGE: std::sync::RwLock<Vec<(String, u32)>> = std::sync::RwLock::new(Vec::new());
 
+#[cfg(test)]
+thread_local! {
+    // Each test has a thread of its own, so one test's counts never reorder another's menu.
+    static USAGE: std::cell::RefCell<Vec<(String, u32)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 pub fn set_usage(counts: Vec<(String, u32)>) {
+    #[cfg(not(test))]
     if let Ok(mut u) = USAGE.write() {
         *u = counts;
     }
+    #[cfg(test)]
+    USAGE.with(|u| *u.borrow_mut() = counts);
 }
 
 fn used(name: &str) -> u32 {
-    USAGE
-        .read()
-        .ok()
+    #[cfg(not(test))]
+    let counts = USAGE.read().ok().map(|u| u.clone());
+    #[cfg(test)]
+    let counts = Some(USAGE.with(|u| u.borrow().clone()));
+    counts
         .and_then(|u| u.iter().find(|(n, _)| n == name).map(|(_, c)| *c))
         .unwrap_or(0)
 }

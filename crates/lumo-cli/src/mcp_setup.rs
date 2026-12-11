@@ -1,6 +1,5 @@
 //! Setting MCP servers up: `lumo mcp add`, `remove`, `enable` and `disable`, and `/mcp` in the
-//! UI. A server is one of the connectors in `lumo_connectors`' catalog, or one of the user's
-//! own given by URL or command. Adding one writes it to `mcp.json`, keeps what's secret in the
+//! UI. A server is one of the user's own, given by URL or command. Adding one writes it to `mcp.json`, keeps what's secret in the
 //! keychain (as `${secret:KEY}` in the file), connects, and signs in in the browser if the
 //! server asks.
 
@@ -8,7 +7,6 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use lumo_connectors::{CatalogEntry, ConnectorCategory, McpAuth, McpSetup};
 use lumo_core::context::Scope;
 use lumo_core::mcp::{Auth, Origin, Server, Transport};
 use lumo_mcp::{ConnectError, Connection, Options};
@@ -17,18 +15,6 @@ use serde_json::{Value, json};
 
 /// The preset for a server of the user's own.
 pub const CUSTOM: &str = "custom";
-
-fn category(c: ConnectorCategory) -> &'static str {
-    match c {
-        ConnectorCategory::Communication => "Communication",
-        ConnectorCategory::Productivity => "Work",
-        ConnectorCategory::Developer => "Developer tools",
-        ConnectorCategory::Storage => "Files",
-        ConnectorCategory::Design => "Design",
-        ConnectorCategory::Meetings => "Meetings",
-        ConnectorCategory::Platform => "Other",
-    }
-}
 
 fn field(key: &str, label: &str, hint: &str) -> Field {
     Field {
@@ -50,42 +36,6 @@ fn scope_field() -> Field {
         ],
         ..field("scope", "Use it in", "")
     }
-}
-
-fn fields(setup: &McpSetup) -> Vec<Field> {
-    let mut out = vec![];
-    match setup {
-        McpSetup::Http { regions, auth, .. } => {
-            if !regions.is_empty() {
-                out.push(Field {
-                    choices: (regions.iter())
-                        .map(|(u, l)| (u.to_string(), l.to_string()))
-                        .collect(),
-                    ..field("url", "Region", "")
-                });
-            }
-            if let McpAuth::Header { label, hint, .. } = auth {
-                out.push(Field {
-                    secret: true,
-                    ..field("token", label, hint)
-                });
-            }
-        }
-        McpSetup::Stdio { inputs, .. } => {
-            for i in *inputs {
-                out.push(Field {
-                    secret: i.secret,
-                    default: i.default.unwrap_or_default().into(),
-                    choices: (i.choices.iter())
-                        .map(|c| (c.to_string(), c.to_string()))
-                        .collect(),
-                    ..field(i.env, i.label, i.hint)
-                });
-            }
-        }
-    }
-    out.push(scope_field());
-    out
 }
 
 fn custom_fields() -> Vec<Field> {
@@ -127,48 +77,17 @@ fn custom_fields() -> Vec<Field> {
     ]
 }
 
-/// What can be added: the catalog's connectors by category, then a server of the user's own.
-pub fn presets(root: &Path) -> Vec<Preset> {
-    let have = configured_names(root);
-    let mut out: Vec<Preset> = lumo_connectors::mcp_catalog()
-        .map(|(e, setup)| Preset {
-            id: e.id.into(),
-            name: e.name.into(),
-            description: e.description.into(),
-            category: category(e.category).into(),
-            requires: e.requires.into(),
-            added: have.contains(&e.server_name()),
-            fields: fields(setup),
-        })
-        .collect();
-    let order = |c: &str| {
-        [
-            "Communication",
-            "Work",
-            "Developer tools",
-            "Files",
-            "Design",
-        ]
-        .iter()
-        .position(|o| *o == c)
-        .unwrap_or(9)
-    };
-    out.sort_by_key(|p| order(&p.category));
-    out.push(Preset {
+/// What can be added: a server of the user's own, by URL or command. Owl keeps no list of
+/// ready-made servers, so there is nothing of that kind to keep up to date.
+pub fn presets(_root: &Path) -> Vec<Preset> {
+    vec![Preset {
         id: CUSTOM.into(),
         name: "Another server".into(),
         description: "any MCP server, by its URL or the command that starts it".into(),
         category: "Your own".into(),
         fields: custom_fields(),
         ..Default::default()
-    });
-    out
-}
-
-fn configured_names(root: &Path) -> Vec<String> {
-    let cx = lumo_core::context::discover(root);
-    let (servers, _) = crate::mcp::servers(&cx, crate::mcp::user_id().as_deref());
-    servers.into_iter().map(|s| s.name).collect()
+    }]
 }
 
 /// A server to add.
@@ -181,9 +100,6 @@ pub struct Plan {
     /// `(key, value)` for the keychain, as `${secret:key}` in the entry.
     pub secrets: Vec<(String, String)>,
     pub project: bool,
-    pub proton_mail: bool,
-    /// From the catalog, rather than given by URL or command.
-    pub catalog: bool,
 }
 
 fn value<'a>(values: &'a BTreeMap<String, String>, f: &'a Field) -> &'a str {
@@ -218,97 +134,12 @@ fn filled(
 
 /// Work out what to add for preset `id` with `values` filled in.
 pub fn plan(id: &str, values: &BTreeMap<String, String>) -> Result<Plan, String> {
-    if id == CUSTOM {
-        return custom_plan(&filled(&custom_fields(), values)?, values);
+    if id != CUSTOM {
+        return Err(format!(
+            "no ready-made server `{id}`: give the server's URL or the command that starts it"
+        ));
     }
-    let missing = || format!("no connector `{id}`; `lumo mcp add` lists them");
-    let entry = lumo_connectors::catalog_item(id).ok_or_else(missing)?;
-    let setup = entry.mcp.as_ref().ok_or_else(missing)?;
-    let v = filled(&fields(setup), values)?;
-    let (config, secrets) = preset_entry(setup, &v);
-    Ok(Plan {
-        name: entry.server_name(),
-        display_name: entry.name.into(),
-        entry: config,
-        secrets,
-        project: v["scope"] == "project",
-        proton_mail: entry.id == "proton_mail",
-        catalog: true,
-    })
-}
-
-fn preset_entry(setup: &McpSetup, v: &BTreeMap<String, String>) -> (Value, Vec<(String, String)>) {
-    match setup {
-        McpSetup::Http { url, auth, .. } => {
-            let url = v.get("url").map_or(*url, String::as_str);
-            let mut e = json!({ "url": url });
-            let mut secrets = vec![];
-            match auth {
-                McpAuth::None => {}
-                McpAuth::Oauth {
-                    client_id,
-                    scopes,
-                    resource,
-                    redirect_port,
-                    redirect_uri,
-                    authorize_params,
-                } => {
-                    let mut o = serde_json::Map::new();
-                    if let Some(c) = client_id {
-                        o.insert("clientId".into(), json!(c));
-                    }
-                    if !scopes.is_empty() {
-                        o.insert("scopes".into(), json!(scopes));
-                    }
-                    if let Some(r) = resource {
-                        o.insert("resource".into(), json!(r));
-                    }
-                    if let Some(p) = redirect_port {
-                        o.insert("redirectPort".into(), json!(p));
-                    }
-                    if let Some(u) = redirect_uri {
-                        o.insert("redirectUri".into(), json!(u));
-                    }
-                    if !authorize_params.is_empty() {
-                        let p: serde_json::Map<String, Value> = (authorize_params.iter())
-                            .map(|(k, v)| (k.to_string(), json!(v)))
-                            .collect();
-                        o.insert("authorizeParams".into(), Value::Object(p));
-                    }
-                    if !o.is_empty() {
-                        e["oauth"] = Value::Object(o);
-                    }
-                }
-                McpAuth::Header { header, prefix, .. } => {
-                    e["headers"] = json!({ *header: format!("{prefix}${{secret:token}}") });
-                    secrets.push(("token".into(), v["token"].clone()));
-                }
-            }
-            (e, secrets)
-        }
-        McpSetup::Stdio {
-            command,
-            args,
-            inputs,
-        } => {
-            let mut env = serde_json::Map::new();
-            let mut secrets = vec![];
-            for i in *inputs {
-                let value = v[i.env].clone();
-                if i.secret {
-                    env.insert(i.env.into(), json!(format!("${{secret:{}}}", i.env)));
-                    secrets.push((i.env.to_string(), value));
-                } else {
-                    env.insert(i.env.into(), json!(value));
-                }
-            }
-            let mut e = json!({ "command": command, "args": args });
-            if !env.is_empty() {
-                e["env"] = Value::Object(env);
-            }
-            (e, secrets)
-        }
-    }
+    custom_plan(&filled(&custom_fields(), values)?, values)
 }
 
 /// Whether an environment variable or header holds something secret.
@@ -464,8 +295,6 @@ fn custom_plan(
         entry,
         secrets,
         project: v["scope"] == "project",
-        proton_mail: false,
-        catalog: false,
     })
 }
 
@@ -556,22 +385,6 @@ pub async fn apply(
     browser: bool,
     usage: &lumo_telemetry::Telemetry,
 ) -> Result<String, String> {
-    if plan.proton_mail {
-        let vars: BTreeMap<String, String> = plan
-            .entry
-            .get("env")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-            .map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string()))
-            .chain(plan.secrets.iter().cloned())
-            .collect();
-        let config = crate::proton_mail::Config::from_vars(|k| vars.get(k).cloned())?;
-        say("Checking Proton Mail Bridge…".into());
-        crate::proton_mail::check(&config)
-            .await
-            .map_err(|e| format!("Bridge didn't take these settings: {e}"))?;
-    }
     let path = config_path(root, plan.project);
     let trusted_before = !path.exists() || lumo_core::trust::is_trusted(&path);
     let scope = if plan.project {
@@ -619,7 +432,7 @@ pub async fn apply(
     let added = |connected: bool| {
         usage.send(lumo_telemetry::Event::ConnectorAdded(
             lumo_telemetry::ConnectorAdded {
-                kind: if plan.catalog { "catalog" } else { "custom" },
+                kind: "custom",
                 transport: if plan.entry.get("url").is_some() {
                     "http"
                 } else {
@@ -996,13 +809,6 @@ impl Connectors for UiConnectors {
     }
 }
 
-/// The catalog entry for `id` or its server name (`proton-mail` as well as `proton_mail`).
-pub fn catalog_entry(id: &str) -> Option<&'static CatalogEntry> {
-    lumo_connectors::mcp_catalog()
-        .map(|(e, _)| e)
-        .find(|e| e.id == id || e.server_name() == id)
-}
-
 #[cfg(test)]
 mod tests {
     #[test]
@@ -1027,104 +833,12 @@ mod tests {
     }
 
     #[test]
-    fn zendesk_can_be_set_up_from_the_picker() {
+    fn there_are_no_ready_made_servers() {
         let root = tempfile::tempdir().unwrap();
         let p = presets(root.path());
-        let z = p
-            .iter()
-            .find(|p| p.id == "zendesk")
-            .expect("zendesk is offered");
-        assert_eq!(z.category, "Work");
-        assert!(z.fields.iter().any(|f| f.key == "ZENDESK_SUBDOMAIN"));
-        let plan = plan(
-            "zendesk",
-            &values(&[("ZENDESK_SUBDOMAIN", "acme"), ("scope", "user")]),
-        )
-        .unwrap();
-        assert_eq!(plan.name, "zendesk");
-        assert_eq!(plan.entry["env"]["ZENDESK_SUBDOMAIN"], "acme");
-        assert!(plan.catalog, "telemetry says catalog, not zendesk");
-    }
-
-    #[test]
-    fn slack_signs_in_with_the_lumo_slack_app_on_its_redirect() {
-        let p = plan("slack", &values(&[])).unwrap();
-        assert_eq!(p.name, "slack");
-        assert_eq!(p.entry["url"], "https://mcp.slack.com/mcp");
-        assert_eq!(p.entry["oauth"]["clientId"], "3465148148.12342856719909");
-        assert_eq!(
-            p.entry["oauth"]["redirectUri"],
-            "proton-lumo://oauth/callback"
-        );
-        assert!(p.entry["oauth"].get("redirectPort").is_none());
-        assert!(!p.project && p.secrets.is_empty());
-        let l = lumo_core::mcp::parse(
-            json!({"mcpServers": {"slack": p.entry}}),
-            Path::new("mcp.json"),
-            Scope::User,
-            &|_| None,
-        );
-        assert!(matches!(
-            &l.servers[0].transport,
-            Transport::Http { auth: Auth::Oauth { redirect_uri: Some(u), scopes, .. }, .. }
-                if u == "proton-lumo://oauth/callback" && scopes.contains(&"chat:write".to_string())
-        ));
-    }
-
-    #[test]
-    fn registering_servers_need_nothing_and_tokens_go_to_the_keychain() {
-        let p = plan("atlassian", &values(&[("scope", "project")])).unwrap();
-        assert_eq!(p.entry, json!({"url": "https://mcp.atlassian.com/v2/mcp"}));
-        assert!(p.project);
-
-        assert!(
-            plan("github", &values(&[]))
-                .unwrap_err()
-                .contains("Personal access token")
-        );
-        let p = plan("github", &values(&[("token", " ghp_x ")])).unwrap();
-        assert_eq!(
-            p.entry["headers"]["Authorization"],
-            "Bearer ${secret:token}"
-        );
-        assert_eq!(p.secrets, [("token".to_string(), "ghp_x".to_string())]);
-
-        let p = plan(
-            "datadog",
-            &values(&[("url", "https://mcp.datadoghq.eu/v1/mcp")]),
-        )
-        .unwrap();
-        assert_eq!(p.entry["url"], "https://mcp.datadoghq.eu/v1/mcp");
-        assert!(plan("datadog", &values(&[("url", "https://evil.example/mcp")])).is_err());
-    }
-
-    #[test]
-    fn proton_mail_runs_lumo_with_bridges_password_in_the_keychain() {
-        let p = plan(
-            "proton_mail",
-            &values(&[
-                ("BRIDGE_USERNAME", "me@proton.me"),
-                ("BRIDGE_PASSWORD", "pw"),
-                ("BRIDGE_SMTP_SECURITY", "ssl"),
-            ]),
-        )
-        .unwrap();
-        assert_eq!(p.name, "proton-mail");
-        assert!(p.proton_mail);
-        assert_eq!(p.entry["command"], "lumo");
-        assert_eq!(p.entry["args"], json!(["mcp", "serve", "proton-mail"]));
-        assert_eq!(
-            p.entry["env"]["BRIDGE_PASSWORD"],
-            "${secret:BRIDGE_PASSWORD}"
-        );
-        assert_eq!(p.entry["env"]["BRIDGE_IMAP_PORT"], "1143");
-        assert_eq!(p.entry["env"]["BRIDGE_IMAP_SECURITY"], "starttls");
-        assert_eq!(p.entry["env"]["BRIDGE_SMTP_SECURITY"], "ssl");
-        assert_eq!(
-            p.secrets,
-            [("BRIDGE_PASSWORD".to_string(), "pw".to_string())]
-        );
-        assert!(!p.entry.to_string().contains("\"pw\""));
+        assert_eq!(p.len(), 1);
+        assert_eq!(p[0].id, CUSTOM);
+        assert!(plan("slack", &values(&[])).is_err());
     }
 
     #[test]
@@ -1184,7 +898,6 @@ mod tests {
         .unwrap();
         assert_eq!(p.entry["headers"]["Authorization"], "Bearer ${API_TOKEN}");
         assert!(p.secrets.is_empty(), "a reference stays a reference");
-        assert!(!p.catalog, "telemetry says custom");
 
         assert!(plan(CUSTOM, &values(&[])).is_err());
         assert!(plan(CUSTOM, &values(&[("target", "x"), ("name", "a b")])).is_err());

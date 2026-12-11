@@ -227,11 +227,26 @@ impl Panel {
 
     /// The list of servers to add, already searched for `filter` (`/mcp add zendesk`).
     pub fn adding_for(mut self, filter: &str) -> Self {
-        self.view = View::Catalog {
-            at: 0,
-            filter: filter.trim().to_lowercase(),
+        self.view = match self.presets.as_slice() {
+            [_] => self.to_add(),
+            _ => View::Catalog {
+                at: 0,
+                filter: filter.trim().to_lowercase(),
+            },
         };
         self
+    }
+
+    /// Where "add a server" starts: the form when there is only one kind of server to add (a
+    /// server of your own), otherwise the list of kinds.
+    fn to_add(&self) -> View {
+        match self.presets.as_slice() {
+            [only] => View::Form(Form::new(only.clone())),
+            _ => View::Catalog {
+                at: 0,
+                filter: String::new(),
+            },
+        }
     }
 
     fn refresh(&mut self) {
@@ -389,12 +404,7 @@ impl Panel {
                     KeyCode::Esc | KeyCode::Char('q') => return Outcome::Close,
                     KeyCode::Up | KeyCode::Char('k') => self.at = self.at.saturating_sub(1),
                     KeyCode::Down | KeyCode::Char('j') => self.at = (self.at + 1).min(n),
-                    KeyCode::Char('a') | KeyCode::Char('+') => {
-                        self.view = View::Catalog {
-                            at: 0,
-                            filter: String::new(),
-                        }
-                    }
+                    KeyCode::Char('a') | KeyCode::Char('+') => self.view = self.to_add(),
                     KeyCode::Char('r') => self.refresh(),
                     KeyCode::Enter => match self.rows.as_ref().and_then(|r| r.get(self.at)) {
                         Some(r) => {
@@ -404,12 +414,7 @@ impl Panel {
                                 confirm: false,
                             }
                         }
-                        None if self.at >= n => {
-                            self.view = View::Catalog {
-                                at: 0,
-                                filter: String::new(),
-                            }
-                        }
+                        None if self.at >= n => self.view = self.to_add(),
                         None => {}
                     },
                     _ => {}
@@ -484,9 +489,13 @@ impl Panel {
                     .is_some_and(|x| !x.choices.is_empty());
                 match k.code {
                     KeyCode::Esc => {
-                        self.view = View::Catalog {
-                            at: 0,
-                            filter: String::new(),
+                        self.view = if self.presets.len() == 1 {
+                            View::List
+                        } else {
+                            View::Catalog {
+                                at: 0,
+                                filter: String::new(),
+                            }
                         }
                     }
                     KeyCode::Up | KeyCode::BackTab => f.at = f.at.saturating_sub(1),

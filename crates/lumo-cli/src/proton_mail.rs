@@ -109,24 +109,6 @@ impl Config {
     }
 }
 
-/// Whether Bridge takes these settings: signs in over IMAP and reaches SMTP.
-pub async fn check(config: &Config) -> Result<(), String> {
-    let mut session = connect_imap(config).await?;
-    timeout(IO_TIMEOUT, session.noop())
-        .await
-        .map_err(|_| format!("IMAP didn't answer in time. {}", security_hint("IMAP")))?
-        .map_err(|e| connection_error("IMAP", &e.to_string()))?;
-    let _ = timeout(IO_TIMEOUT, session.logout()).await;
-    let ok = timeout(IO_TIMEOUT, smtp(config)?.test_connection())
-        .await
-        .map_err(|_| format!("SMTP didn't answer in time. {}", security_hint("SMTP")))?
-        .map_err(|e| connection_error("SMTP", &e.to_string()))?;
-    if !ok {
-        return Err("SMTP didn't answer as it should".into());
-    }
-    Ok(())
-}
-
 // ---------------------------------------------------------------- the MCP server
 
 const INSTRUCTIONS: &str = "Proton Mail, through Proton Mail Bridge on this machine. Messages are \

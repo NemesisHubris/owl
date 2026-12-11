@@ -358,40 +358,9 @@ fn ask(f: &lumo_tui::connectors::Field) -> Result<String> {
     }
 }
 
-/// The wizard's list of connectors: which one to add.
-fn pick(root: &Path) -> Result<lumo_tui::connectors::Preset> {
-    let presets = crate::mcp_setup::presets(root);
-    eprintln!("Connect an MCP server to Lumo Code\n");
-    let mut category = "";
-    for (i, p) in presets.iter().enumerate() {
-        if p.category != category {
-            category = &p.category;
-            eprintln!("{category}");
-        }
-        let added = if p.added { "  (added)" } else { "" };
-        eprintln!("  {:>2}  {:<16} {}{added}", i + 1, p.name, p.description);
-    }
-    eprintln!();
-    loop {
-        let a = prompt("Which one? (number or name) ")?;
-        let a = a.to_ascii_lowercase();
-        let found = match a.parse::<usize>() {
-            Ok(n) if (1..=presets.len()).contains(&n) => Some(&presets[n - 1]),
-            _ => presets
-                .iter()
-                .find(|p| p.name.to_ascii_lowercase() == a || p.id == a.replace('-', "_")),
-        };
-        match found {
-            Some(p) => return Ok(p.clone()),
-            None if a.is_empty() => {}
-            None => eprintln!("No connector `{a}`."),
-        }
-    }
-}
-
 /// `lumo mcp add`: connect a server, asking for what's missing.
 pub async fn add(root: &Path, mut a: AddArgs) -> Result<()> {
-    use crate::mcp_setup::{CUSTOM, catalog_entry};
+    use crate::mcp_setup::CUSTOM;
     use std::io::IsTerminal;
     if let Some(url) = a.target.first()
         && (url.starts_with("https://") || url.starts_with("http://"))
@@ -416,22 +385,16 @@ pub async fn add(root: &Path, mut a: AddArgs) -> Result<()> {
     let full_wizard = a.name.is_none();
     let preset = match (&a.name, a.target.is_empty()) {
         (None, _) if !interactive => bail!(
-            "say what to add: `lumo mcp add slack`, `lumo mcp add <name> <url>` or \
-             `lumo mcp add <name> -- <command>`"
+            "say what to add: `lumo mcp add <name> <url>` or `lumo mcp add <name> -- <command>`"
         ),
-        (None, _) => pick(root)?,
-        (Some(n), true) if catalog_entry(n).is_some() => {
-            let preset = catalog_entry(n)
-                .and_then(|e| (crate::mcp_setup::presets(root).into_iter()).find(|p| p.id == e.id));
-            preset.ok_or_else(|| anyhow::anyhow!("connector `{n}` has no MCP server to add"))?
-        }
+        (None, _) => custom(root),
         (Some(n), true) if n.starts_with("https://") || n.starts_with("http://") => {
             values.insert("target".to_string(), n.clone());
             custom(root)
         }
         (Some(n), true) => bail!(
-            "no connector `{n}` (`lumo mcp add` lists them); for a server of your own, give its \
-             URL or command: `lumo mcp add {n} https://…/mcp` or `lumo mcp add {n} -- <command>`"
+            "give the server's URL or the command that starts it: `lumo mcp add {n} https://…/mcp` \
+             or `lumo mcp add {n} -- <command>`"
         ),
         (Some(n), false) => {
             values.insert("name".to_string(), n.clone());
