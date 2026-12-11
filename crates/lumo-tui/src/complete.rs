@@ -60,7 +60,7 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     (
         "/goal",
         "<goal>",
-        "work toward a goal and check it before finishing",
+        "work toward a goal; a review after each turn says if it is met",
     ),
     ("/recap", "", "a short recap of this session"),
     ("/release-notes", "", "what changed in Owl, newest first"),

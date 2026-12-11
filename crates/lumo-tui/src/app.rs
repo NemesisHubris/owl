@@ -371,6 +371,10 @@ pub struct App {
     dashboard: Option<crate::dashboard::Dashboard>,
     /// The `/btw` side-question panel, while it is open.
     btw: Option<crate::btw::Btw>,
+    /// The goal being worked on (`/goal`), until a review says it is met.
+    goal: Option<crate::goal::Goal>,
+    /// The turn was stopped by the user since the last one ended: the goal is paused.
+    goal_interrupted: std::cell::Cell<bool>,
     /// A subagent opened from the agent bar.
     agent_view: Option<crate::agentview::AgentView>,
     /// A session picked in the dashboard, for the main loop to put on the screen.
@@ -597,6 +601,8 @@ impl App {
             dashboard: None,
             btw: None,
             agent_view: None,
+            goal: None,
+            goal_interrupted: Default::default(),
             switch_to: None,
             quiet: false,
             command_counts: Vec::new(),
@@ -1399,6 +1405,9 @@ impl App {
     }
 
     fn send(&self, c: Control) {
+        if matches!(c, Control::Interrupt) {
+            self.goal_interrupted.set(self.goal.is_some());
+        }
         let _ = self.tx.send(c);
     }
 
@@ -2511,6 +2520,7 @@ impl App {
                 let shown = Self::prompt_label(&text)
                     .map(str::to_string)
                     .or_else(|| lumo_core::foreign::handoff_label(&text))
+                    .or_else(|| Self::goal_label(&text))
                     .unwrap_or(text);
                 self.commit(Kind::Other, Self::user_block(&shown, steer));
             }
@@ -2887,6 +2897,18 @@ impl App {
                     self.error(&format!("couldn't put back {}: {why}", sanitize(&path)));
                 }
             }
+            Event::BtwText { id, delta } if id == crate::goal::JUDGE_ID => {
+                if let Some(r) = self.goal.as_mut().and_then(|g| g.reply.as_mut()) {
+                    r.push_str(&delta);
+                }
+            }
+            Event::BtwDone { id, .. } if id == crate::goal::JUDGE_ID => self.goal_verdict(),
+            Event::BtwError { id, message } if id == crate::goal::JUDGE_ID => {
+                self.goal = None;
+                self.error(&format!(
+                    "the goal review failed, so the goal is closed: {message}"
+                ));
+            }
             Event::BtwText { id, delta } => {
                 if let Some(b) = self.btw.as_mut() {
                     b.text(id, &delta);
@@ -2946,6 +2968,7 @@ impl App {
                 }
             }
             Event::Idle => {
+                let was_running = self.running;
                 self.commit_group();
                 // A turn that ends while the terminal isn't in front is unread. Without focus
                 // reports, assume it wasn't seen until a key or a click says so.
@@ -2969,6 +2992,82 @@ impl App {
                 if let Some(p) = self.initial.take() {
                     self.submit_text(p, false);
                 }
+                if was_running {
+                    self.goal_after_turn();
+                }
+            }
+        }
+    }
+
+    /// A turn ended: with a goal, ask whether it is met.
+    fn goal_after_turn(&mut self) {
+        let Some(g) = self.goal.as_mut() else {
+            return;
+        };
+        if self.goal_interrupted.replace(false) {
+            self.goal = None;
+            return self
+                .note("goal paused because you stopped the turn · /goal <text> starts one again");
+        }
+        if g.reply.is_some() {
+            return;
+        }
+        if g.rounds >= crate::goal::MAX_ROUNDS {
+            self.goal = None;
+            return self.note(format!(
+                "goal not met after {} reviews: stopping here · /goal <text> starts again",
+                crate::goal::MAX_ROUNDS
+            ));
+        }
+        g.rounds += 1;
+        g.reply = Some(String::new());
+        let question = g.question();
+        self.send(Control::Btw {
+            id: crate::goal::JUDGE_ID,
+            question,
+            thread: vec![],
+        });
+        self.note("checking whether the goal is met…");
+    }
+
+    /// The reviewer has answered.
+    fn goal_verdict(&mut self) {
+        use crate::goal::Verdict;
+        let Some(g) = self.goal.as_mut() else {
+            return;
+        };
+        let reply = g.reply.take().unwrap_or_default();
+        let objective = g.objective.clone();
+        match crate::goal::parse(&reply) {
+            Some(Verdict::Done(why)) => {
+                self.goal = None;
+                self.note(format!("goal met: {}", sanitize(&why)));
+            }
+            Some(Verdict::Continue { reason, next }) => {
+                self.note(format!("goal not met yet: {}", sanitize(&reason)));
+                let step = if next.is_empty() {
+                    String::new()
+                } else {
+                    format!("\nNext step: {next}")
+                };
+                self.submit_text(
+                    format!(
+                        "The goal is not met yet: {reason}{step}\n\nKeep working toward the goal: {objective}"
+                    ),
+                    false,
+                );
+            }
+            Some(Verdict::Blocked(why)) => {
+                self.goal = None;
+                self.note(format!("goal blocked: {}", sanitize(&why)));
+            }
+            Some(Verdict::Paused(why)) => {
+                self.goal = None;
+                self.note(format!("goal paused: {}", sanitize(&why)));
+            }
+            None => {
+                self.goal = None;
+                self.note("couldn't read the reviewer's answer, so the goal is closed · /goal <text> starts again");
             }
         }
     }
@@ -4019,6 +4118,22 @@ impl App {
         } else {
             None
         }
+    }
+
+    /// `/goal`'s prompt, and the prompt that sends the agent back to the goal, as the command
+    /// and what is asked.
+    fn goal_label(text: &str) -> Option<String> {
+        if let Some(rest) = text.strip_prefix("Goal: ")
+            && text.contains("Work toward this goal until it is done.")
+        {
+            let goal = rest.lines().next().unwrap_or("");
+            return Some(format!("/goal {goal}"));
+        }
+        if text.starts_with("The goal is not met yet: ") {
+            let why = text.lines().next().unwrap_or("");
+            return Some(format!("goal review: {}", why.trim_start_matches("The ")));
+        }
+        None
     }
 
     fn submit_text(&mut self, text: String, queue: bool) {

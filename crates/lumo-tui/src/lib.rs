@@ -13,6 +13,7 @@ mod dashboard;
 mod editor;
 mod effort;
 mod fullscreen;
+mod goal;
 mod herdr;
 mod highlight;
 mod input;

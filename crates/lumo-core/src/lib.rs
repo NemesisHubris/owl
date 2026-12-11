@@ -48,8 +48,8 @@ pub use images::ImageRef;
 pub use permissions::{Decision, Guard, Rules, covering_rule, decide, rule_matches};
 pub use prompt::{instructions_file, render, system_prompt};
 pub use protocol::{
-    AgentState, AgentStatus, CompactTrigger, Control, ErrorKind, Event, Mode, ModelFailure,
-    RewindPoint, SessionInfo, ToolCallView,
+    AgentState, AgentStatus, CompactTrigger, Control, ErrorKind, Event, GOAL_JUDGE_MARK, Mode,
+    ModelFailure, RewindPoint, SessionInfo, ToolCallView,
 };
 pub use session::{
     FileCheck, FileStatus, ParentCheck, ParentStatus, Session, SessionSummary, VerifyOutcome,

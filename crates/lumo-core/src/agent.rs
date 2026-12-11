@@ -1357,6 +1357,9 @@ impl Agent {
         let settled = settled(&self.messages);
         let mut messages = outgoing(&self.messages[..settled], self.terse, self.side.is_some());
         let ask = |q: &str, first: bool| {
+            if let Some(review) = q.strip_prefix(crate::protocol::GOAL_JUDGE_MARK) {
+                return ChatMessage::user(review.to_string());
+            }
             ChatMessage::user(if first {
                 format!(
                     "Side question. Answer it briefly from the conversation above. Do not call tools, and do not carry on with the task; nothing you say here is kept in the conversation.\n\n{q}"

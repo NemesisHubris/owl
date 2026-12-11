@@ -315,6 +315,10 @@ pub struct AgentStatus {
     pub root: Option<String>,
 }
 
+/// A `Control::Btw` question that starts with this is sent as it is, without the side-question
+/// wrapper: `/goal`'s review of whether the goal is met.
+pub const GOAL_JUDGE_MARK: &str = "\u{1e}goal-judge\u{1e}";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ModelFailure {

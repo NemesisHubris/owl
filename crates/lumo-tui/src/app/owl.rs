@@ -365,15 +365,31 @@ impl App {
             "/copy" => self.copy_reply(arg),
             "/export" => self.export(arg),
             "/init" => self.submit_text(INIT_PROMPT.to_string(), false),
-            "/goal" if arg.is_empty() => self.error("usage: /goal <what to get done>"),
-            "/goal" => self.submit_text(
-                format!(
-                    "Goal: {arg}\n\nWork toward this goal until it is done. Check your work \
-                     (run tests or the program where you can) before you say it is finished, \
-                     and say plainly if something is left."
-                ),
-                false,
-            ),
+            "/goal" if arg.is_empty() => match &self.goal {
+                Some(g) => self.note(format!(
+                    "goal: {} · {} of {} reviews used · /goal off drops it",
+                    sanitize(&g.objective),
+                    g.rounds,
+                    crate::goal::MAX_ROUNDS
+                )),
+                None => self.error("usage: /goal <what to get done> (it keeps going until a review says it is done)"),
+            },
+            "/goal" if matches!(arg, "off" | "clear" | "stop" | "cancel") => {
+                self.goal = None;
+                self.note("goal dropped");
+            }
+            "/goal" => {
+                self.goal = Some(crate::goal::Goal::new(arg.to_string()));
+                self.submit_text(
+                    format!(
+                        "Goal: {arg}\n\nWork toward this goal until it is done. Check your work \
+                         (run tests or the program where you can) before you say it is finished, \
+                         and say plainly if something is left. After each turn a reviewer checks \
+                         the evidence and may send you back to keep going."
+                    ),
+                    false,
+                );
+            }
             "/dashboard" => self.open_dashboard(),
             "/btw" => self.btw(arg),
             "/tasks" => self.tasks(arg),
