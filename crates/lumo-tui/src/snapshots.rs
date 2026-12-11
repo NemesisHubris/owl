@@ -877,6 +877,7 @@ fn rewind_restores_the_message() {
         from: "0f1e2d3c-0000-4000-8000-000000000000".into(),
         at: 6,
         text: Some("try it the other way".into()),
+        tokens: 1800,
     });
     t.event(Event::Idle);
     insta::assert_snapshot!(t.text());

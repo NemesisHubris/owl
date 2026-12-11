@@ -1289,7 +1289,13 @@ impl Agent {
                 self.emit(ev);
             }
         }
-        self.emit(Event::Forked { from, at, text });
+        let tokens = crate::compaction::estimate(&self.messages);
+        self.emit(Event::Forked {
+            from,
+            at,
+            text,
+            tokens,
+        });
         self.emit_trace();
         Ok(())
     }
@@ -1334,6 +1340,8 @@ impl Agent {
                     plus,
                     minus,
                     lost,
+                    before_compaction: (entries.iter())
+                        .any(|c| c.kind == "compaction" && c.seq > e.seq),
                 }
             })
             .collect();

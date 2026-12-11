@@ -26,6 +26,8 @@ pub enum Action {
         turn: usize,
         from: bool,
     },
+    /// Branch from now instead, keeping the summary the conversation was compacted to.
+    Branch,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -46,6 +48,8 @@ enum Option_ {
     CodeAndConversation,
     Conversation,
     Code,
+    /// A point from before a compaction: carry on from the summary instead.
+    FromSummary,
     SummarizeFrom,
     SummarizeUpTo,
     NeverMind,
@@ -57,6 +61,7 @@ impl Option_ {
             Self::CodeAndConversation => "Restore code and conversation",
             Self::Conversation => "Restore conversation",
             Self::Code => "Restore code",
+            Self::FromSummary => "Branch from the summary instead",
             Self::SummarizeFrom => "Summarize from here",
             Self::SummarizeUpTo => "Summarize up to here",
             Self::NeverMind => "Never mind",
@@ -101,6 +106,9 @@ impl Rewind {
             v.push(Option_::Code);
         } else {
             v.push(Option_::Conversation);
+        }
+        if self.point().is_some_and(|p| p.before_compaction) {
+            v.push(Option_::FromSummary);
         }
         v.extend([
             Option_::SummarizeFrom,
@@ -180,6 +188,7 @@ impl Rewind {
                 code: true,
                 conversation: false,
             }),
+            Some(Option_::FromSummary) => Outcome::Do(Action::Branch),
             Some(Option_::SummarizeFrom) => Outcome::Do(Action::Summarize { turn, from: true }),
             Some(Option_::SummarizeUpTo) => Outcome::Do(Action::Summarize { turn, from: false }),
             _ => Outcome::Close,
@@ -264,6 +273,12 @@ impl Rewind {
             },
             theme::muted(),
         ));
+        if p.before_compaction {
+            out.push(Line::styled(
+                "From before a compaction: going back restores the full older text, not the summary.",
+                Style::default().fg(theme::warn()),
+            ));
+        }
         if p.lost > 0 {
             out.push(Line::styled(
                 format!(
@@ -458,6 +473,7 @@ mod tests {
             plus: 1,
             minus: 4,
             lost: 0,
+            before_compaction: false,
         }
     }
 
@@ -558,5 +574,27 @@ mod tests {
                 conversation: true
             })
         );
+    }
+
+    #[test]
+    fn a_point_from_before_a_compaction_offers_the_summary() {
+        let mut old = point(1, "first", 0);
+        old.before_compaction = true;
+        let mut r = Rewind::new(vec![old, point(2, "second", 0)], 0);
+        r.at = 0;
+        r.step = Step::Confirm;
+        let labels: Vec<&str> = r.options().into_iter().map(Option_::label).collect();
+        assert!(
+            labels.contains(&"Branch from the summary instead"),
+            "{labels:?}"
+        );
+        r.choice = labels
+            .iter()
+            .position(|l| *l == "Branch from the summary instead")
+            .unwrap();
+        assert_eq!(r.confirm(), Outcome::Do(Action::Branch));
+        // A point after it doesn't.
+        r.at = 1;
+        assert!(!r.options().contains(&Option_::FromSummary));
     }
 }

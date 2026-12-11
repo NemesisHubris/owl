@@ -527,6 +527,9 @@ pub enum Event {
         at: u64,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         text: Option<String>,
+        /// Rough size of what the model starts with in the new session.
+        #[serde(default)]
+        tokens: u64,
     },
     /// The user messages that can be rewound to, oldest first.
     RewindPoints {
@@ -560,6 +563,10 @@ pub struct RewindPoint {
     pub minus: usize,
     /// Of those files, how many can't be put back (their original wasn't kept).
     pub lost: usize,
+    /// The conversation was compacted after this message: going back to it brings back the full
+    /// older text, not the summary.
+    #[serde(default)]
+    pub before_compaction: bool,
 }
 
 #[cfg(test)]

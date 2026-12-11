@@ -1178,9 +1178,6 @@ impl App {
             || self.mods.animating()
     }
 
-    /// Whether a second esc now would clear the prompt.
-    /// Whether a double esc may open `/rewind`: a session is open, nothing is running, and no
-    /// menu has the keyboard.
     /// `/dashboard`: every session running from this terminal. Owl addition.
     pub(crate) fn open_dashboard(&mut self) {
         let Some(orch) = self.orch.clone() else {
@@ -1270,6 +1267,8 @@ impl App {
         self.handle_event(Event::Cleared);
     }
 
+    /// Whether a double esc may open `/rewind`: a session is open, nothing is running, and no
+    /// menu has the keyboard.
     fn rewind_ready(&self) -> bool {
         !self.running && self.info.is_some() && self.popup.is_none() && self.asking.is_none()
     }
@@ -1291,6 +1290,7 @@ impl App {
             crate::rewind::Action::Summarize { turn, from } => {
                 self.send(Control::Summarize { turn, from });
             }
+            crate::rewind::Action::Branch => self.send(Control::Fork { rewind: None }),
         }
     }
 
@@ -2754,21 +2754,27 @@ impl App {
                 self.reasoning.clear();
                 self.active.clear();
             }
-            Event::Forked { from, at, text } => {
+            Event::Forked {
+                from,
+                at: _,
+                text,
+                tokens: start,
+            } => {
                 let id = self
                     .info
                     .as_ref()
                     .map_or(String::new(), |i| i.id[..8].to_string());
                 if text.is_some() {
                     self.note(format!(
-                        "rewound · now in session {id}, a branch of {} (the original is unchanged)",
-                        &from[..8.min(from.len())]
+                        "rewound · now in session {id}, a branch of {} (the original is unchanged) · starts at ~{} tokens",
+                        &from[..8.min(from.len())],
+                        tokens(start)
                     ));
                 } else {
-                    let _ = at;
                     self.note(format!(
-                        "Branched. You're now in the new session ({id}). The original is unchanged; /resume {} goes back to it. Files on disk are not rewound.",
-                        &from[..8.min(from.len())]
+                        "Branched. You're now in the new session ({id}). The original is unchanged; /resume {} goes back to it. Files on disk are not rewound. It starts at ~{} tokens.",
+                        &from[..8.min(from.len())],
+                        tokens(start)
                     ));
                 }
                 if let Some(t) = text
