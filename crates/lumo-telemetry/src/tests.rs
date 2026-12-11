@@ -261,6 +261,8 @@ async fn the_account_saying_no_forgets_what_was_queued() {
     assert_eq!(queued(home.path()), 0);
 }
 
+// On Windows a file another handle has locked can't be read, which the `queued` helper does.
+#[cfg(unix)]
 #[tokio::test]
 async fn not_knowing_keeps_every_event_until_the_account_says_yes() {
     let home = tempfile::tempdir().unwrap();
@@ -292,6 +294,8 @@ async fn what_a_run_could_not_check_goes_with_the_next_run() {
     assert_eq!(all_names(&posts), ["lumo-code-session-started"]);
 }
 
+// On Windows a file another handle has locked can't be read, which the `queued` helper does.
+#[cfg(unix)]
 #[tokio::test]
 async fn a_no_after_not_knowing_forgets_everything() {
     let home = tempfile::tempdir().unwrap();
