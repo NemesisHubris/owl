@@ -62,6 +62,30 @@ const WHOLE: u64 = 24 * 1024 * 1024;
 const END: u64 = 8 * 1024 * 1024;
 const HEAD: u64 = 1024 * 1024;
 const CLIP: usize = 700;
+/// How many characters of requests go into a handoff (about 7k tokens), and how many of the
+/// first requests stay when they don't all fit.
+const BUDGET: usize = 28_000;
+const FIRST_KEPT: usize = 3;
+
+/// How many of `lines` to keep at the start and at the end so that they fit in `budget`
+/// characters: all of them if they fit, else the first `head` and as many of the newest as fit.
+fn split_budget(lines: &[String], budget: usize, head: usize) -> (usize, usize) {
+    let total: usize = lines.iter().map(String::len).sum();
+    if total <= budget {
+        return (lines.len(), 0);
+    }
+    let head = head.min(lines.len());
+    let mut used: usize = lines[..head].iter().map(String::len).sum();
+    let mut tail = 0;
+    for l in lines[head..].iter().rev() {
+        if used + l.len() > budget {
+            break;
+        }
+        used += l.len();
+        tail += 1;
+    }
+    (head, tail)
+}
 
 fn clip(s: &str, n: usize) -> String {
     let s = s.trim();
@@ -409,7 +433,6 @@ pub fn matching(tool: Tool, found: &[Found], words: &str) -> Vec<Found> {
 
 /// The message that hands a session over to the model.
 pub fn handoff(tool: Tool, rec: &Record, path: &Path) -> String {
-    const KEEP: usize = 14;
     let mut body = String::new();
     body.push_str(&format!("Session: {}\n", rec.id));
     if let Some(c) = &rec.cwd {
@@ -419,18 +442,30 @@ pub fn handoff(tool: Tool, rec: &Record, path: &Path) -> String {
         body.push_str(&format!("From {a} to {b}\n"));
     }
     body.push_str(&format!("File: {}\n", path.display()));
-    let skipped = rec.asked.len().saturating_sub(KEEP);
+    // Every request goes in while they fit in the budget. Past it, the first few stay (they
+    // usually say what the project is) and the rest are filled from the newest backwards; only
+    // the middle is left out, and the record says how many.
+    let lines: Vec<String> = (rec.asked.iter().enumerate())
+        .map(|(n, a)| format!("{}. {}\n", n + 1, clip(a, CLIP)))
+        .collect();
+    let (head, tail) = split_budget(&lines, BUDGET, FIRST_KEPT);
+    let left_out = lines.len() - head - tail;
     body.push_str(&format!(
         "\nWhat the user asked ({} request(s){}):\n",
         rec.asked.len(),
-        if skipped > 0 {
-            format!(", the first {skipped} left out")
+        if left_out > 0 {
+            format!(", {left_out} in the middle left out")
         } else {
             String::new()
         }
     ));
-    for (n, a) in rec.asked.iter().skip(skipped).enumerate() {
-        body.push_str(&format!("{}. {}\n", skipped + n + 1, clip(a, CLIP)));
+    for (n, l) in lines.iter().enumerate() {
+        if n == head && left_out > 0 {
+            body.push_str(&format!("   ... {left_out} requests left out ...\n"));
+        }
+        if n < head || n >= lines.len() - tail {
+            body.push_str(l);
+        }
     }
     if let Some(last) = &rec.last_answer {
         body.push_str(&format!(
@@ -589,6 +624,26 @@ mod tests {
         assert!(matching(Tool::Codex, &found, "banana").is_empty());
         assert_eq!(matching(Tool::Codex, &found, "").len(), 1);
         assert_eq!(matching(Tool::Codex, &found, "c1").len(), 1);
+    }
+
+    #[test]
+    fn a_long_session_keeps_its_first_and_newest_requests() {
+        let lines: Vec<String> = (0..10).map(|n| format!("{n:0>9}\n")).collect();
+        assert_eq!(split_budget(&lines, 1000, 3), (10, 0));
+        // 5 lines of 10 bytes fit: the first 3, then the newest 2.
+        assert_eq!(split_budget(&lines, 50, 3), (3, 2));
+        let rec = Record {
+            id: "x".into(),
+            asked: (0..200)
+                .map(|n| format!("request number {n} {}", "w".repeat(600)))
+                .collect(),
+            ..Record::default()
+        };
+        let text = handoff(Tool::Claude, &rec, Path::new("/x.jsonl"));
+        assert!(text.contains("1. request number 0 "));
+        assert!(text.contains("200. request number 199 "));
+        assert!(text.contains("requests left out"));
+        assert!(!text.contains("100. request number 99 "));
     }
 
     #[test]
