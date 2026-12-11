@@ -540,7 +540,7 @@ mod tests {
         assert!(add_dir(Path::new("/")).is_err(), "not the whole disk");
         assert!(add_dir(&file).is_err(), "not a file");
         assert!(add_dir(Path::new("/no/such/folder")).is_err());
-        assert!(extra_dirs().contains(&canon(&other.path()).unwrap()));
+        assert!(extra_dirs().contains(&canon(other.path()).unwrap()));
     }
 
     #[cfg(unix)]
@@ -569,7 +569,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
         std::fs::create_dir(root.join("src")).unwrap();
-        let canon = canon(&root).unwrap();
+        let canon = canon(root).unwrap();
         assert_eq!(
             resolve(root, "src/new.rs").unwrap(),
             canon.join("src/new.rs")
@@ -751,7 +751,7 @@ mod tests {
     #[test]
     fn resolve_follows_a_dangling_symlink_whose_target_is_inside() {
         let dir = tempfile::tempdir().unwrap();
-        let canon = canon(&dir.path()).unwrap();
+        let canon = canon(dir.path()).unwrap();
         std::fs::create_dir(dir.path().join("conf")).unwrap();
         std::os::unix::fs::symlink("conf/dev.json", dir.path().join("config.json")).unwrap();
         assert_eq!(
@@ -771,7 +771,7 @@ mod tests {
     fn resolve_follows_a_chain_of_links_and_refuses_one_that_ends_outside() {
         let dir = tempfile::tempdir().unwrap();
         let outside = tempfile::tempdir().unwrap();
-        let canon = canon(&dir.path()).unwrap();
+        let canon = canon(dir.path()).unwrap();
         std::os::unix::fs::symlink("b", dir.path().join("a")).unwrap();
         std::os::unix::fs::symlink("c.txt", dir.path().join("b")).unwrap();
         assert_eq!(resolve(dir.path(), "a").unwrap(), canon.join("c.txt"));
@@ -794,7 +794,7 @@ mod tests {
     #[test]
     fn resolve_still_follows_a_symlink_to_an_existing_file_inside() {
         let dir = tempfile::tempdir().unwrap();
-        let canon = canon(&dir.path()).unwrap();
+        let canon = canon(dir.path()).unwrap();
         std::fs::write(dir.path().join("README.md"), "hi").unwrap();
         std::fs::create_dir(dir.path().join("docs")).unwrap();
         std::os::unix::fs::symlink("../README.md", dir.path().join("docs/README.md")).unwrap();
@@ -807,7 +807,7 @@ mod tests {
     #[test]
     fn git_dir_is_recognised_in_any_case() {
         let dir = tempfile::tempdir().unwrap();
-        let canon = canon(&dir.path()).unwrap();
+        let canon = canon(dir.path()).unwrap();
         for spelling in [".git", ".GIT", ".Git"] {
             assert!(in_git_dir(dir.path(), &canon.join(spelling).join("config")));
         }
