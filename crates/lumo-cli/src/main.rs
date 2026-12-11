@@ -34,7 +34,7 @@ mod update;
 mod verify;
 
 use std::io::IsTerminal;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
@@ -2094,6 +2094,7 @@ async fn run(mut cli: Cli, root: PathBuf) -> Result<()> {
         std::process::exit(if ok { 0 } else { 1 });
     }
     notices.extend(update_notice);
+    notices.extend(busy_folder_notice(&root));
     notify_after_start(&mut handle, notices);
     let commands = Arc::new(doctools::WithDocTools::new(
         preferences::RememberModel::new(
@@ -2422,6 +2423,30 @@ fn connect_servers(handle: &lumo_core::AgentHandle, setup: &setup::Setup, waitin
     }
 }
 
+/// Say so when another Owl session is already running in this folder, because two sessions
+/// changing the same files get in each other's way. Owl addition. It sees only sessions that
+/// listen on a socket (interactive Owl and Lumo sessions on this machine), not other programs.
+fn busy_folder_notice(root: &Path) -> Option<String> {
+    let dir = lumo_core::lumo_home().join("run");
+    let here = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    let others: Vec<_> = lumo_core::peers::list(&dir, None)
+        .into_iter()
+        .filter(|e| e.pid != std::process::id())
+        .filter(|e| e.cwd.canonicalize().unwrap_or_else(|_| e.cwd.clone()) == here)
+        .collect();
+    let first = others.first()?;
+    let more = if others.len() > 1 {
+        format!(" (and {} more)", others.len() - 1)
+    } else {
+        String::new()
+    };
+    Some(format!(
+        "Another session is running in this folder: {} · {}{more}. Two sessions changing the same files can overwrite each other; /peers lists them.",
+        first.address(),
+        if first.busy { "working now" } else { "idle" },
+    ))
+}
+
 /// Show `notices` in the UI once the session has started.
 fn notify_after_start(handle: &mut lumo_core::AgentHandle, notices: Vec<String>) {
     if notices.is_empty() {
@@ -2693,6 +2718,28 @@ mod preference_tests {
 
 #[cfg(test)]
 mod trust_tests {
+    #[cfg(unix)]
+    #[test]
+    fn a_session_in_the_same_folder_is_noticed_and_one_elsewhere_is_not() {
+        let home = lumo_tools::testing::test_home();
+        let run = home.path().join("run");
+        std::fs::create_dir_all(&run).unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let socket = run.join("ui-1.sock");
+        let _listening = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        let mut entry =
+            lumo_core::peers::Entry::new("abcdef123456", None, project.path(), &socket, true);
+        entry.pid = 1;
+        lumo_core::peers::write(&entry).unwrap();
+        let said = busy_folder_notice(project.path()).expect("noticed");
+        assert!(
+            said.contains("working now") && said.contains("/peers"),
+            "{said}"
+        );
+        assert!(busy_folder_notice(elsewhere.path()).is_none());
+    }
+
     use super::*;
 
     #[test]
