@@ -76,7 +76,8 @@ Type `/` for the menu. It matches on letters from anywhere in the name (`/rsm` f
 | Command | What it does |
 |---|---|
 | `/new` | Start a fresh session (Owl restarts with the same options). |
-| `/resume`, `/continue` | Other names for `/sessions`: pick an earlier session to continue. |
+| `/resume`, `/continue` | Other names for `/sessions`: pick an earlier session to continue. Owl addition: `/resume last` (and `/continue` alone) goes straight to the newest other session of this project; `/resume <words or id>` goes to the one whose name, id or first words match. |
+| `/resume claude [words \| id]`, `/resume codex [words \| id]` (also `/resume-claude`, `/resume-codex`) | Carry on work you started in Claude Code or Codex in this folder. Owl finds that agent's newest session here (or the one your words match), reads what you asked and its last answer (not its tool calls, results or thinking), and has the model tell you where it stopped, check the folder's real state, then continue. The record goes to the model between untrusted tags, as history and not instructions. A session of 24 MB or more is read from its start and its last 8 MB. |
 | `/plan [task]` | Plan mode: read-only, nothing changes. With a task, plan that task. |
 | `/goal <goal>` | Work toward a goal, and check it is met before finishing. |
 | `/recap` | A short recap of the session so far. |

@@ -245,7 +245,9 @@ impl App {
     /// Handle `name` if Owl owns it. `false` leaves it to the built-in commands.
     pub(super) fn owl_command(&mut self, name: &str, arg: &str) -> bool {
         match name {
-            "/resume" | "/continue" | "/sessions" => self.pick_session(),
+            "/resume" | "/continue" | "/sessions" => self.resume_command(name, arg),
+            "/resume-claude" => self.resume_foreign(lumo_core::foreign::Tool::Claude, arg),
+            "/resume-codex" => self.resume_foreign(lumo_core::foreign::Tool::Codex, arg),
             "/new" => self.relaunch(None),
             "/skills" => self.pick_skills(),
             "/plugins" => self.pick_plugins(),
@@ -795,6 +797,121 @@ impl App {
         if changed {
             self.send(Control::Reload);
         }
+    }
+
+    /// `/resume [last | words | id]`, `/resume claude|codex [words]`: without anything, the
+    /// picker; `last` or words go straight to that session; `claude` and `codex` carry on a
+    /// session of that agent in this folder.
+    fn resume_command(&mut self, name: &str, arg: &str) {
+        let arg = arg.trim();
+        let (first, rest) = arg.split_once(char::is_whitespace).unwrap_or((arg, ""));
+        if let Some(tool) = lumo_core::foreign::Tool::parse(first) {
+            return self.resume_foreign(tool, rest);
+        }
+        // `/continue` is "the last one", as `-c` is.
+        let arg = if arg.is_empty() && name == "/continue" {
+            "last"
+        } else {
+            arg
+        };
+        if arg.is_empty() {
+            return self.pick_session();
+        }
+        let Some(root) = self.info.as_ref().map(|i| i.root.clone()) else {
+            return self.note("the session hasn't started yet");
+        };
+        let here = self.info.as_ref().map(|i| i.path.clone());
+        let target = if matches!(arg, "last" | "latest") {
+            lumo_core::session::list(&root)
+                .into_iter()
+                .find(|s| here.as_deref() != Some(s.path.as_path()))
+                .map(|s| s.id)
+        } else {
+            match lumo_core::session::find(&root, arg) {
+                Ok(path) => lumo_core::session::list(&root)
+                    .into_iter()
+                    .find(|s| s.path == path)
+                    .map(|s| s.id),
+                Err(e) => return self.error(&format!("{e}")),
+            }
+        };
+        match target {
+            Some(id) => self.relaunch(Some(id)),
+            None => self.note("no earlier session in this project to go back to"),
+        }
+    }
+
+    /// Carry on work another agent started in this folder: read its session and hand the model
+    /// a summary to continue from.
+    fn resume_foreign(&mut self, tool: lumo_core::foreign::Tool, words: &str) {
+        use lumo_core::foreign;
+        let Some(root) = self.info.as_ref().map(|i| i.root.clone()) else {
+            return self.note("the session hasn't started yet");
+        };
+        if self.running {
+            return self.error("a turn is running: press esc to stop it first");
+        }
+        let Some(user) = std::env::var_os("HOME").map(std::path::PathBuf::from) else {
+            return self.error("can't tell where your home folder is");
+        };
+        let found = foreign::list(tool, &user, &root);
+        if found.is_empty() {
+            return self.note(format!(
+                "no {} sessions for {}",
+                tool.name(),
+                root.display()
+            ));
+        }
+        let hits = foreign::matching(tool, &found, words);
+        let cmd = match tool {
+            foreign::Tool::Claude => "/resume claude",
+            foreign::Tool::Codex => "/resume codex",
+        };
+        let pick = match hits.as_slice() {
+            [one] => one.clone(),
+            [] => {
+                return self.error(&format!(
+                    "none of the {} sessions here mention `{}`; {cmd} alone takes the newest",
+                    tool.name(),
+                    sanitize(words)
+                ));
+            }
+            many => {
+                let mut lines = vec![Line::styled(
+                    format!(
+                        "{} sessions here that match; pick one by its id:",
+                        tool.name()
+                    ),
+                    theme::bold(),
+                )];
+                for f in many.iter().take(8) {
+                    lines.push(Line::from(vec![
+                        Span::styled(
+                            format!("  {} ", sanitize(&f.id.chars().take(8).collect::<String>())),
+                            theme::accent(),
+                        ),
+                        Span::styled(format!("{:<9}", ago(f.modified)), theme::muted()),
+                        Span::raw(sanitize(&f.first)),
+                    ]));
+                }
+                lines.push(Line::styled(format!("  {cmd} <id>"), theme::muted()));
+                self.commit(Kind::Other, lines);
+                return;
+            }
+        };
+        let record = foreign::read(tool, &pick.path);
+        if record.asked.is_empty() {
+            return self.error("that session has no requests from you in it to continue from");
+        }
+        self.note(format!(
+            "continuing {} session {} · {} request(s) · {}",
+            tool.name(),
+            sanitize(&record.id.chars().take(8).collect::<String>()),
+            record.asked.len(),
+            ago(pick.modified)
+        ));
+        let text = foreign::handoff(tool, &record, &pick.path);
+        self.send(Control::send(text));
     }
 
     /// Run the `/statusline` command again, giving it what it can show.

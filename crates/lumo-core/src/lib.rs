@@ -11,6 +11,7 @@ pub mod compaction;
 pub mod context;
 pub mod doc_scripts;
 mod exposure;
+pub mod foreign;
 pub mod harness;
 pub mod hooks;
 pub mod hunt;

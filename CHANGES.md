@@ -169,3 +169,7 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 ## 2026-12-10: /import and your own instructions
 
 - `/import [claude | codex] [yes]` (`lumo-core/src/import.rs`, `lumo_tools::config::edit_file`): plans first, copies skills, commands, instructions and MCP servers, never overwrites. New: `AGENTS.md` / `LUMO.md` in `$LUMO_HOME` is the user's own instruction file for every project (`prompt::user_instructions`).
+
+## 2026-12-10: pick up another agent's session
+
+- `/resume claude|codex [words|id]`, `/resume-claude`, `/resume-codex` (`lumo-core/src/foreign.rs`): reads that agent's newest session for the folder and hands the model a summary to continue from. Also `/resume last` and `/resume <words>`; `/continue` alone goes to the newest other session.
