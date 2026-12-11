@@ -85,6 +85,8 @@ pub struct Task {
     pub session: Option<String>,
     pub started: Instant,
     pid: Option<u32>,
+    /// A job that is not a process (a subagent) is stopped through this.
+    cancel: Option<tokio_util::sync::CancellationToken>,
     state: Mutex<State>,
     ended: Mutex<Option<Instant>>,
     out: Arc<Mutex<Buf>>,
@@ -205,6 +207,9 @@ pub fn stop(session: Option<&str>, id: u32) -> Result<String, String> {
     *task.state.lock().unwrap() = State::Stopped;
     *task.ended.lock().unwrap() = Some(Instant::now());
     crate::bash::kill_group(task.pid);
+    if let Some(c) = &task.cancel {
+        c.cancel();
+    }
     Ok(format!("stopped task {id}"))
 }
 
@@ -214,6 +219,9 @@ pub fn stop_all() {
         if t.running() {
             *t.state.lock().unwrap() = State::Stopped;
             crate::bash::kill_group(t.pid);
+            if let Some(c) = &t.cancel {
+                c.cancel();
+            }
         }
     }
 }
@@ -274,12 +282,11 @@ pub(crate) async fn pump<R: AsyncRead + Unpin>(
     }
 }
 
-/// Take over a running command as a background task: `child` is waited for from now on, and its
-/// output (already in `out`, still being added to) is the task's.
-pub fn adopt(
+fn register(
     command: &str,
     session: Option<String>,
-    mut child: tokio::process::Child,
+    pid: Option<u32>,
+    cancel: Option<tokio_util::sync::CancellationToken>,
     out: Arc<Mutex<Buf>>,
     started: Instant,
 ) -> Result<Arc<Task>, String> {
@@ -299,7 +306,8 @@ pub fn adopt(
         command: command.to_string(),
         session,
         started,
-        pid: child.id(),
+        pid,
+        cancel,
         state: Mutex::new(State::Running),
         ended: Mutex::new(None),
         out,
@@ -308,6 +316,54 @@ pub fn adopt(
         told_user: Mutex::new(false),
     });
     tasks().lock().unwrap().push(task.clone());
+    Ok(task)
+}
+
+/// Run `job` as a background task that is not a process (a subagent): `job` is given a token
+/// that `bash__task_stop` cancels, and the text it returns is the task's output. It keeps going
+/// when the turn that started it is interrupted. Owl addition.
+pub fn spawn_job<F>(
+    label: &str,
+    session: Option<String>,
+    job: impl FnOnce(tokio_util::sync::CancellationToken) -> F,
+) -> Result<Arc<Task>, String>
+where
+    F: std::future::Future<Output = String> + Send + 'static,
+{
+    let cancel = tokio_util::sync::CancellationToken::new();
+    let out = Arc::new(Mutex::new(Buf::default()));
+    let task = register(
+        label,
+        session,
+        None,
+        Some(cancel.clone()),
+        out.clone(),
+        Instant::now(),
+    )?;
+    let fut = job(cancel);
+    let watcher = task.clone();
+    tokio::spawn(async move {
+        let text = fut.await;
+        out.lock().unwrap().push(text.as_bytes());
+        let mut state = watcher.state.lock().unwrap();
+        if *state == State::Running {
+            *state = State::Exited(Some(0));
+            *watcher.ended.lock().unwrap() = Some(Instant::now());
+        }
+    });
+    Ok(task)
+}
+
+/// Take over a running command as a background task: `child` is waited for from now on, and its
+/// output (already in `out`, still being added to) is the task's.
+pub fn adopt(
+    command: &str,
+    session: Option<String>,
+    mut child: tokio::process::Child,
+    out: Arc<Mutex<Buf>>,
+    started: Instant,
+) -> Result<Arc<Task>, String> {
+    let task = register(command, session, child.id(), None, out, started)?;
     let watcher = task.clone();
     tokio::spawn(async move {
         let status = child.wait().await;
@@ -457,6 +513,37 @@ impl Tool for TaskStop {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_job_runs_on_its_own_and_can_be_stopped() {
+        let done = spawn_job("quick job", Some("job-test".into()), |_| async {
+            "the answer".to_string()
+        })
+        .unwrap();
+        for _ in 0..50 {
+            if !done.running() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(done.status(), "exited with code 0");
+        assert_eq!(done.tail(100), "the answer");
+        assert_eq!(news_for_model("job-test").len(), 1);
+        assert!(news_for_model("job-test").is_empty(), "told once");
+
+        let slow = spawn_job("slow job", Some("job-test-2".into()), |cancel| async move {
+            cancel.cancelled().await;
+            "cut short".to_string()
+        })
+        .unwrap();
+        assert!(slow.running());
+        assert_eq!(
+            stop(Some("job-test-2"), slow.id).unwrap(),
+            format!("stopped task {}", slow.id)
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(slow.status(), "stopped", "a stopped job stays stopped");
+    }
 
     #[test]
     fn the_buffer_keeps_the_end_and_counts_what_it_dropped() {

@@ -194,6 +194,45 @@ impl Explore {
 
     /// Run one subagent on `task` until it replies. `n` numbers its progress when there are
     /// several.
+    /// Start the tasks as a background task and return at once. They run on their own cancel
+    /// token, so interrupting the turn that started them doesn't stop them.
+    fn in_background(&self, tasks: Vec<String>, ctx: &ToolContext) -> ToolOutput {
+        let configs: Vec<AgentConfig> = tasks.iter().map(|_| self.config()).collect();
+        let (root, session, base) = (self.root.clone(), ctx.session.clone(), ctx.clone());
+        let label = format!("subagents: {}", first_line(&tasks[0], 60));
+        let job = lumo_tools::background::spawn_job(&label, session, move |cancel| {
+            let ctx = ToolContext {
+                cancel,
+                progress: None,
+                ..base
+            };
+            async move {
+                let many = tasks.len() > 1;
+                let runs = join_all(configs.into_iter().zip(&tasks).enumerate().map(
+                    |(i, (cfg, t))| {
+                        let (root, ctx) = (root.clone(), ctx.clone());
+                        async move {
+                            run_agent(cfg, &root, EXPLORE_AGENT, t, many.then_some(i + 1), &ctx)
+                                .await
+                        }
+                    },
+                ))
+                .await;
+                report(&tasks, runs).content
+            }
+        });
+        match job {
+            Ok(t) => ToolOutput::ok(
+                format!(
+                    "Started in the background as task {}. Carry on; you will be told when it has finished. Read it with bash__task_output id={}, stop it with bash__task_stop id={}.",
+                    t.id, t.id, t.id
+                ),
+                format!("background task {}", t.id),
+            ),
+            Err(e) => ToolOutput::error(e),
+        }
+    }
+
     async fn explore(&self, task: &str, n: Option<usize>, ctx: &ToolContext) -> Run {
         run_agent(self.config(), &self.root, EXPLORE_AGENT, task, n, ctx).await
     }
@@ -535,6 +574,10 @@ impl Tool for Explore {
                         "minItems": 1,
                         "maxItems": MAX_TASKS,
                         "description": "One self-contained task per subagent"
+                    },
+                    "run_in_background": {
+                        "type": "boolean",
+                        "description": "Start them and carry on at once. The reply comes as a background task: read it with bash__task_output when you are told it has finished, and stop it with bash__task_stop. Use it when you have other work that does not need the answer yet."
                     }
                 },
                 "required": ["tasks"]
@@ -565,6 +608,9 @@ impl Tool for Explore {
                 Err(e) => return ToolOutput::error(e),
             };
             let many = tasks.len() > 1;
+            if args.get("run_in_background").and_then(Value::as_bool) == Some(true) {
+                return self.in_background(tasks, ctx);
+            }
             let runs = join_all(
                 (tasks.iter().enumerate())
                     .map(|(i, t)| self.explore(t, many.then_some(i + 1), ctx)),
