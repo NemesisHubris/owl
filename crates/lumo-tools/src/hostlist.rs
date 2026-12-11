@@ -1,6 +1,9 @@
 //! Which hosts a sandboxed command may reach: the list's patterns and what counts as a public
 //! address. Used by the settings and by the proxy (`netproxy.rs`). An Owl addition.
 
+// The proxy that uses most of this is Unix only; on other systems only the settings do.
+#![cfg_attr(not(unix), allow(dead_code))]
+
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 /// Whether `host` (already lower case) is covered by one of the patterns.

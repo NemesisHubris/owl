@@ -1872,6 +1872,7 @@ mod tests {
 
     /// A checkout with a bare `origin`, whose shared config runs hooks from a tracked folder
     /// (`.husky`, as husky sets up): its pre-commit and pre-push hooks write `hooked`.
+    #[cfg(unix)]
     fn hooked_repo(dir: &Path) -> (PathBuf, PathBuf) {
         let origin = dir.join("origin.git");
         let repo = dir.join("repo");
