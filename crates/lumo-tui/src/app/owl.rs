@@ -673,6 +673,8 @@ impl App {
             values: strs(&["off", "low", "medium", "high", "max"]),
             at: self
                 .effort
+                .clone()
+                .or_else(|| crate::app::saved_string("effort"))
                 .as_deref()
                 .and_then(|e| ["off", "low", "medium", "high", "max"].iter().position(|l| *l == e))
                 .unwrap_or(2),
@@ -680,25 +682,12 @@ impl App {
         });
 
         // ---- Safety
-        {
-            let modes = strs(&["ask", "auto-edit", "plan"]);
-            let now = saved("mode").unwrap_or_else(|| "ask".into());
-            rows.push(Setting {
-                group: "Safety",
-                config: Some("mode"),
-                label: "Starting mode",
-                hint: "The permission mode new sessions start in. shift+tab changes the mode of the session you are in. Never saves yolo: that has to be asked for each time.",
-                at: at(&modes, &now),
-                values: modes,
-                when: "new sessions",
-                ..Default::default()
-            });
-        }
         rows.push(Setting {
             group: "Safety",
             command: "mode",
+            config: Some("mode"),
             label: "Permission mode",
-            hint: "How much Owl may do without asking you.",
+            hint: "How much Owl may do without asking you. Kept for new sessions too; yolo is never kept, it has to be asked for each time.",
             at: at(&modes, self.mode.as_str()),
             notes: Mode::ALL.iter().map(|m| m.explain()).collect(),
             values: modes,
@@ -759,6 +748,34 @@ impl App {
             at: onoff(lumo_tools::co_author::enabled()),
             ..Default::default()
         });
+
+        {
+            let sizes = strs(&["automatic", "32k", "64k", "128k", "200k", "256k", "1M"]);
+            let raw = std::fs::read_to_string(lumo_tools::lumo_home().join("config.json")).ok();
+            let now = raw
+                .and_then(|r| serde_json::from_str::<serde_json::Value>(&r).ok())
+                .and_then(|c| c.get("context_window").and_then(|w| w.as_u64()))
+                .map(|w| match w {
+                    32_768 => "32k",
+                    65_536 => "64k",
+                    131_072 => "128k",
+                    200_000 => "200k",
+                    262_144 => "256k",
+                    1_000_000 => "1M",
+                    _ => "automatic",
+                })
+                .unwrap_or("automatic");
+            rows.push(Setting {
+                group: "Conversation",
+                config: Some("context_window"),
+                label: "Context size",
+                hint: "How many tokens the model can hold at once. Automatic uses what the provider reports (Lumo does), else 128k as a guess. Set it for a provider that does not report its size, so summarising starts at the right time.",
+                at: at(&sizes, now),
+                values: sizes,
+                when: "new sessions",
+                ..Default::default()
+            });
+        }
 
         // ---- Display
         rows.push(Setting {
@@ -1574,6 +1591,7 @@ impl App {
         if !LEVELS.contains(&level.as_str()) {
             return self.error(&format!("usage: /effort [{}]", LEVELS.join(" | ")));
         }
+        self.save_setting("effort", &level);
         self.send(Control::SetEffort { level });
     }
 

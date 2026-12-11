@@ -57,9 +57,17 @@ pub fn parse_models(body: &Value) -> Vec<ModelInfo> {
                 id: m["id"].as_str()?.to_string(),
                 name: m["name"].as_str().map(String::from),
                 description: m["description"].as_str().map(String::from),
-                context_length: m["max_context_length"]
-                    .as_u64()
-                    .or_else(|| m["context_length"].as_u64()),
+                // Lumo and OpenRouter say `max_context_length` / `context_length`; Anthropic
+                // `max_input_tokens`; vLLM `max_model_len`; some others `context_window`.
+                context_length: [
+                    "max_context_length",
+                    "context_length",
+                    "max_input_tokens",
+                    "context_window",
+                    "max_model_len",
+                ]
+                .iter()
+                .find_map(|k| m[*k].as_u64()),
                 vision: caps["vision"].as_bool(),
                 tools: caps["function_calling"].as_bool(),
                 aliases: m["aliases"]

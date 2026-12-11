@@ -8,6 +8,9 @@ Owl keeps your own settings in one file: `$LUMO_HOME/config.json` (`~/.lumo/conf
 | `subagent_model` | model name | The model the `agent__explore` subagent uses. | the `/config` panel, or `--subagent-model` |
 | `auto_model` | model name | The model that reviews actions in auto mode. | the `/config` panel, or `--auto-model` |
 | `mode` | `"auto-edit"` or `"plan"` (`"ask"` is the default; `"yolo"` is never read from here) | The permission mode a new session starts in. `--mode` wins. | the `/config` panel |
+| `terse` | `true` (default) or `false` | Ask the model for short replies. | `/terse`, or the `/config` panel |
+| `details` | `"compact"` (default), `"regular"` or `"full"` | How much of each tool call shows. | `/details`, or the `/config` panel |
+| `context_window` | a number of tokens such as `200000` | The model's context size, for a provider that does not report it. `--context-window` wins. | the `/config` panel |
 | `effort` | `off`, `low`, `medium`, `high`, `xhigh`, `max` | How hard the model thinks, for new sessions. | `/effort` |
 | `compact_at` | a share between 10% and 95% such as `"70%"`, or a token count such as `"100k"`; `""` for the default | When the conversation is summarised on its own. | `/autocompact` |
 | `mouse_selection` | `"smart"` (default) or `"classic"` | How dragging with the mouse selects text. | the `/config` panel |

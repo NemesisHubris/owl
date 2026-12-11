@@ -648,6 +648,14 @@ impl App {
         if let Some(c) = &self.commands {
             self.command_counts = c.command_usage();
             complete::set_usage(self.command_counts.clone());
+            // How much of each tool call shows is a saved setting; `LUMO_DETAILS` wins.
+            if std::env::var_os("LUMO_DETAILS").is_none() {
+                match saved_string("details").as_deref() {
+                    Some("full") => (self.details, self.regular) = (true, false),
+                    Some("regular") => (self.details, self.regular) = (false, true),
+                    _ => {}
+                }
+            }
         }
     }
 
@@ -4158,9 +4166,11 @@ impl App {
             "/terse" => {
                 let now = self.info.as_ref().is_some_and(|i| i.terse);
                 match arg {
-                    "" => self.send(Control::SetTerse { terse: !now }),
-                    "on" => self.send(Control::SetTerse { terse: true }),
-                    "off" => self.send(Control::SetTerse { terse: false }),
+                    "" | "on" | "off" => {
+                        let terse = if arg.is_empty() { !now } else { arg == "on" };
+                        self.send(Control::SetTerse { terse });
+                        self.save_setting("terse", if terse { "on" } else { "off" });
+                    }
                     _ => self.error("use /terse on, /terse off, or /terse to switch"),
                 }
             }
@@ -4324,6 +4334,14 @@ impl App {
                     _ => return self.error("usage: /details [compact | regular | full]"),
                 };
                 (self.details, self.regular) = level;
+                self.save_setting(
+                    "details",
+                    match level {
+                        (true, _) => "full",
+                        (_, true) => "regular",
+                        _ => "compact",
+                    },
+                );
                 self.folded_noted = true;
                 self.note(match level {
                     (true, _) => "details full: every tool call shows its card and output",
@@ -5365,10 +5383,38 @@ impl App {
     }
 
     /// Write a setting to `config.json`. "same as the main model" and "default" remove the key.
-    fn save_setting(&mut self, key: &str, value: &str) {
-        let unset = value.starts_with("same as") || value == "default";
+    pub(crate) fn save_setting(&mut self, key: &str, value: &str) {
+        // Only in the real program: tests must never write the user's file.
+        if self.commands.is_none() {
+            return;
+        }
+        // Yolo is never saved: it has to be asked for each time.
+        if key == "mode" && value == "yolo" {
+            return;
+        }
+        let unset = value.starts_with("same as") || value == "default" || value == "automatic";
+        let window = match value {
+            "32k" => Some(32_768u64),
+            "64k" => Some(65_536),
+            "128k" => Some(131_072),
+            "200k" => Some(200_000),
+            "256k" => Some(262_144),
+            "1M" => Some(1_000_000),
+            _ => None,
+        }
+        .filter(|_| key == "context_window");
+        // Yes/no settings are stored as true and false.
+        let flag = match (key, value) {
+            ("terse", "on") => Some(true),
+            ("terse", "off") => Some(false),
+            _ => None,
+        };
         let result = lumo_tools::config::edit(&lumo_tools::lumo_home(), |c| {
-            if unset {
+            if let Some(f) = flag {
+                c.insert(key.into(), serde_json::json!(f));
+            } else if let Some(w) = window {
+                c.insert(key.into(), serde_json::json!(w));
+            } else if unset {
                 c.remove(key);
             } else {
                 c.insert(key.into(), serde_json::json!(value));
@@ -6670,4 +6716,14 @@ mod context_summary_tests {
         app.context.warnings = vec!["a".into(), "b".into(), "c".into()];
         assert_eq!(summary(&app), "none yet · 3 ⚠ /extensions");
     }
+}
+
+/// A string setting from the user's `config.json`.
+pub(crate) fn saved_string(key: &str) -> Option<String> {
+    let raw = std::fs::read_to_string(lumo_tools::lumo_home().join("config.json")).ok()?;
+    serde_json::from_str::<serde_json::Value>(&raw)
+        .ok()?
+        .get(key)?
+        .as_str()
+        .map(str::to_string)
 }

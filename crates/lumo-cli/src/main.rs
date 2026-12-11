@@ -819,6 +819,8 @@ fn apply_preferences(cli: &mut Cli, home: &std::path::Path) -> Result<()> {
         compact_at: Option<String>,
         effort: Option<String>,
         mode: Option<String>,
+        terse: Option<bool>,
+        context_window: Option<u64>,
     }
     let path = home.join("config.json");
     let prefs: Preferences = match std::fs::read(&path) {
@@ -847,6 +849,12 @@ fn apply_preferences(cli: &mut Cli, home: &std::path::Path) -> Result<()> {
         && m != Mode::Yolo
     {
         cli.mode = m;
+    }
+    if prefs.terse == Some(false) {
+        cli.full_replies = true;
+    }
+    if cli.context_window.is_none() {
+        cli.context_window = prefs.context_window.filter(|w| *w >= 1000);
     }
     if cli.effort.is_none() {
         cli.effort = prefs.effort.and_then(|e| parse_effort(&e).ok());
@@ -2367,6 +2375,25 @@ fn pick_session(root: &std::path::Path) -> Result<PathBuf> {
 #[cfg(test)]
 mod preference_tests {
     use super::*;
+
+    #[test]
+    fn saved_terse_effort_and_context_size_apply_unless_the_command_line_says_otherwise() {
+        let home = lumo_tools::testing::test_home();
+        std::fs::write(
+            home.path().join("config.json"),
+            r#"{"terse":false,"effort":"high","context_window":200000}"#,
+        )
+        .unwrap();
+        let mut cli = Cli::parse_from(["owl"]);
+        apply_preferences(&mut cli, home.path()).unwrap();
+        assert!(cli.full_replies);
+        assert_eq!(cli.effort.as_deref(), Some("high"));
+        assert_eq!(cli.context_window, Some(200_000));
+        let mut cli = Cli::parse_from(["owl", "--effort", "low", "--context-window", "64000"]);
+        apply_preferences(&mut cli, home.path()).unwrap();
+        assert_eq!(cli.effort.as_deref(), Some("low"));
+        assert_eq!(cli.context_window, Some(64_000));
+    }
 
     #[test]
     fn the_saved_mode_applies_only_when_none_was_asked_for_and_never_yolo() {
