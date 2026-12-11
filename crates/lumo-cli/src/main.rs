@@ -26,6 +26,7 @@ mod preferences;
 mod privacy;
 mod proton_mail;
 mod release_check;
+mod schedule;
 mod setup;
 mod telemetry;
 mod ui;
@@ -64,6 +65,7 @@ Examples:
   owl keys create ci --days 30      make an API key for LUMO_API_KEY
   owl plugin add github:org/repo    add a plugin (MCP servers, hooks, tools, skills)
   owl acp                           be the coding agent of an editor that speaks ACP, e.g. Zed
+  owl schedule add morning --at 09:00 <prompt>  run a prompt every day (or --every 6h)
   owl update --check                say whether a newer Owl release exists (Owl never updates itself)
   owl --yolo                        never ask before editing or running (also --dangerously-skip-permissions)
   owl --full-auto                   edit files without asking, still ask before commands
@@ -460,6 +462,37 @@ enum PluginAction {
 }
 
 #[derive(Subcommand)]
+enum ScheduleAction {
+    /// Add a schedule: owl schedule add morning --at 09:00 Summarise yesterday's commits.
+    Add {
+        /// A name to list and remove it by: a-z, 0-9 and -.
+        name: String,
+        /// Repeat every 30m, 6h or 2d (5 to 1439 minutes, 1 to 23 hours, 1 to 365 days).
+        #[arg(long, value_name = "TIME")]
+        every: Option<String>,
+        /// Run every day at HH:MM (24-hour, your local time).
+        #[arg(long, value_name = "HH:MM")]
+        at: Option<String>,
+        /// plan (can only read, the default) or auto-edit (changes files without asking). A run
+        /// can't answer questions, so no other mode is allowed.
+        #[arg(long, default_value = "plan")]
+        mode: String,
+        /// The folder to run in (default: this one).
+        #[arg(long, value_name = "DIR")]
+        dir: Option<PathBuf>,
+        /// What to ask.
+        #[arg(required = true, trailing_var_arg = true)]
+        prompt: Vec<String>,
+    },
+    /// List schedules and when each last ran.
+    List,
+    /// Remove a schedule and its timer. Its log is kept.
+    Remove { name: String },
+    /// Run one now, the way its timer does.
+    Run { name: String },
+}
+
+#[derive(Subcommand)]
 enum HuntAction {
     /// Have the agent set up a hunt: it looks through your MCP servers for errors, alerts and
     /// tickets to watch, tries them, and writes .lumo/hunt.json.
@@ -692,6 +725,12 @@ enum Command {
     Plugin {
         #[command(subcommand)]
         action: Option<PluginAction>,
+    },
+    /// Run a prompt on a timer, using your system's own scheduler (systemd, launchd or Task
+    /// Scheduler). Runs are `owl --print` in plan mode, or auto-edit if you say so.
+    Schedule {
+        #[command(subcommand)]
+        action: ScheduleAction,
     },
     /// Push to the UI of the session this runs in (from a plugin, hook or tool, where
     /// $LUMO_SOCKET is set): toasts, status, band and pane contents, messages for the agent.
@@ -1337,6 +1376,28 @@ fn lumo_main() -> Result<()> {
                     },
                 }
             });
+        }
+        Some(Command::Schedule { action }) => {
+            return match action {
+                ScheduleAction::Add {
+                    name,
+                    every,
+                    at,
+                    mode,
+                    dir,
+                    prompt,
+                } => schedule::add(schedule::New {
+                    name: name.clone(),
+                    prompt: prompt.join(" "),
+                    every: every.clone(),
+                    at: at.clone(),
+                    mode: mode.clone(),
+                    cwd: dir.clone(),
+                }),
+                ScheduleAction::List => schedule::list(),
+                ScheduleAction::Remove { name } => schedule::remove(name),
+                ScheduleAction::Run { name } => schedule::run(name),
+            };
         }
         Some(Command::Plugin { action }) => {
             return match action {

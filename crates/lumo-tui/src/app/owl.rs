@@ -341,6 +341,7 @@ impl App {
             "/keybindings" => self.keybindings_command(),
             "/plugins" if arg.is_empty() => self.pick_plugins(),
             "/plugins" => self.plugins_admin(arg),
+            "/schedule" => self.schedule_command(arg),
             "/extensions" => self.pick_extensions(),
             "/hooks" => self.pick_hooks(),
             "/music" if arg == "list" => self.pick_music(),
@@ -617,6 +618,20 @@ impl App {
             });
         } else {
             self.error("managing plugins from here isn't available; use `owl plugin`");
+        }
+    }
+
+    /// `/schedule [add ... | remove <name>]`: the front end runs the program's own `schedule`
+    /// command and hands back what it printed.
+    fn schedule_command(&mut self, arg: &str) {
+        if let Some(running) = self.commands.as_ref().and_then(|c| c.run("/schedule", arg))
+            && let Some(done) = self.commands_done.clone()
+        {
+            tokio::spawn(async move {
+                let _ = done.send(running.await);
+            });
+        } else {
+            self.error("scheduling from here isn't available; use `owl schedule`");
         }
     }
 

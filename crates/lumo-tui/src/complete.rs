@@ -241,6 +241,11 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ),
     ("/plugins", "", "plugins and what each adds"),
     (
+        "/schedule",
+        "[add <name> --every 6h|--at 09:00 <prompt> | remove <name>]",
+        "run a prompt on a timer, with your system's scheduler",
+    ),
+    (
         "/mcp",
         "[add] [name]",
         "MCP servers: see what is connected, add your own by URL or command",

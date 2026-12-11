@@ -943,6 +943,18 @@ impl Commands for UiCommands {
                     text(lines.map_err(anyhow::Error::msg))
                 })
             }
+            // Not in the menu's own list either: handed to the program's `schedule` command.
+            "/schedule" => {
+                let (root, arg) = (self.root.clone(), arg.to_string());
+                Box::pin(async move {
+                    let lines =
+                        tokio::task::spawn_blocking(move || crate::schedule::admin(&root, &arg))
+                            .await
+                            .map_err(|e| e.to_string())
+                            .and_then(|r| r.map_err(|e| format!("{e:#}")));
+                    text(lines.map_err(anyhow::Error::msg))
+                })
+            }
             "/logout" => {
                 let (syncer, via_account) = (self.syncer.clone(), self.via_account);
                 Box::pin(async move {

@@ -67,8 +67,8 @@ pub struct Guard {
 /// in a command (after `env`, inside `sh -c "…"` or `$(which lumo)`), and every known subcommand
 /// word after it is tried, so global flags such as `-C dir` don't hide one.
 fn lumo_subcommand(command: &str) -> Option<&'static str> {
-    const SUBCOMMANDS: [&str; 9] = [
-        "trust", "plugin", "mcp", "hunt", "keys", "setup", "login", "logout", "update",
+    const SUBCOMMANDS: [&str; 10] = [
+        "trust", "plugin", "mcp", "hunt", "keys", "setup", "login", "logout", "update", "schedule",
     ];
     for line in command.split([';', '&', '|', '\n']) {
         let words: Vec<&str> = (line.split_whitespace())
@@ -110,6 +110,9 @@ fn changes_settings(words: &[&str]) -> Option<&'static str> {
         ["hunt", ..] => "runs or changes the hunt, which can run commands",
         ["keys", "create" | "delete", ..] | ["setup" | "login" | "logout", ..] => {
             "changes your Lumo account's keys or sign-in"
+        }
+        ["schedule", "add" | "remove" | "run", ..] => {
+            "sets up, removes or starts a timer that runs Owl on its own"
         }
         ["update", rest @ ..] if !rest.contains(&"--check") => "replaces the lumo program",
         _ => return None,
@@ -1249,6 +1252,10 @@ mod tests {
             "lumo hunt page --no-open &",
             "lumo hunt start",
             "lumo hunt status",
+            // A timer that runs Owl on its own.
+            "owl schedule add x --every 1h look around",
+            "owl --cwd . schedule remove x",
+            "owl schedule run x",
         ] {
             assert!(guard.check("bash__run", cmd).is_some(), "{cmd}");
         }
@@ -1259,6 +1266,7 @@ mod tests {
             "lumo keys",
             "lumo keys list",
             "lumo update --check",
+            "owl schedule list",
             "lumo vet",
             "lumo harnesses",
         ] {
