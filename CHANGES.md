@@ -243,3 +243,4 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - New command `/keybindings` and file `~/.lumo/keybindings.json`: add your own keys for the global shortcuts (the usual keys keep working).
 - New command `/pr-comments [number]` (reads a pull request's review comments with `gh` and lists what to change) and `docs/CI.md` (running Owl read-only in a GitHub Actions pull request review).
 - Jupyter notebooks: `filesystem__fs_read` shows a `.ipynb` as numbered cells, and the new tool `filesystem__notebook_edit` replaces, inserts or deletes a cell (it asks like a file edit; `NotebookEdit` in agent files and rules maps to it).
+- The model can no longer commit or push a secret: before `git commit`, `git commit -a` or `git push` Owl scans what would go in with the privacy guard's secret patterns and refuses, naming the file and line (never the secret), in every mode.

@@ -28,6 +28,16 @@ use tokio::sync::mpsc;
 
 pub use recognize::{Hit, Recognizer};
 
+/// Where in `text` there are API keys, tokens or passwords of a known shape (the privacy guard's
+/// `SECRET` patterns), as byte spans. For checks that are not a request, such as a commit.
+pub fn find_secrets(text: &str) -> Vec<Hit> {
+    let mut hits = Vec::new();
+    // The patterns can't fail; an error here would only come from a model recognizer.
+    let _ = recognize::Patterns::new(&["SECRET".to_string()]).recognize(text, &mut hits);
+    hits.retain(|h| h.kind == "SECRET");
+    hits
+}
+
 use crate::{ChatMessage, ChatRequest, EventRx, LlmError, Provider, StreamEvent, ToolCall};
 
 /// The kinds of structured data the guard looks for, named as Presidio names them where there's

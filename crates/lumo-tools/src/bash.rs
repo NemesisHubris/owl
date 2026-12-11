@@ -81,9 +81,11 @@ impl Tool for BashRun {
         // Only writes are refused. A command that just reads or searches runs, with a note after
         // it (`hint`): refusing cost the agent a step per command, and the answer was one rerun
         // away.
-        match shell::check(str_arg(args, "command").ok()?, &ctx.root) {
+        let command = str_arg(args, "command").ok()?;
+        match shell::check(command, &ctx.root) {
             Verdict::Refuse(why) => Some(why),
-            _ => None,
+            // A commit or push with a secret in it, in any mode.
+            _ => crate::secretscan::refuse(command, &ctx.root),
         }
     }
 
