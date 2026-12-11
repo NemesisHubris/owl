@@ -505,6 +505,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_tool_call_is_announced_once_then_updated_and_closed() {
         let mut t = Translator::new("/w".into());
@@ -556,6 +557,8 @@ mod tests {
         assert_eq!(two[1]["oldText"], "c\n");
     }
 
+    // The paths it checks are written with `/`, which is what this system joins them with.
+    #[cfg(unix)]
     #[test]
     fn hunk_lines_that_look_like_headers_stay_in_the_hunk() {
         let t = Translator::new("/w".into());

@@ -746,7 +746,7 @@ mod tests {
             every: every.map(String::from),
             at: at.map(String::from),
             mode: "plan".into(),
-            cwd: "/home/u/project".into(),
+            cwd: std::env::temp_dir().to_string_lossy().into_owned(),
             created_ms: 0,
         }
     }
