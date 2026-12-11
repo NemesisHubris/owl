@@ -2057,6 +2057,8 @@ async fn run(mut cli: Cli, root: PathBuf) -> Result<()> {
         Err(_) => "error",
     };
     tally.end(&usage, exit);
+    // Owl: background commands end with the program.
+    lumo_tools::background::stop_all();
     for line in orchestrator.ended() {
         eprintln!("{line}");
     }
@@ -2189,6 +2191,8 @@ async fn engine(
             .clone()
             .unwrap_or_else(|| lumo_core::harness::DEFAULT.into()),
     };
+    // Owl: a project's personal settings stay out of its commits.
+    lumo_core::private_files::keep_out_of_commits(root);
     let harness = lumo_core::harness::find(root, &harness_name).map_err(anyhow::Error::msg)?;
     let provider = harness.provider(provider);
     // A resumed session starts from the flag and the saved choice, not from how it was left.

@@ -3733,6 +3733,7 @@ impl App {
             KeyCode::Char('g') if ctrl => self.request_edit(),
             KeyCode::Char('o') if ctrl => self.toggle_transcript(),
             KeyCode::Char('r') if ctrl => self.open_review(),
+            KeyCode::Char('b') if ctrl => self.background_key(),
             KeyCode::Char('t') if ctrl => self.cycle_pane(),
             KeyCode::Char('l') if ctrl => {
                 self.clear_screen = true;
@@ -5835,6 +5836,16 @@ impl App {
         if self.side.is_some() {
             left.push(sep());
             left.push(Span::styled("side chat", theme::accent()));
+        }
+        if let Some(id) = self.info.as_ref().map(|i| i.id.as_str()) {
+            let n = lumo_tools::background::running(Some(id));
+            if n > 0 {
+                left.push(sep());
+                left.push(Span::styled(
+                    format!("{n} in background"),
+                    Style::default().fg(theme::ok()),
+                ));
+            }
         }
         if let Some(l) = &self.looping {
             left.push(sep());

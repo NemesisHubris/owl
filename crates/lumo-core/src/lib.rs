@@ -26,6 +26,7 @@ pub mod peers;
 mod permissions;
 mod pins;
 pub mod plugins;
+pub mod private_files;
 mod prompt;
 mod protocol;
 pub mod recall;

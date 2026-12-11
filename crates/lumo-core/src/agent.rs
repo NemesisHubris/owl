@@ -800,6 +800,10 @@ impl Agent {
                 Flow::Interrupt
             }
             Some(Control::Interrupt) => Flow::Interrupt,
+            Some(Control::Background) => {
+                lumo_tools::background::request_handoff(self.session.id());
+                Flow::Continue
+            }
             Some(Control::Steer { text, images }) => {
                 self.emit(Event::Queued {
                     text: text.clone(),
@@ -1155,6 +1159,8 @@ impl Agent {
                         self.set_name(name);
                         continue;
                     }
+                    // Nothing is running between turns, so there is nothing to move.
+                    Some(Control::Background) => continue,
                     Some(Control::RewindList) => {
                         self.rewind_list();
                         continue;
@@ -1872,6 +1878,13 @@ impl Agent {
             if let Some(text) = nudge {
                 self.steers.push_back(Input {
                     text,
+                    images: vec![],
+                });
+            }
+            // Background commands that ended since the model last looked.
+            for text in lumo_tools::background::news_for_model(self.session.id()) {
+                self.steers.push_back(Input {
+                    text: crate::peers::wrap("background task", &text),
                     images: vec![],
                 });
             }

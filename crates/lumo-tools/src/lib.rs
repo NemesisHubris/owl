@@ -2,6 +2,7 @@
 //! tool timeline renders coding sessions without changes.
 
 mod alias;
+pub mod background;
 mod bash;
 pub mod co_author;
 mod compress;
@@ -364,6 +365,8 @@ impl Registry {
             outputs: Some(outputs.clone()),
         }));
         r.register(Arc::new(BashOutput { outputs }));
+        r.register(Arc::new(background::TaskOutput));
+        r.register(Arc::new(background::TaskStop));
         r.register(Arc::new(WebFetch::default()));
         r
     }
@@ -562,6 +565,16 @@ pub fn unknown_keys(parameters: &Value, args: &serde_json::Map<String, Value>) -
 }
 
 /// Truncate to `max` bytes on a char boundary, keeping the end (where errors usually are).
+/// A command cut to one line of at most 60 characters.
+pub(crate) fn clip_command(c: &str) -> String {
+    let one: String = c.split_whitespace().collect::<Vec<_>>().join(" ");
+    if one.chars().count() > 60 {
+        format!("{}…", one.chars().take(59).collect::<String>())
+    } else {
+        one
+    }
+}
+
 pub(crate) fn tail(s: &str, max: usize) -> (String, bool) {
     if s.len() <= max {
         return (s.to_string(), false);

@@ -122,6 +122,8 @@ pub enum Control {
         call_id: String,
         answers: Vec<crate::ask::Answer>,
     },
+    /// Move the command that is running to the background (ctrl+b); the turn goes on.
+    Background,
     Interrupt,
     /// Shell mode (`!command`): run a command the user typed, without asking, and send its
     /// output with their next message. Only between turns.

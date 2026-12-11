@@ -376,6 +376,7 @@ impl App {
             ),
             "/dashboard" => self.open_dashboard(),
             "/btw" => self.btw(arg),
+            "/tasks" => self.tasks(arg),
             "/recap" => self.submit_text(RECAP_PROMPT.to_string(), false),
             "/config" => self.config(arg),
             _ => return false,
@@ -1165,13 +1166,108 @@ impl App {
         ));
     }
 
+    /// ctrl+b: move the command that is running to the background; the turn carries on.
+    pub(super) fn background_key(&mut self) {
+        if self.running {
+            self.send(Control::Background);
+        } else {
+            self.note("nothing is running to move to the background");
+        }
+    }
+
+    /// `/tasks`: the session's background commands. `/tasks <id>` shows the end of one's output,
+    /// `/tasks stop <id>` stops it.
+    fn tasks(&mut self, arg: &str) {
+        use lumo_tools::background as bg;
+        let Some(session) = self.info.as_ref().map(|i| i.id.clone()) else {
+            return self.note("the session hasn't started yet");
+        };
+        let mut words = arg.split_whitespace();
+        match (words.next(), words.next()) {
+            (Some("stop"), Some(id)) => {
+                return match id.parse::<u32>() {
+                    Ok(id) => match bg::stop(Some(&session), id) {
+                        Ok(msg) => self.note(msg),
+                        Err(e) => self.error(&e),
+                    },
+                    Err(_) => self.error("/tasks stop <number>"),
+                };
+            }
+            (Some(id), None) if id.parse::<u32>().is_ok() => {
+                let id: u32 = id.parse().unwrap_or(0);
+                let Some(t) = bg::get(Some(&session), id) else {
+                    return self.error(&format!("no background task {id}"));
+                };
+                let mut lines = vec![Line::from(vec![
+                    Span::styled(format!("Task {id} "), theme::bold()),
+                    Span::styled(t.status(), theme::muted()),
+                    Span::raw(format!("  {}", sanitize(&t.command))),
+                ])];
+                for l in t
+                    .tail(4000)
+                    .lines()
+                    .rev()
+                    .take(20)
+                    .collect::<Vec<_>>()
+                    .iter()
+                    .rev()
+                {
+                    lines.push(Line::from(vec![
+                        Span::styled("  │ ", theme::muted()),
+                        Span::styled(sanitize(l), theme::muted()),
+                    ]));
+                }
+                return self.commit(Kind::Other, lines);
+            }
+            (Some(_), _) => return self.error("/tasks, /tasks <number>, or /tasks stop <number>"),
+            (None, _) => {}
+        }
+        let all = bg::list(Some(&session));
+        if all.is_empty() {
+            return self
+                .note("no background tasks · ctrl+b moves a running command to the background");
+        }
+        let mut lines = vec![Line::styled("Background tasks", theme::bold())];
+        for t in all {
+            let colour = if t.running() {
+                theme::ok()
+            } else {
+                theme::muted_fg()
+            };
+            lines.push(Line::from(vec![
+                Span::styled(format!("  {:<3}", t.id), theme::accent()),
+                Span::styled(format!("{:<21}", t.status()), Style::default().fg(colour)),
+                Span::styled(
+                    format!("{:<8}", lumo_tools::human_duration(t.age().as_secs_f64())),
+                    theme::muted(),
+                ),
+                Span::raw(sanitize(&t.command)),
+            ]));
+        }
+        lines.push(Line::styled(
+            "  /tasks <number> shows its output · /tasks stop <number> stops it",
+            theme::muted(),
+        ));
+        self.commit(Kind::Other, lines);
+    }
+
     /// Whether the main loop's two-second timer is needed.
     pub(crate) fn timer_wanted(&self) -> bool {
-        self.statusline.command().is_some() || self.looping.is_some()
+        self.statusline.command().is_some()
+            || self.looping.is_some()
+            || self
+                .info
+                .as_ref()
+                .is_some_and(|i| lumo_tools::background::unreported(&i.id))
     }
 
     /// Every two seconds: refresh a custom status line and send a due `/loop` prompt.
     pub(crate) fn on_timer(&mut self) {
+        if let Some(id) = self.info.as_ref().map(|i| i.id.clone()) {
+            for text in lumo_tools::background::news_for_user(&id) {
+                self.note(text);
+            }
+        }
         if self.statusline.command().is_some() {
             self.refresh_statusline();
         }

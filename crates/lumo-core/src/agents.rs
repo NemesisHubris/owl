@@ -265,7 +265,12 @@ fn aliases(entry: &str) -> &'static [&'static str] {
         "grep" | "glob" | "ls" | "search" => &["filesystem__fs_search"],
         "edit" | "multiedit" => &["filesystem__fs_edit"],
         "write" => &["filesystem__fs_write"],
-        "bash" | "powershell" => &["bash__run", "bash__output"],
+        "bash" | "powershell" => &[
+            "bash__run",
+            "bash__output",
+            "bash__task_output",
+            "bash__task_stop",
+        ],
         "webfetch" => &["web__fetch"],
         "skill" => &["skills__load"],
         _ => &[],

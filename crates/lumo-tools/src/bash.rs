@@ -1,5 +1,5 @@
 use std::process::Stdio;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use futures::FutureExt;
@@ -8,6 +8,7 @@ use lumo_llm::ToolSpec;
 use serde_json::{Value, json};
 use tokio::io::{AsyncRead, AsyncReadExt};
 
+use crate::background::{Buf, handed_off, pump};
 use crate::compress::{OutputStore, compress};
 use crate::path::{relative, resolve};
 use crate::shell::{self, Verdict};
@@ -50,7 +51,8 @@ impl Tool for BashRun {
                 "properties": {
                     "command": { "type": "string", "description": "The shell command to execute" },
                     "timeout": { "type": "integer", "description": "Timeout in milliseconds (default 120000, max 600000)" },
-                    "cwd": { "type": "string", "description": "Working directory inside the workspace (default: root)" }
+                    "cwd": { "type": "string", "description": "Working directory inside the workspace (default: root)" },
+                    "run_in_background": { "type": "boolean", "description": "Start it and return at once with a task id, for servers, watchers and long builds; no timeout applies. Read it with bash__task_output, stop it with bash__task_stop; you are told when it ends." }
                 },
                 "required": ["command"]
             }),
@@ -350,12 +352,51 @@ pub(crate) fn kill_group(pid: Option<u32>) {
 #[cfg(not(any(unix, windows)))]
 pub(crate) fn kill_group(_pid: Option<u32>) {}
 
+/// `child` carries on as a background task of the session; the result says so.
+fn background_task(
+    command: &str,
+    ctx: &ToolContext,
+    child: tokio::process::Child,
+    together: Arc<Mutex<Buf>>,
+    started: Instant,
+) -> Result<ToolOutput, String> {
+    let ran = started.elapsed();
+    let task = crate::background::adopt(command, ctx.session.clone(), child, together, started)?;
+    let so_far = task.tail(2000);
+    let how = if ran < Duration::from_secs(1) {
+        "Started"
+    } else {
+        "Moved to the background after running"
+    };
+    let mut content = if ran < Duration::from_secs(1) {
+        format!("{how} background task {}.", task.id)
+    } else {
+        format!(
+            "{how} {} as background task {}.",
+            crate::human_duration(ran.as_secs_f64()),
+            task.id
+        )
+    };
+    content.push_str(&format!(
+        " It keeps running; Esc does not stop it. Read its output with bash__task_output id={0}, stop it with bash__task_stop id={0}; you will be told when it ends.\n",
+        task.id
+    ));
+    if !so_far.trim().is_empty() {
+        content.push_str(&format!("Output so far:\n{so_far}\n"));
+    }
+    Ok(ToolOutput::ok(
+        content,
+        format!("background task {}", task.id),
+    ))
+}
+
 async fn run(
     args: &Value,
     ctx: &ToolContext,
     outputs: Option<&OutputStore>,
 ) -> Result<ToolOutput, String> {
     let command = str_arg(args, "command")?;
+    let in_background = args.get("run_in_background").and_then(Value::as_bool) == Some(true);
     let timeout = args
         .get("timeout")
         .and_then(Value::as_u64)
@@ -404,25 +445,41 @@ async fn run(
     let pid = child.id();
     let stdout = child.stdout.take().ok_or("couldn't read its output")?;
     let stderr = child.stderr.take().ok_or("couldn't read its errors")?;
-    let stdout = tokio::spawn(read_capped(stdout));
-    let stderr = tokio::spawn(read_capped(stderr));
+    // Each stream is kept on its own for the result, and both together in case the command is
+    // moved to the background, where its output goes on being collected.
+    let own_out = Arc::new(Mutex::new(Buf::new(CAPTURE_LIMIT)));
+    let own_err = Arc::new(Mutex::new(Buf::new(CAPTURE_LIMIT)));
+    let together = Arc::new(Mutex::new(Buf::default()));
+    let stdout = tokio::spawn(pump(stdout, own_out.clone(), together.clone()));
+    let stderr = tokio::spawn(pump(stderr, own_err.clone(), together.clone()));
+
+    if in_background {
+        return background_task(command, ctx, child, together, started);
+    }
 
     enum End {
         Exited(std::process::ExitStatus),
         TimedOut,
         Cancelled,
+        Background,
     }
     let end = tokio::select! {
         status = child.wait() => End::Exited(status.map_err(|e| e.to_string())?),
         _ = tokio::time::sleep(Duration::from_millis(timeout)) => End::TimedOut,
         _ = ctx.cancel.cancelled() => End::Cancelled,
+        _ = handed_off(ctx.session.as_deref()) => End::Background,
     };
+    if matches!(end, End::Background) {
+        return background_task(command, ctx, child, together, started);
+    }
     if !matches!(end, End::Exited(_)) {
         kill_group(pid);
         let _ = child.kill().await;
     }
-    let out = String::from_utf8_lossy(&stdout.await.unwrap_or_default()).into_owned();
-    let err = String::from_utf8_lossy(&stderr.await.unwrap_or_default()).into_owned();
+    let _ = stdout.await;
+    let _ = stderr.await;
+    let out = own_out.lock().unwrap().text();
+    let err = own_err.lock().unwrap().text();
     let elapsed = started.elapsed();
 
     let mut combined = out.clone();
@@ -443,6 +500,7 @@ async fn run(
             true,
         ),
         End::Cancelled => ("interrupted".to_string(), None, true),
+        End::Background => unreachable!("returned above"),
     };
 
     let mut content = String::new();
@@ -722,5 +780,50 @@ mod tests {
             r.content
         );
         assert!(read.run(json!({"id": 9}), &c).await.is_error);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_background_command_returns_at_once_and_is_read_and_stopped_by_id() {
+        let (_p, mut c) = ctx();
+        c.session = Some("bash-bg-test".into());
+        let started = Instant::now();
+        let out = run(
+            &json!({"command": "echo up; sleep 60", "run_in_background": true}),
+            &c,
+            None,
+        )
+        .await
+        .unwrap();
+        assert!(started.elapsed() < Duration::from_secs(5));
+        assert!(
+            !out.is_error && out.content.contains("background task"),
+            "{}",
+            out.content
+        );
+        let tasks = crate::background::list(Some("bash-bg-test"));
+        assert_eq!(tasks.len(), 1);
+        let id = tasks[0].id;
+        for _ in 0..100 {
+            if tasks[0].tail(50).contains("up") {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let read = crate::background::TaskOutput
+            .run(json!({"id": id}), &c)
+            .await;
+        assert!(
+            read.content.contains("is running") && read.content.contains("up"),
+            "{}",
+            read.content
+        );
+        let again = crate::background::TaskOutput
+            .run(json!({"id": id}), &c)
+            .await;
+        assert!(again.content.contains("no new output"), "{}", again.content);
+        let stop = crate::background::TaskStop.run(json!({"id": id}), &c).await;
+        assert!(!stop.is_error, "{}", stop.content);
+        assert!(!tasks[0].running());
     }
 }

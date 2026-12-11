@@ -569,7 +569,8 @@ mod tests {
             [
                 "filesystem__fs_read",
                 "filesystem__fs_search",
-                "bash__output"
+                "bash__output",
+                "bash__task_output"
             ]
         );
         assert!(!explore.system_prompt.contains("memory__remember"));

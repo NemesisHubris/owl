@@ -163,6 +163,11 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
         "run the model's commands in an OS sandbox: project writable, rest read-only, no network",
     ),
     (
+        "/tasks",
+        "",
+        "commands running in the background; /tasks <n> shows one, /tasks stop <n> stops it (ctrl+b sends a running command there)",
+    ),
+    (
         "/btw",
         "<question>",
         "a quick side question in a panel; the main task carries on",
