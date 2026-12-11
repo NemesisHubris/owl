@@ -13,7 +13,8 @@ $repo = 'NemesisHubris/owl'
 
 function Install-Owl {
     if (-not [Environment]::Is64BitOperatingSystem) { throw 'Owl has no 32-bit Windows build.' }
-    $target = 'x86_64-pc-windows-msvc'
+    $arm = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq [System.Runtime.InteropServices.Architecture]::Arm64
+    $target = if ($arm) { 'aarch64-pc-windows-msvc' } else { 'x86_64-pc-windows-msvc' }
     $file = "owl-$target.zip"
     if ($env:OWL_VERSION) {
         $base = "https://github.com/$repo/releases/download/v$($env:OWL_VERSION.TrimStart('v'))"
