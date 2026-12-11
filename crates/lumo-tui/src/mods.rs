@@ -525,6 +525,7 @@ async fn run(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .env("LUMO_CODE", "1")
+        .env("OWL_CODE", "1")
         .env("LUMO_ROOT", root)
         .envs(env)
         .kill_on_drop(true);

@@ -127,3 +127,7 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 ## 2026-12-10: `/side`
 
 - `Control::Side`, `Event::SideChanged` (lumo-core `protocol.rs`), `/side [question]` and `/side end` (lumo-tui): a read-only side chat branched from the current session (`Session::fork` at the head). The agent goes to plan mode and refuses any other mode, offers the model no `agent__*` tools, and adds a paragraph (`prompt::SIDE`) to the system prompt of each request saying it is a side chat that can't change anything. A `side` entry in the new session records the parent (`session::side_of`), so resuming a side chat keeps it read-only. `/side end` relaunches into the parent session. The status line shows "side chat".
+
+## 2026-12-10: `OWL_CODE=1`
+
+- Hooks, MCP servers, extensions, the bash tool and mods now get `OWL_CODE=1` next to `LUMO_CODE=1` (which stays, so plugins written for Lumo Code keep working).

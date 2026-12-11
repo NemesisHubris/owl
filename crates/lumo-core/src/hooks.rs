@@ -288,6 +288,7 @@ async fn run_one(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .env("LUMO_CODE", "1")
+        .env("OWL_CODE", "1")
         .env("LUMO_ROOT", root)
         .env("LUMO_HOOK_EVENT", payload["event"].as_str().unwrap_or(""))
         .env("LUMO_TOOL", tool.unwrap_or(""))

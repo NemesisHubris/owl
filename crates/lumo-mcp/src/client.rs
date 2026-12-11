@@ -350,6 +350,7 @@ impl Connection {
                 .envs(crate::child_env::inherited_env(std::env::vars_os()))
                 .envs(&env)
                 .env("LUMO_CODE", "1")
+                .env("OWL_CODE", "1")
                 .current_dir(match cwd {
                     Some(c) if c.is_absolute() => c.clone(),
                     Some(c) => self.opts.root.join(c),

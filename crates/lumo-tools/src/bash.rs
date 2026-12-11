@@ -378,6 +378,7 @@ async fn run(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .env("LUMO_CODE", "1")
+        .env("OWL_CODE", "1")
         .env("PAGER", "cat")
         .env("GIT_PAGER", "cat")
         .kill_on_drop(true);
@@ -588,6 +589,16 @@ mod tests {
             o.content,
             want
         );
+    }
+
+    #[tokio::test]
+    async fn commands_see_both_the_lumo_and_the_owl_marker() {
+        let (_d, c) = ctx();
+        let o = BashRun::default()
+            .run(json!({"command": "echo \"$LUMO_CODE $OWL_CODE\""}), &c)
+            .await;
+        assert!(!o.is_error, "{}", o.content);
+        assert!(o.content.contains("1 1"), "{}", o.content);
     }
 
     #[tokio::test]

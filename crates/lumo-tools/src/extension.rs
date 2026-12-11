@@ -70,6 +70,7 @@ impl CommandTool {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .env("LUMO_CODE", "1")
+            .env("OWL_CODE", "1")
             .env("LUMO_EXTENSION_DIR", &self.dir)
             .env("LUMO_ROOT", &ctx.root)
             .env("LUMO_TOOL", &self.name)
