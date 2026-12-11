@@ -153,3 +153,7 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - F8: resuming a session now refuses one whose checkpoints are signed by a key that is neither the key in its header nor this device's (`Session::open`).
 - F11: the web fetch private-address list also covers 198.18.0.0/15, 240.0.0.0/4, IPv4-compatible, NAT64 (and its local-use prefix), 6to4 and documentation IPv6 addresses (`web::private`).
 - F9 is the folder trust entry above; F12 stays as designed (the private scratch folder replaced the shared `/tmp` earlier); F10 is not reachable because the updater is off. F1 to F4 wait for the owner's yes.
+
+## 2026-12-10: more flags
+
+- `--add-dir <dir>` and `/add-dir` (`lumo_tools::add_dir`, used by every path check; inside `/sandbox` the folders are writable); `--system-prompt`, `--system-prompt-file`, `--append-system-prompt`, `--append-system-prompt-file` (`Setup.prompt_replace`, `prompt_append`; they also apply after a reload); `--max-turns` (a `Budget` with no context clearing); `--allowedTools` and `--disallowedTools` with Claude Code's rule names (`agents::rule_from_claude`); `--worktree [name]` (the agents' worktree code, removed at exit when nothing changed); `--sandbox` (`OWL_SANDBOX=1`).

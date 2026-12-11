@@ -36,6 +36,14 @@ pub struct Setup {
     /// MCP servers the front end brings along (an ACP client's), after the configured ones; a
     /// configured server of the same name wins.
     pub extra_mcp: Vec<lumo_mcp::Server>,
+    /// `--system-prompt`: a prompt template used in place of the harness's (Owl addition).
+    pub prompt_replace: Option<String>,
+    /// `--append-system-prompt`: text added after the system prompt (Owl addition).
+    pub prompt_append: Option<String>,
+    /// `--allowedTools`: allow rules for this run, in Owl's own form (Owl addition).
+    pub allow: Vec<String>,
+    /// `--disallowedTools`: deny rules for this run (Owl addition).
+    pub deny: Vec<String>,
     servers: tokio::sync::Mutex<Option<Mcp>>,
     /// Whether the next reload brings in the servers the session started without, whose
     /// other warnings were shown as it started.
@@ -72,6 +80,10 @@ impl Setup {
             ask: false,
             peers: false,
             extra_mcp: vec![],
+            prompt_replace: None,
+            prompt_append: None,
+            allow: vec![],
+            deny: vec![],
             servers: Default::default(),
             connecting: AtomicBool::new(false),
         }
@@ -96,6 +108,8 @@ impl Setup {
 
     async fn build_with(&self, connect: bool) -> Result<Built, String> {
         let mut context = lumo_core::context::discover(&self.root);
+        context.permissions.allow.extend(self.allow.clone());
+        context.permissions.deny.extend(self.deny.clone());
         if self.auto_model.is_some() {
             context.permissions.auto_model = self.auto_model.clone();
         }
@@ -190,8 +204,18 @@ impl Setup {
     }
 
     pub fn system_prompt(&self, built: &Built) -> String {
-        self.harness
-            .system_prompt(&self.root, &built.registry.names(), &built.context)
+        let names = built.registry.names();
+        let mut p = match &self.prompt_replace {
+            Some(template) => lumo_core::render(template, &self.root, &names, &built.context),
+            None => self
+                .harness
+                .system_prompt(&self.root, &names, &built.context),
+        };
+        if let Some(extra) = &self.prompt_append {
+            p.push_str("\n\n");
+            p.push_str(extra);
+        }
+        p
     }
 
     pub async fn shutdown(&self) {

@@ -42,7 +42,7 @@ pub use agent::{
 };
 pub use images::ImageRef;
 pub use permissions::{Decision, Guard, Rules, covering_rule, decide, rule_matches};
-pub use prompt::{instructions_file, system_prompt};
+pub use prompt::{instructions_file, render, system_prompt};
 pub use protocol::{
     AgentState, AgentStatus, CompactTrigger, Control, ErrorKind, Event, Mode, ModelFailure,
     SessionInfo, ToolCallView,

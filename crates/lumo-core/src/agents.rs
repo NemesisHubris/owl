@@ -272,6 +272,50 @@ fn aliases(entry: &str) -> &'static [&'static str] {
     }
 }
 
+/// A permission rule written the Claude Code way (`Bash(git log:*)`, `Read`, `Edit(src/**)`,
+/// `WebFetch`, `mcp__github__search`) as the rules Owl keeps (`bash__run(git log*)`). A name
+/// that is already Owl's (`bash__run(git *)`) stays as it is. For `--allowedTools` and
+/// `--disallowedTools`.
+pub fn rule_from_claude(rule: &str) -> Vec<String> {
+    let rule = rule.trim();
+    let (name, pattern) = match rule.split_once('(') {
+        Some((n, rest)) => (
+            n.trim(),
+            Some(rest.strip_suffix(')').unwrap_or(rest).trim()),
+        ),
+        None => (rule, None),
+    };
+    // Claude's `:*` after a command prefix means "and anything after it".
+    let pattern = pattern.map(|p| match p.strip_suffix(":*") {
+        Some(head) => format!("{head}*"),
+        None => p.to_string(),
+    });
+    let tools: Vec<String> = match name.to_ascii_lowercase().as_str() {
+        "bash" | "powershell" => vec!["bash__run".into()],
+        "read" | "notebookread" => vec!["filesystem__fs_read".into()],
+        "grep" | "glob" | "ls" | "search" => vec!["filesystem__fs_search".into()],
+        "edit" | "multiedit" => vec!["filesystem__fs_edit".into()],
+        "write" => vec!["filesystem__fs_write".into()],
+        "webfetch" => vec!["web__fetch".into()],
+        "skill" => vec!["skills__load".into()],
+        _ => match name.strip_prefix("mcp__") {
+            // `mcp__server__tool` is `mcp-server__tool` here; `mcp__server` is all of its tools.
+            Some(rest) => match rest.split_once("__") {
+                Some((server, tool)) => vec![format!("mcp-{server}__{tool}")],
+                None => vec![format!("mcp-{rest}__*")],
+            },
+            None => vec![name.to_string()],
+        },
+    };
+    tools
+        .into_iter()
+        .map(|t| match &pattern {
+            Some(p) => format!("{t}({p})"),
+            None => t,
+        })
+        .collect()
+}
+
 /// Whether tool `name` is meant by `entry` (an alias, a name, or `prefix*`).
 fn matches(entry: &str, name: &str) -> bool {
     if aliases(entry).contains(&name) {
@@ -615,6 +659,23 @@ mod tests {
     }
 
     const REVIEWER: &str = "---\nname: reviewer\ndescription: Reviews a change for bugs\ntools: Read, Grep, Bash\nmodel: inherit\nmaxTurns: 12\npermissionMode: bypassPermissions\nhooks:\n  PreToolUse: x\ncolor: red\n---\nYou review code.\n";
+
+    #[test]
+    fn claude_permission_rules_become_owls() {
+        assert_eq!(rule_from_claude("Bash(git log:*)"), ["bash__run(git log*)"]);
+        assert_eq!(rule_from_claude("Bash"), ["bash__run"]);
+        assert_eq!(rule_from_claude("Read"), ["filesystem__fs_read"]);
+        assert_eq!(
+            rule_from_claude("Edit(src/**)"),
+            ["filesystem__fs_edit(src/**)"]
+        );
+        assert_eq!(
+            rule_from_claude("mcp__github__search"),
+            ["mcp-github__search"]
+        );
+        assert_eq!(rule_from_claude("mcp__github"), ["mcp-github__*"]);
+        assert_eq!(rule_from_claude("bash__run(git *)"), ["bash__run(git *)"]);
+    }
 
     #[test]
     fn a_claude_code_agent_file_is_read_and_what_would_widen_it_is_ignored() {

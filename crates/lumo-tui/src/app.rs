@@ -3673,6 +3673,39 @@ impl App {
             "/side" => self.side_command(arg),
             "/sandbox" => self.sandbox_command(arg),
             "/trust" => self.trust_command(arg),
+            "/add-dir" => match arg {
+                "" => {
+                    let dirs = lumo_tools::extra_dirs();
+                    if dirs.is_empty() {
+                        self.note("no extra folders; /add-dir <folder> lets the file tools use one besides the workspace");
+                    } else {
+                        let list: Vec<String> =
+                            dirs.iter().map(|d| d.display().to_string()).collect();
+                        self.note(format!("extra folders: {}", list.join(", ")));
+                    }
+                }
+                dir => {
+                    let path = match dir.strip_prefix("~/") {
+                        Some(rest) => std::env::var_os("HOME")
+                            .map_or_else(|| dir.into(), |h| std::path::PathBuf::from(h).join(rest)),
+                        None => std::path::PathBuf::from(dir),
+                    };
+                    let path = if path.is_absolute() {
+                        path
+                    } else {
+                        self.info
+                            .as_ref()
+                            .map_or(path.clone(), |i| i.root.join(&path))
+                    };
+                    match lumo_tools::add_dir(&path) {
+                        Ok(real) => self.note(format!(
+                            "added {}: the file tools can read and write there this session",
+                            real.display()
+                        )),
+                        Err(e) => self.error(&format!("can't add it: {e}")),
+                    }
+                }
+            },
             "/rewind" => match if arg.is_empty() {
                 Ok(1)
             } else {

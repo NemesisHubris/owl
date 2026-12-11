@@ -70,7 +70,12 @@ pub struct Settings {
 
 /// The settings now, from the user's config. A missing or broken config means off.
 pub fn settings() -> Settings {
-    settings_in(&crate::lumo_home())
+    let mut s = settings_in(&crate::lumo_home());
+    // `--sandbox` (or `OWL_SANDBOX=1` in the user's own environment) turns it on for one run.
+    if std::env::var_os("OWL_SANDBOX").is_some_and(|v| !v.is_empty() && v != "0") {
+        s.enabled = true;
+    }
+    s
 }
 
 fn settings_in(home: &Path) -> Settings {
@@ -227,6 +232,9 @@ pub fn confine(
     let scratch = crate::scratch::dir();
     let home = dirs::home_dir();
     let lumo_home = crate::lumo_home();
+    // Folders added with `--add-dir` are part of the workspace.
+    let mut writable = s.writable.clone();
+    writable.extend(crate::extra_dirs());
     let plan = Plan {
         root,
         cwd,
@@ -234,7 +242,7 @@ pub fn confine(
         home: home.as_deref(),
         lumo_home: &lumo_home,
         network: s.network,
-        writable: &s.writable,
+        writable: &writable,
     };
     let std_cmd = cmd.as_std();
     let program = std_cmd.get_program().to_os_string();

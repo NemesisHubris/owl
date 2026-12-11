@@ -103,6 +103,11 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ),
     ("/fork", "", "branch this conversation into a new session"),
     (
+        "/add-dir",
+        "[folder]",
+        "let the file tools use another folder besides the workspace (this session)",
+    ),
+    (
         "/trust",
         "[yes | off]",
         "trust this folder's AGENTS.md, memory, skills and prompt templates (cloned projects start untrusted)",

@@ -93,6 +93,7 @@ Type `/` for the menu. It matches on letters from anywhere in the name (`/rsm` f
 | `/hooks` | List the hooks that run on events. |
 | `/diff` | Other name for `/review`. |
 | `/branch` | Other name for `/fork`. |
+| `/add-dir [folder]` | Let the file tools use another folder besides the workspace, for this session. Without a folder it lists the ones added. |
 | `/trust [yes \| off]` | A project's `AGENTS.md`, memory, skills and prompt templates are read by the model as instructions, so Owl uses them only in folders you trusted. `/trust` shows what the folder has; `/trust yes` trusts it and reloads; `/trust off` takes it back. `lumo trust` does the same from the shell. `"trust": {"all_folders": true}` in `$LUMO_HOME/config.json` trusts every folder. Your home folder's own files are never held. |
 | `/sandbox [on \| off \| network on \| network off]` | Run every command the model starts inside the operating system's sandbox (bubblewrap on Linux; Seatbelt on macOS, untested): the disk is read-only except the project and the session's scratch folder, `.git` `.owl` `.lumo` `.claude` `.mcp.json` in the project stay read-only, `~/.ssh` `~/.gnupg` `~/.aws` and Owl's own folder are empty, and there is no network unless you allow it. If the sandbox can't start, commands don't run. Off by default. Does not cover the file tools, hooks, MCP servers, extensions or mods. |
 | `/side [question]` | Ask on the side. Branches the conversation into a read-only chat: it can read and answer but not edit files, run commands or start agents, and it can't be switched out of plan mode. The main chat is untouched. `/side end` goes back to it. The side chat is its own session (`/resume` finds it; resuming it is still read-only). |
@@ -129,6 +130,13 @@ Commands that only read skip the review. Each reviewed command costs one extra m
 | `--permission-mode <mode>` | `default`, `acceptEdits`, `plan`, `bypassPermissions`, or Owl's own `ask`, `auto-edit`, `auto`, `plan`, `yolo`. |
 | `--mode auto` | The new permission mode. |
 | `--effort <level>` | How hard to think: `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. Sent to the provider in the field it uses (`reasoning_effort`, or `reasoning.effort` for OpenRouter); a model that refuses it is told once and asked again without it. Without `--effort`, nothing about thinking is sent. |
+| `--add-dir <dir>` | Let the file tools use this folder as well as the workspace (repeat it for more; `/add-dir` does it in a session). Inside `/sandbox` commands may write there too. |
+| `--system-prompt <text>`, `--system-prompt-file <file>` | Use this text (a prompt template, so `{{cwd}}` and the like work) in place of the harness's system prompt. Project instructions and memory are still added. |
+| `--append-system-prompt <text>`, `--append-system-prompt-file <file>` | Add this text after the system prompt. |
+| `--max-turns <n>` | Stop after `n` model calls and have the model answer with what it has. |
+| `--allowedTools <rules>`, `--disallowedTools <rules>` | Allow, or refuse, tools and commands for this run, comma-separated, written Claude Code's way (`Read`, `Bash(git log:*)`, `Edit(src/**)`, `mcp__github__search`) or Owl's own (`bash__run(git *)`). A refusal wins. |
+| `--worktree [name]` | Work in a new git worktree on a new branch, so the project's files stay as they are. It is removed at exit if nothing changed; otherwise it is kept and the folder and branch are named. |
+| `--sandbox` | Run the model's commands in the OS sandbox for this session (see `/sandbox`). |
 | `--subagent-model <model>` | The model the `agent__explore` subagent uses (default: the session's). Also `LUMO_SUBAGENT_MODEL`, or `"subagent_model"` in `config.json`. |
 | `--auto-model <model>` | The model that reviews actions in auto mode (default: the session's). Also `LUMO_AUTO_MODEL`, or `"auto_model"` in `config.json`. |
 | `--output-format`, `--cd`, `--search` | Other names for `--output`, `--cwd` and `--web-search`. |

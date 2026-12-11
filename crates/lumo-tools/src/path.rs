@@ -1,5 +1,32 @@
 use std::path::{Component, Path, PathBuf};
 
+/// Folders besides the workspace the file tools may use (`--add-dir`, `/add-dir`), canonical.
+static EXTRA_DIRS: std::sync::RwLock<Vec<PathBuf>> = std::sync::RwLock::new(Vec::new());
+
+/// Let the file tools use `dir` as well as the workspace. Refuses what isn't a folder; adding
+/// one twice is fine. Returns the folder as it will be matched.
+pub fn add_dir(dir: &Path) -> Result<PathBuf, String> {
+    let real = dir
+        .canonicalize()
+        .map_err(|e| format!("{}: {e}", dir.display()))?;
+    if !real.is_dir() {
+        return Err(format!("{} isn't a folder", real.display()));
+    }
+    if real.parent().is_none() {
+        return Err("the whole disk can't be added".into());
+    }
+    let mut all = EXTRA_DIRS.write().unwrap_or_else(|e| e.into_inner());
+    if !all.contains(&real) {
+        all.push(real.clone());
+    }
+    Ok(real)
+}
+
+/// The folders added with [`add_dir`].
+pub fn extra_dirs() -> Vec<PathBuf> {
+    EXTRA_DIRS.read().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
 /// Resolve `input` against `root` and make sure it stays inside it, following symlinks for the
 /// part of the path that exists.
 pub fn resolve(root: &Path, input: &str) -> Result<PathBuf, String> {
@@ -150,7 +177,10 @@ fn resolve_in(root: &Path, input: &str, also: &[PathBuf]) -> Result<PathBuf, Str
     // would really land.
     let real = real_path(&normal)?;
 
-    if real.starts_with(&root) || also.iter().any(|d| real.starts_with(d)) {
+    if real.starts_with(&root)
+        || also.iter().any(|d| real.starts_with(d))
+        || extra_dirs().iter().any(|d| real.starts_with(d))
+    {
         Ok(real)
     } else if also.is_empty() {
         Err(format!(
@@ -422,6 +452,30 @@ mod auto_executed_tests {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_folder_added_with_add_dir_can_be_used_and_the_rest_still_cannot() {
+        let root = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
+        let other = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
+        let third = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
+        std::fs::write(other.path().join("a.txt"), "x").unwrap();
+        let file = other.path().join("a.txt");
+        let asked = file.to_str().unwrap();
+        assert!(resolve(root.path(), asked).is_err());
+        add_dir(other.path()).unwrap();
+        assert!(resolve(root.path(), asked).is_ok());
+        // Only what was added, and not the folder's neighbours or a parent path trick.
+        let sneaky = format!(
+            "{}/../{}/x",
+            other.path().display(),
+            third.path().file_name().unwrap().to_string_lossy()
+        );
+        assert!(resolve(root.path(), &sneaky).is_err(), "{sneaky}");
+        assert!(add_dir(Path::new("/")).is_err(), "not the whole disk");
+        assert!(add_dir(&file).is_err(), "not a file");
+        assert!(add_dir(Path::new("/no/such/folder")).is_err());
+        assert!(extra_dirs().contains(&other.path().canonicalize().unwrap()));
+    }
+
     #[cfg(unix)]
     #[test]
     fn writes_go_to_the_private_scratch_folder_but_reads_still_reach_tmp() {

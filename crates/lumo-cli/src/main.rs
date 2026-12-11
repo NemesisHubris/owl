@@ -234,6 +234,66 @@ struct Cli {
     #[arg(skip)]
     mouse_selection: MouseSelection,
 
+    /// Let the file tools use this folder as well as the workspace (repeatable). Commands the
+    /// model runs are not limited to the workspace, but inside `/sandbox` they may write here.
+    #[arg(long, value_name = "DIR")]
+    add_dir: Vec<PathBuf>,
+
+    /// Use this text, written as a prompt template, instead of the harness's system prompt.
+    /// Project instructions and memory are still added.
+    #[arg(long, value_name = "TEXT", conflicts_with = "system_prompt_file")]
+    system_prompt: Option<String>,
+
+    /// Like `--system-prompt`, read from a file.
+    #[arg(long, value_name = "FILE")]
+    system_prompt_file: Option<PathBuf>,
+
+    /// Add this text after the system prompt.
+    #[arg(
+        long,
+        value_name = "TEXT",
+        conflicts_with = "append_system_prompt_file"
+    )]
+    append_system_prompt: Option<String>,
+
+    /// Like `--append-system-prompt`, read from a file.
+    #[arg(long, value_name = "FILE")]
+    append_system_prompt_file: Option<PathBuf>,
+
+    /// Stop after this many steps (model calls) and have the model answer with what it has.
+    #[arg(long, value_name = "N")]
+    max_turns: Option<usize>,
+
+    /// Allow these tools or commands without asking, for this run: `Read`, `Bash(git log:*)`,
+    /// `Edit(src/**)`, `mcp__github__search`, or Owl's own rules (`bash__run(git *)`).
+    /// Comma-separated.
+    #[arg(
+        long = "allowedTools",
+        visible_alias = "allowed-tools",
+        value_name = "RULES",
+        value_delimiter = ','
+    )]
+    allowed_tools: Vec<String>,
+
+    /// Refuse these tools or commands, for this run. Same form as `--allowedTools`.
+    #[arg(
+        long = "disallowedTools",
+        visible_alias = "disallowed-tools",
+        value_name = "RULES",
+        value_delimiter = ','
+    )]
+    disallowed_tools: Vec<String>,
+
+    /// Work in a new git worktree (a folder of its own on a new branch), so the project's files
+    /// stay as they are. At exit it is removed if nothing changed in it; otherwise it is kept
+    /// and its folder and branch are named. Optionally name it.
+    #[arg(long, value_name = "NAME", num_args = 0..=1, default_missing_value = "session")]
+    worktree: Option<String>,
+
+    /// Run the commands the model runs in the OS sandbox for this session (see `/sandbox`).
+    #[arg(long)]
+    sandbox: bool,
+
     /// Workspace root (defaults to the current directory).
     #[arg(
         short = 'C',
@@ -1055,6 +1115,29 @@ fn lumo_main() -> Result<()> {
             .with_context(|| format!("--cwd {}", d.display()))?,
         None => std::env::current_dir()?,
     };
+    if cli.sandbox {
+        // SAFETY: no other threads yet; the runtime is built below.
+        unsafe { std::env::set_var("OWL_SANDBOX", "1") };
+    }
+    for dir in &cli.add_dir {
+        lumo_tools::add_dir(dir).map_err(|e| anyhow::anyhow!("--add-dir {}", e))?;
+    }
+    let root = match &cli.worktree {
+        Some(name) => {
+            let tree = runtime_for_setup()?
+                .block_on(lumo_core::worktree::create(&root, name))
+                .map_err(|e| anyhow::anyhow!("--worktree: {e:#}"))?;
+            eprintln!(
+                "worktree: working in {} on branch {}",
+                tree.path.display(),
+                tree.branch
+            );
+            let path = tree.path.clone();
+            *WORKTREE.lock().unwrap_or_else(|e| e.into_inner()) = Some(tree);
+            path
+        }
+        None => root,
+    };
     if let Some(Command::Hunt {
         action: Some(HuntAction::Init { what }),
         provider,
@@ -1458,7 +1541,30 @@ fn lumo_main() -> Result<()> {
         None => {}
     }
 
-    runtime()?.block_on(run(cli, root))
+    let result = runtime()?.block_on(run(cli, root));
+    runtime()?.block_on(finish_worktree());
+    result
+}
+
+/// The worktree `--worktree` made, until the session ends.
+static WORKTREE: std::sync::Mutex<Option<lumo_core::worktree::Worktree>> =
+    std::sync::Mutex::new(None);
+
+/// Remove the `--worktree` checkout if nothing changed in it; otherwise keep it and say where.
+/// Runs once, on any way out that goes through it.
+async fn finish_worktree() {
+    let tree = WORKTREE.lock().unwrap_or_else(|e| e.into_inner()).take();
+    if let Some(tree) = tree {
+        let outcome = lumo_core::worktree::finish(&tree).await;
+        eprintln!("worktree: {}", outcome.note(&tree));
+    }
+}
+
+/// A runtime for the few things done before the session's own is built.
+fn runtime_for_setup() -> Result<tokio::runtime::Runtime> {
+    Ok(tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?)
 }
 
 fn trust(root: &std::path::Path, yes: bool) -> Result<()> {
@@ -1853,6 +1959,7 @@ async fn run(mut cli: Cli, root: PathBuf) -> Result<()> {
         }
         setup.shutdown().await;
         usage.finish(telemetry::FLUSH).await;
+        finish_worktree().await;
         std::process::exit(if ok { 0 } else { 1 });
     }
     notices.extend(update_notice);
@@ -2015,6 +2122,32 @@ async fn engine(
         model.clone(),
         cli.reasoning,
     );
+    let read =
+        |text: &Option<String>, file: &Option<PathBuf>, flag: &str| -> Result<Option<String>> {
+            match (text, file) {
+                (Some(t), _) => Ok(Some(t.clone())),
+                (None, Some(f)) => std::fs::read_to_string(f)
+                    .map(Some)
+                    .with_context(|| format!("{flag} {}", f.display())),
+                _ => Ok(None),
+            }
+        };
+    setup.prompt_replace = read(
+        &cli.system_prompt,
+        &cli.system_prompt_file,
+        "--system-prompt-file",
+    )?;
+    setup.prompt_append = read(
+        &cli.append_system_prompt,
+        &cli.append_system_prompt_file,
+        "--append-system-prompt-file",
+    )?;
+    setup.allow = (cli.allowed_tools.iter())
+        .flat_map(|r| lumo_core::agents::rule_from_claude(r))
+        .collect();
+    setup.deny = (cli.disallowed_tools.iter())
+        .flat_map(|r| lumo_core::agents::rule_from_claude(r))
+        .collect();
     setup.subagent_model = cli.subagent_model.clone();
     setup.auto_model = cli.auto_model.clone();
     setup.ask = interactive;
@@ -2056,7 +2189,12 @@ async fn engine(
         harness: setup.harness.name.clone(),
         terse: !cli.full_replies,
         reload: Some(setup.reloader()),
-        budget: None,
+        budget: cli.max_turns.map(|steps| lumo_core::Budget {
+            steps: steps.max(1),
+            wrap_up: "That is every step this run was allowed. Answer now with what you did and what is left; call no tools.".into(),
+            context_tokens: u64::MAX,
+            check_in: None,
+        }),
     };
     Ok(Engine {
         cfg,
