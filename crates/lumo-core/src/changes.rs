@@ -71,8 +71,17 @@ impl Changed {
 /// Files the session's tools changed that still differ from their original, in the order they
 /// were first touched.
 pub fn changes(root: &Path, entries: &[Entry]) -> Vec<Changed> {
+    changes_after(root, entries, 0)
+}
+
+/// As [`changes`], for the tool calls recorded after entry `after` only: each file as it was
+/// before the first of those calls touched it (Owl addition, for `/rewind`).
+pub fn changes_after(root: &Path, entries: &[Entry], after: u64) -> Vec<Changed> {
     let mut out: Vec<(Changed, Option<String>)> = Vec::new();
-    for e in entries.iter().filter(|e| e.kind == "tool_result") {
+    for e in entries
+        .iter()
+        .filter(|e| e.kind == "tool_result" && e.seq > after)
+    {
         let files: Vec<FileChange> = e
             .body
             .get("files")
@@ -106,6 +115,47 @@ pub fn changes(root: &Path, entries: &[Entry]) -> Vec<Changed> {
             (now != before).then_some(c)
         })
         .collect()
+}
+
+impl Changed {
+    /// Lines that putting the original back would add and remove (Owl addition).
+    pub fn restore_delta(&self) -> (usize, usize) {
+        let (now, then) = (
+            self.current_text(),
+            self.original_text().unwrap_or_default(),
+        );
+        let (mut plus, mut minus) = (0, 0);
+        for d in similar::TextDiff::from_lines(&now, &then).iter_all_changes() {
+            match d.tag() {
+                similar::ChangeTag::Insert => plus += 1,
+                similar::ChangeTag::Delete => minus += 1,
+                similar::ChangeTag::Equal => {}
+            }
+        }
+        (plus, minus)
+    }
+}
+
+/// What putting several files back did (Owl addition).
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Restored {
+    pub restored: Vec<String>,
+    pub removed: Vec<String>,
+    pub failed: Vec<(String, String)>,
+}
+
+/// Put each of `changed` back as it was; files stay inside `root`, and one that can't be put
+/// back is reported and the rest go on.
+pub fn revert_all(root: &Path, changed: &[Changed]) -> Restored {
+    let mut out = Restored::default();
+    for c in changed {
+        match revert(root, c) {
+            Ok(()) if c.original == Original::New => out.removed.push(c.path.clone()),
+            Ok(()) => out.restored.push(c.path.clone()),
+            Err(e) => out.failed.push((c.path.clone(), e.to_string())),
+        }
+    }
+    out
 }
 
 /// Put a file back the way it was before the session touched it.

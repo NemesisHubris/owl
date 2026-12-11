@@ -359,6 +359,8 @@ pub struct App {
     /// Owl's list overlay (`/resume`, `/skills`, ...), and what choosing a row does.
     picker: Option<(owl::PickerKind, crate::picker::Picker)>,
     settings: Option<crate::settings::Settings>,
+    /// The `/rewind` panel, while it is open.
+    rewind: Option<crate::rewind::Rewind>,
     /// Notes are held back while the settings panel applies what you chose.
     quiet: bool,
     /// How often each command has been run, for ordering the menu.
@@ -569,6 +571,7 @@ impl App {
             servers_tx: None,
             picker: None,
             settings: None,
+            rewind: None,
             quiet: false,
             command_counts: Vec::new(),
             capture: None,
@@ -1167,6 +1170,32 @@ impl App {
     }
 
     /// Whether a second esc now would clear the prompt.
+    /// Whether a double esc may open `/rewind`: a session is open, nothing is running, and no
+    /// menu has the keyboard.
+    fn rewind_ready(&self) -> bool {
+        !self.running && self.info.is_some() && self.popup.is_none() && self.asking.is_none()
+    }
+
+    /// What was chosen in the `/rewind` panel.
+    fn do_rewind(&mut self, action: crate::rewind::Action) {
+        match action {
+            crate::rewind::Action::Rewind {
+                turn,
+                code,
+                conversation,
+            } => {
+                self.send(Control::Rewind {
+                    turn,
+                    code,
+                    conversation,
+                });
+            }
+            crate::rewind::Action::Summarize { turn, from } => {
+                self.send(Control::Summarize { turn, from });
+            }
+        }
+    }
+
     fn esc_armed(&self) -> bool {
         self.esc_at.is_some_and(|t| t.elapsed() < ESC_AGAIN)
     }
@@ -2581,15 +2610,61 @@ impl App {
                     ));
                 }
             }
+            Event::RewindPoints { points } => {
+                if points.is_empty() {
+                    self.note("nothing to rewind to yet: no message has been sent");
+                } else {
+                    let now = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_or(0, |d| d.as_millis() as u64);
+                    self.rewind = Some(crate::rewind::Rewind::new(points, now));
+                }
+            }
+            Event::Restored {
+                restored,
+                removed,
+                failed,
+            } => {
+                let mut parts = vec![];
+                if !restored.is_empty() {
+                    parts.push(format!("restored {}", file_list(&restored)));
+                }
+                if !removed.is_empty() {
+                    parts.push(format!("removed {}", file_list(&removed)));
+                }
+                if parts.is_empty() && failed.is_empty() {
+                    parts.push("the files already matched; nothing to restore".into());
+                }
+                self.note(parts.join(" · "));
+                for (path, why) in failed {
+                    self.error(&format!("couldn't put back {}: {why}", sanitize(&path)));
+                }
+            }
+            Event::Cleared => {
+                self.clear_screen = true;
+                self.splash = None;
+                self.splash_notes.clear();
+                self.streaming.clear();
+                self.reply.clear();
+                self.reasoning.clear();
+                self.active.clear();
+            }
             Event::Forked { from, at, text } => {
                 let id = self
                     .info
                     .as_ref()
                     .map_or(String::new(), |i| i.id[..8].to_string());
-                self.note(format!(
-                    "branched from {} at entry {at} · now in session {id} (the original is unchanged; files on disk are not rewound)",
-                    &from[..8.min(from.len())]
-                ));
+                if text.is_some() {
+                    self.note(format!(
+                        "rewound · now in session {id}, a branch of {} (the original is unchanged)",
+                        &from[..8.min(from.len())]
+                    ));
+                } else {
+                    self.note(format!(
+                        "branched from {} at entry {at} · now in session {id} (the original is unchanged; files on disk are not rewound)",
+                        &from[..8.min(from.len())]
+                    ));
+                }
                 if let Some(t) = text
                     && self.editor.is_empty()
                 {
@@ -2690,6 +2765,21 @@ impl App {
             }
             TermEvent::Key(_) | TermEvent::Mouse(_) | TermEvent::Paste(_) => self.seen(),
             _ => {}
+        }
+        if let Some(rw) = &mut self.rewind {
+            let outcome = match &ev {
+                TermEvent::Key(k) => Some(rw.on_key(*k)),
+                _ => None,
+            };
+            match outcome {
+                Some(crate::rewind::Outcome::Close) => self.rewind = None,
+                Some(crate::rewind::Outcome::Do(action)) => {
+                    self.rewind = None;
+                    self.do_rewind(action);
+                }
+                _ => {}
+            }
+            return;
         }
         if let Some(st) = &mut self.settings {
             if let TermEvent::Key(k) = ev {
@@ -3318,6 +3408,19 @@ impl App {
                 self.exit = Some(crate::Exit::Quit)
             }
             KeyCode::Esc if self.running => self.send(Control::Interrupt),
+            // Esc twice on an empty prompt, when nothing is running, opens /rewind.
+            KeyCode::Esc
+                if self.editor.is_empty()
+                    && k.kind == KeyEventKind::Press
+                    && self.rewind_ready() =>
+            {
+                if self.esc_armed() {
+                    self.esc_at = None;
+                    self.send(Control::RewindList);
+                } else {
+                    self.esc_at = Some(Instant::now());
+                }
+            }
             // Esc twice clears the prompt. It goes into the history, so ↑
             // brings back a prompt cleared by mistake. Only real presses count: an esc held down
             // through the end of a turn mustn't clear what was typed for the next.
@@ -3785,13 +3888,11 @@ impl App {
                     }
                 }
             },
-            "/rewind" => match if arg.is_empty() {
-                Ok(1)
-            } else {
-                arg.parse::<usize>()
-            } {
+            "/rewind" if arg.is_empty() => self.send(Control::RewindList),
+            "/rewind" => match arg.parse::<usize>() {
                 Ok(n) if n > 0 => self.send(Control::Fork { rewind: Some(n) }),
-                _ => self.error("usage: /rewind [n] — n ≥ 1 messages back"),
+                _ => self
+                    .error("usage: /rewind (pick a message) or /rewind <n> (n ≥ 1 messages back)"),
             },
             "/tree" => self.tree(),
             "/rename" if arg.is_empty() => match self.info.as_ref().and_then(|i| i.name.clone()) {
@@ -4823,6 +4924,9 @@ impl App {
     /// of the terminal tall. Owl addition.
     pub fn panel_rows(&self, width: usize, height: usize) -> Option<Vec<Line<'static>>> {
         let h = (height * 3 / 5).clamp(10, 24);
+        if let Some(rw) = &self.rewind {
+            return Some(rw.render(width, h).0);
+        }
         if let Some(st) = &self.settings {
             return Some(st.render(width, h).0);
         }
@@ -6014,6 +6118,17 @@ fn first_sentence(text: &str) -> String {
     match text.find(". ") {
         Some(end) => text[..end].to_string(),
         None => text.trim_end_matches('.').to_string(),
+    }
+}
+
+/// `a.rs`, or `a.rs, b.rs and 2 more`.
+fn file_list(files: &[String]) -> String {
+    let name = |f: &String| sanitize(f).to_string();
+    match files {
+        [] => String::new(),
+        [a] => name(a),
+        [a, b] => format!("{} and {}", name(a), name(b)),
+        [a, b, rest @ ..] => format!("{}, {} and {} more", name(a), name(b), rest.len()),
     }
 }
 

@@ -101,6 +101,7 @@ Type `/` for the menu. It matches on letters from anywhere in the name (`/rsm` f
 
 | Command | What it does |
 |---|---|
+| `/rewind` (or esc, esc on an empty prompt) | Go back to just before one of your messages. A list of your messages shows what each would undo; then choose: restore the code and the conversation, the conversation only, or the code only (the files the file tools changed since then go back to how they were; files a shell command changed are not covered), or have the model summarise from that message on, or everything before it. Restoring the conversation starts a branch from that point, so the original session stays as it was, and puts the message back in the prompt. `/rewind <n>` goes back n messages without asking. |
 | `/plan [task]` | Plan mode: read-only, nothing changes. With a task, plan that task. |
 | `/goal <goal>` | Work toward a goal, and check it is met before finishing. |
 | `/loop [30s \| 5m \| 2h] <prompt>`, `/loop stop` | Send a prompt again every so often while the session is idle (default every 10 minutes; at least 30 s; at most 100 runs; it runs now first). The permission mode stays as it is, so a loop in `ask` mode still asks. |

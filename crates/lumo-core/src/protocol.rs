@@ -153,6 +153,22 @@ pub enum Control {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         rewind: Option<usize>,
     },
+    /// Ask for the user messages that can be rewound to, with what each would undo.
+    RewindList,
+    /// Go back to just before user message `turn` (1 is the first): put the files the tools
+    /// changed since back (`code`), and/or continue in a new branch of the conversation from
+    /// there (`conversation`).
+    Rewind {
+        turn: usize,
+        code: bool,
+        conversation: bool,
+    },
+    /// Replace part of the conversation with a summary: everything from user message `turn` on
+    /// (`from`), or everything before it.
+    Summarize {
+        turn: usize,
+        from: bool,
+    },
     /// Ask for a breakdown of the context window (`/context`).
     ContextReport,
     /// How hard the model thinks from now on: `off`, `minimal`, `low`, `medium`, `high`,
@@ -512,8 +528,38 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         text: Option<String>,
     },
+    /// The user messages that can be rewound to, oldest first.
+    RewindPoints {
+        points: Vec<RewindPoint>,
+    },
+    /// Files put back by a rewind.
+    Restored {
+        restored: Vec<String>,
+        removed: Vec<String>,
+        failed: Vec<(String, String)>,
+    },
+    /// The conversation on screen is out of date (a rewind): start it again. The session's
+    /// history follows as `History` events.
+    Cleared,
     /// The engine is waiting for input.
     Idle,
+}
+
+/// A user message `/rewind` can go back to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RewindPoint {
+    /// Which user message: 1 for the first.
+    pub turn: usize,
+    pub text: String,
+    /// When it was sent, in Unix milliseconds.
+    pub at_ms: u64,
+    /// Files the tools changed from this message on that a rewind would put back, and the
+    /// lines that would be added and removed.
+    pub files: usize,
+    pub plus: usize,
+    pub minus: usize,
+    /// Of those files, how many can't be put back (their original wasn't kept).
+    pub lost: usize,
 }
 
 #[cfg(test)]

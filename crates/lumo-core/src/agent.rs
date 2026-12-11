@@ -818,7 +818,16 @@ impl Agent {
                 self.set_name(name);
                 Flow::Continue
             }
-            Some(Control::Fork { .. } | Control::Side) => {
+            Some(Control::RewindList) => {
+                self.rewind_list();
+                Flow::Continue
+            }
+            Some(
+                Control::Fork { .. }
+                | Control::Side
+                | Control::Rewind { .. }
+                | Control::Summarize { .. },
+            ) => {
                 self.emit(Event::Error {
                     kind: ErrorKind::Refused,
                     message: "can't branch while the agent is working; interrupt first".into(),
@@ -1112,6 +1121,38 @@ impl Agent {
                         self.set_name(name);
                         continue;
                     }
+                    Some(Control::RewindList) => {
+                        self.rewind_list();
+                        continue;
+                    }
+                    Some(Control::Rewind {
+                        turn,
+                        code,
+                        conversation,
+                    }) => {
+                        if let Err(e) = self.rewind(turn, code, conversation) {
+                            self.emit(Event::Error {
+                                kind: ErrorKind::Fork,
+                                message: format!("rewind failed: {e:#}"),
+                            });
+                        }
+                        self.emit(Event::Idle);
+                        continue;
+                    }
+                    Some(Control::Summarize { turn, from }) => {
+                        match self.summarize_at(turn, from).await {
+                            Compaction::Done => {}
+                            Compaction::Nothing(message) => self.emit(Event::Notice { message }),
+                            Compaction::Failed(e) => self.emit(Event::Error {
+                                kind: ErrorKind::Compaction,
+                                message: format!("summarising failed: {e}"),
+                            }),
+                            Compaction::Interrupted => self.emit(Event::Interrupted),
+                        }
+                        self.checkpoint();
+                        self.emit(Event::Idle);
+                        continue;
+                    }
                     Some(Control::Fork { rewind }) => {
                         if let Err(e) = self.fork(rewind) {
                             self.emit(Event::Error {
@@ -1220,17 +1261,206 @@ impl Agent {
                 (at, Some(text))
             }
         };
+        self.fork_at(&entries, at, text, false)
+    }
+
+    /// Continue in a new session made from the entries up to `at`. With `clear`, the screen
+    /// starts over and shows the new session's history (a rewind).
+    fn fork_at(
+        &mut self,
+        entries: &[lumo_trace::Entry],
+        at: u64,
+        text: Option<String>,
+        clear: bool,
+    ) -> anyhow::Result<()> {
         let from = self.session.id().to_string();
-        let (s, forked) = Session::fork(&self.cfg.root, &entries, at)?;
+        let (s, forked) = Session::fork(&self.cfg.root, entries, at)?;
         self.session = s;
         self.messages = messages_from_entries(&forked);
         self.reported = None;
         self.emit(Event::Session {
             info: self.info(true),
         });
+        if clear {
+            self.emit(Event::Cleared);
+            for ev in history_events(&forked) {
+                self.emit(ev);
+            }
+        }
         self.emit(Event::Forked { from, at, text });
         self.emit_trace();
         Ok(())
+    }
+
+    /// `/rewind`: the user messages that can be gone back to, newest 40, with what each would undo.
+    fn rewind_list(&mut self) {
+        let entries = match self.session.read_all() {
+            Ok(e) => e,
+            Err(e) => {
+                return self.emit(Event::Error {
+                    kind: ErrorKind::Fork,
+                    message: format!("can't read the session: {e:#}"),
+                });
+            }
+        };
+        let users: Vec<&lumo_trace::Entry> = entries.iter().filter(|e| e.kind == "user").collect();
+        let first = users.len().saturating_sub(40);
+        let points = (users.iter().enumerate().skip(first))
+            .map(|(i, e)| {
+                let changed = crate::changes::changes_after(
+                    &self.cfg.root,
+                    &entries,
+                    e.seq.saturating_sub(1),
+                );
+                let lost = (changed.iter())
+                    .filter(|c| c.original == crate::changes::Original::Unavailable)
+                    .count();
+                let (plus, minus) = changed.iter().fold((0, 0), |(p, m), c| {
+                    let (a, b) = c.restore_delta();
+                    (p + a, m + b)
+                });
+                crate::protocol::RewindPoint {
+                    turn: i + 1,
+                    text: e
+                        .body
+                        .get("text")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_string(),
+                    at_ms: e.ts,
+                    files: changed.len(),
+                    plus,
+                    minus,
+                    lost,
+                }
+            })
+            .collect();
+        self.emit(Event::RewindPoints { points });
+    }
+
+    /// `/rewind` once a message and what to undo are chosen: put the files the tools changed
+    /// since back, and/or continue from just before the message in a new branch of the
+    /// conversation (the original stays as it was).
+    fn rewind(&mut self, turn: usize, code: bool, conversation: bool) -> anyhow::Result<()> {
+        self.checkpoint();
+        let entries = self.session.read_all()?;
+        let user = (entries.iter().filter(|e| e.kind == "user"))
+            .nth(turn.saturating_sub(1))
+            .ok_or_else(|| anyhow::anyhow!("there is no message {turn} to go back to"))?;
+        let at = user
+            .seq
+            .checked_sub(1)
+            .ok_or_else(|| anyhow::anyhow!("nothing before the first entry"))?;
+        let text = user
+            .body
+            .get("text")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        let mut restored = None;
+        if code {
+            let changed = crate::changes::changes_after(&self.cfg.root, &entries, at);
+            let done = crate::changes::revert_all(&self.cfg.root, &changed);
+            self.record(
+                "restore",
+                json!({
+                    "turn": turn,
+                    "restored": done.restored,
+                    "removed": done.removed,
+                    "failed": done.failed.len(),
+                }),
+            );
+            restored = Some(Event::Restored {
+                restored: done.restored,
+                removed: done.removed,
+                failed: done.failed,
+            });
+        }
+        if conversation {
+            let entries = self.session.read_all()?;
+            self.fork_at(&entries, at, Some(text), true)?;
+        }
+        // After the screen starts over, so the note is not wiped with it.
+        if let Some(ev) = restored {
+            self.emit(ev);
+        }
+        Ok(())
+    }
+
+    /// `/rewind`, "Summarize from here" (`from`) or "Summarize up to here": the model writes a
+    /// summary that replaces everything from user message `turn` on, or everything before it.
+    async fn summarize_at(&mut self, turn: usize, from: bool) -> Compaction {
+        let entries = match self.session.read_all() {
+            Ok(e) => e,
+            Err(e) => return Compaction::Failed(format!("{e:#}")),
+        };
+        let total = entries.iter().filter(|e| e.kind == "user").count();
+        let Some(after) = total.checked_sub(turn) else {
+            return Compaction::Nothing("there is no such message".into());
+        };
+        let users: Vec<usize> = (self.messages.iter().enumerate())
+            .filter(|(_, m)| matches!(m, ChatMessage::User { .. }) && !compaction::is_summary(m))
+            .map(|(i, _)| i)
+            .collect();
+        let Some(&idx) = users
+            .len()
+            .checked_sub(after + 1)
+            .and_then(|j| users.get(j))
+        else {
+            return Compaction::Nothing("that message is already part of a summary".into());
+        };
+        let system = self
+            .messages
+            .iter()
+            .take_while(|m| matches!(m, ChatMessage::System { .. }))
+            .count();
+        let (lo, hi) = if from {
+            (idx, self.messages.len())
+        } else {
+            (system, idx)
+        };
+        if hi <= lo {
+            return Compaction::Nothing("there is nothing there to summarise".into());
+        }
+        let window = self.window();
+        let before = self.context_tokens();
+        self.emit(Event::Compacting {
+            trigger: CompactTrigger::Manual,
+        });
+        let max_input = compaction::MAX_SUMMARY_INPUT_TOKENS.min(window * 6 / 10);
+        let transcript =
+            compaction::fit(&compaction::transcript(&self.messages[lo..hi]), max_input);
+        let summary = match self.summarize(compaction::prompt(&transcript, None)).await {
+            Ok(s) => s,
+            Err(outcome) => return outcome,
+        };
+        let tail = self.messages.split_off(hi);
+        let kept = tail.len();
+        self.messages.truncate(lo);
+        self.messages.push(compaction::summary_message(&summary));
+        self.messages.extend(tail);
+        self.reported = None;
+        let after_tokens = self.context_tokens();
+        let mut body = json!({
+            "trigger": CompactTrigger::Manual,
+            "summary": summary,
+            "kept": kept,
+            "summarized": hi - lo,
+            "tokens_before": before,
+            "tokens_after": after_tokens,
+        });
+        if from {
+            body["keep_head"] = json!(lo - system);
+        }
+        self.record("compaction", body);
+        self.emit(Event::Compacted {
+            trigger: CompactTrigger::Manual,
+            tokens_before: before,
+            tokens_after: after_tokens,
+            summarized: hi - lo,
+            summary: Some(summary),
+        });
+        Compaction::Done
     }
 
     /// `/side`: branch the conversation into a read-only side chat. Nothing in it changes files
@@ -3630,6 +3860,152 @@ mod tests {
                 .report
                 .is_valid()
         );
+    }
+
+    fn rewind_config(root: &std::path::Path) -> AgentConfig {
+        AgentConfig {
+            rate_limit_retries: 0,
+            root: root.to_path_buf(),
+            provider: Arc::new(MockProvider::instant()),
+            model: "mock".into(),
+            registry: Registry::builtin(),
+            mode: Mode::Yolo,
+            system_prompt: "sys".into(),
+            reasoning: false,
+            server_tools: vec![],
+            hooks: Default::default(),
+            permissions: crate::Rules::new(),
+            harness: "lumo".into(),
+            terse: false,
+            reload: None,
+            budget: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn rewind_puts_files_back_and_branches_the_conversation() {
+        let _home = lumo_tools::testing::test_home();
+        let root = tempfile::tempdir().unwrap();
+        let notes = root.path().join("notes.txt");
+        std::fs::write(&notes, "original\n").unwrap();
+        let mut h = spawn(rewind_config(root.path()), None).unwrap();
+        collect_until_idle(&mut h).await;
+        h.controls.send(Control::send("first task")).unwrap();
+        collect_until_idle(&mut h).await;
+        h.controls
+            .send(Control::send(
+                "!tool filesystem__fs_write {\"path\":\"notes.txt\",\"content\":\"changed\\n\"}",
+            ))
+            .unwrap();
+        collect_until_idle(&mut h).await;
+        assert_eq!(std::fs::read_to_string(&notes).unwrap(), "changed\n");
+
+        h.controls.send(Control::RewindList).unwrap();
+        let points = loop {
+            match h.events.recv().await.expect("an event") {
+                Event::RewindPoints { points } => break points,
+                _ => continue,
+            }
+        };
+        assert_eq!(points.len(), 2);
+        assert_eq!(
+            points[0].files, 1,
+            "the write came after the first message too"
+        );
+        assert_eq!((points[0].plus, points[0].minus), (1, 1));
+        assert_eq!(points[1].files, 1);
+
+        // Code only: the file goes back, the conversation stays.
+        h.controls
+            .send(Control::Rewind {
+                turn: 2,
+                code: true,
+                conversation: false,
+            })
+            .unwrap();
+        let evs = collect_until_idle(&mut h).await;
+        assert!(
+            evs.iter().any(
+                |e| matches!(e, Event::Restored { restored, .. } if restored == &["notes.txt"])
+            )
+        );
+        assert!(!evs.iter().any(|e| matches!(e, Event::Forked { .. })));
+        assert_eq!(std::fs::read_to_string(&notes).unwrap(), "original\n");
+
+        // Conversation: a new branch holding only what came before message 2, the screen
+        // cleared and its history replayed, the message handed back.
+        h.controls
+            .send(Control::Rewind {
+                turn: 2,
+                code: false,
+                conversation: true,
+            })
+            .unwrap();
+        let evs = collect_until_idle(&mut h).await;
+        let cleared = evs
+            .iter()
+            .position(|e| matches!(e, Event::Cleared))
+            .expect("cleared");
+        let forked = evs
+            .iter()
+            .position(|e| matches!(e, Event::Forked { text: Some(_), .. }))
+            .expect("forked");
+        assert!(cleared < forked);
+        let replayed: Vec<&str> = evs[cleared..forked]
+            .iter()
+            .filter_map(|e| match e {
+                Event::History { role, text } if role == "user" => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(replayed, ["first task"]);
+        h.controls.send(Control::Shutdown).unwrap();
+        h.task.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn summarising_from_a_message_keeps_the_start_and_survives_resume() {
+        let _home = lumo_tools::testing::test_home();
+        let root = tempfile::tempdir().unwrap();
+        let mut h = spawn(rewind_config(root.path()), None).unwrap();
+        collect_until_idle(&mut h).await;
+        for text in ["first task", "second task", "third task"] {
+            h.controls.send(Control::send(text)).unwrap();
+            collect_until_idle(&mut h).await;
+        }
+        h.controls
+            .send(Control::Summarize {
+                turn: 2,
+                from: true,
+            })
+            .unwrap();
+        let evs = collect_until_idle(&mut h).await;
+        assert!(evs.iter().any(|e| matches!(
+            e,
+            Event::Compacted {
+                summary: Some(_),
+                summarized: 4,
+                ..
+            }
+        )));
+        h.controls.send(Control::Shutdown).unwrap();
+        h.task.await.unwrap();
+
+        let path = crate::session::list(root.path())[0].path.clone();
+        let (_, entries) = Session::open(&path).unwrap();
+        let msgs = messages_from_entries(&entries);
+        let users: Vec<(&str, bool)> = msgs
+            .iter()
+            .filter_map(|m| match m {
+                ChatMessage::User { content, .. } => {
+                    Some((content.as_str(), compaction::is_summary(m)))
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(users.len(), 2);
+        assert_eq!(users[0], ("first task", false));
+        assert!(users[1].1, "the rest is one summary");
     }
 
     #[tokio::test]

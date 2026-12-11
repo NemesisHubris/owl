@@ -19,6 +19,7 @@ mod paste;
 mod peers;
 mod picker;
 mod review;
+mod rewind;
 mod screen;
 mod search;
 mod settings;

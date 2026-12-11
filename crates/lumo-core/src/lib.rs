@@ -47,7 +47,7 @@ pub use permissions::{Decision, Guard, Rules, covering_rule, decide, rule_matche
 pub use prompt::{instructions_file, render, system_prompt};
 pub use protocol::{
     AgentState, AgentStatus, CompactTrigger, Control, ErrorKind, Event, Mode, ModelFailure,
-    SessionInfo, ToolCallView,
+    RewindPoint, SessionInfo, ToolCallView,
 };
 pub use session::{
     FileCheck, FileStatus, ParentCheck, ParentStatus, Session, SessionSummary, VerifyOutcome,

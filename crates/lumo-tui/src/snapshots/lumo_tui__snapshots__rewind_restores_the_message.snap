@@ -11,8 +11,8 @@ expression: t.text()
 [Keys]      /help · @ files · ctrl+v image · shift+tab mode · ctrl+c
 exit
 
-· branched from 0f1e2d3c at entry 6 · now in session 9a8b7c6d (the
-  original is unchanged; files on disk are not rewound)
+· rewound · now in session 9a8b7c6d, a branch of 0f1e2d3c (the original
+  is unchanged)
 
 ────────────────────────────────────────────────────────────────────────
 › try it the other way█

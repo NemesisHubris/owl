@@ -603,8 +603,12 @@ pub fn messages_from_entries(entries: &[Entry]) -> Vec<ChatMessage> {
                         .iter()
                         .take_while(|m| matches!(m, ChatMessage::System { .. }))
                         .count();
-                    let tail = msgs.split_off(msgs.len().saturating_sub(kept).max(system));
-                    msgs.truncate(system);
+                    // `keep_head`: a summary of the end of the conversation (/rewind) leaves
+                    // that many messages before it as they were.
+                    let head =
+                        e.body.get("keep_head").and_then(Value::as_u64).unwrap_or(0) as usize;
+                    let tail = msgs.split_off(msgs.len().saturating_sub(kept).max(system + head));
+                    msgs.truncate(system + head);
                     msgs.push(crate::compaction::summary_message(summary));
                     msgs.extend(tail);
                 }
