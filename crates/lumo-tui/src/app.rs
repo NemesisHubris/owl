@@ -2751,15 +2751,6 @@ impl App {
                     });
                 }
             }
-            Event::StyleChanged { style } => {
-                if let Some(info) = &mut self.info {
-                    info.style = style.clone();
-                }
-                self.note(match style {
-                    Some(s) => format!("output style: {s} · /output-style to change it"),
-                    None => "output style: default".into(),
-                });
-            }
             Event::PrivacyChanged { on } => {
                 if let Some(info) = &mut self.info {
                     info.privacy_guard = on;
@@ -4462,7 +4453,6 @@ impl App {
             }
             "/side" => self.side_command(arg),
             "/effort" => self.effort_command(arg),
-            "/output-style" => self.output_style_command(arg),
             "/statusline" => self.statusline_command(arg),
             "/vim" => self.vim_command(arg),
             "/import" => self.import_command(arg),

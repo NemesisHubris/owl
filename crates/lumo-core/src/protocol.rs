@@ -140,10 +140,6 @@ pub enum Control {
     SetTerse {
         terse: bool,
     },
-    /// Pick an output style (`None` is the default one); see [`crate::styles`].
-    SetStyle {
-        name: Option<String>,
-    },
     /// Turn the privacy guard on or off.
     SetPrivacy {
         on: bool,
@@ -252,9 +248,6 @@ pub struct SessionInfo {
     /// The model is asked for short replies (see [`crate::prompt::TERSE`]).
     #[serde(default)]
     pub terse: bool,
-    /// The output style in use (`/output-style`), if not the default.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub style: Option<String>,
     /// MCP servers whose tools the model has.
     #[serde(default)]
     pub mcp: Vec<String>,
@@ -482,10 +475,6 @@ pub enum Event {
     },
     TerseChanged {
         terse: bool,
-    },
-    /// The output style changed (`None`: back to the default).
-    StyleChanged {
-        style: Option<String>,
     },
     /// What fills the context window, in estimated tokens (`/context`): the provider's own
     /// total when it gave one, else the estimate; `window` is the model's limit.

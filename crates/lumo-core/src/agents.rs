@@ -430,7 +430,6 @@ impl Run {
             permissions: self.cx.permissions.clone(),
             harness: self.harness.clone(),
             terse: false,
-            style: None,
             reload: None,
             budget: Some(crate::Budget {
                 steps,
@@ -850,7 +849,6 @@ mod tests {
                 permissions: crate::Rules::new(),
                 harness: "lumo".into(),
                 terse: false,
-                style: None,
                 reload: None,
                 budget: None,
             },

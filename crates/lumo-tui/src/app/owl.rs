@@ -18,7 +18,6 @@ pub(super) enum PickerKind {
     Extensions,
     Hooks,
     Permissions,
-    Style,
     Music,
     Help,
     Info,
@@ -596,49 +595,6 @@ impl App {
         );
     }
 
-    /// `/output-style [name]`: how the model answers. No name opens the list.
-    pub(super) fn output_style_command(&mut self, arg: &str) {
-        let Some(info) = self.info.as_ref() else {
-            return self.note("the session hasn't started yet");
-        };
-        let (root, now) = (
-            info.root.clone(),
-            info.style.clone().unwrap_or_else(|| "default".into()),
-        );
-        let styles = lumo_core::styles::list(&root, &lumo_tools::lumo_home());
-        let name = arg.trim().to_ascii_lowercase();
-        if name.is_empty() {
-            let rows = styles
-                .iter()
-                .map(|s| Row {
-                    id: s.name.clone(),
-                    label: s.name.clone(),
-                    detail: s.description.clone(),
-                    tag: if s.source == "built in" {
-                        String::new()
-                    } else {
-                        s.source.into()
-                    },
-                    current: s.name == now,
-                    ..Default::default()
-                })
-                .collect();
-            return self.open_picker(
-                PickerKind::Style,
-                Picker::new("Output style", "switch", "", rows),
-            );
-        }
-        if !styles.iter().any(|s| s.name == name) {
-            let names: Vec<_> = styles.iter().map(|s| s.name.as_str()).collect();
-            return self.error(&format!(
-                "no output style `{name}`; there are {}. Your own go in ~/.lumo/output-styles/<name>.md",
-                names.join(", ")
-            ));
-        }
-        self.save_setting("output_style", &name);
-        self.send(Control::SetStyle { name: Some(name) });
-    }
-
     /// `/music`: a random song from the Neumes and Tunes channel, opened in the browser. The links
     /// are fixed here, so nothing a model or a plugin says can change where this goes.
     fn play_music(&mut self) {
@@ -809,28 +765,6 @@ impl App {
                 ..Default::default()
             });
         }
-        let style_names: Vec<String> = self
-            .info
-            .as_ref()
-            .map(|i| lumo_core::styles::list(&i.root, &lumo_tools::lumo_home()))
-            .unwrap_or_default()
-            .into_iter()
-            .map(|s| s.name)
-            .collect();
-        let style_now = self
-            .info
-            .as_ref()
-            .and_then(|i| i.style.clone())
-            .unwrap_or_else(|| "default".into());
-        rows.push(Setting {
-            group: "Conversation",
-            command: "output-style",
-            label: "Output style",
-            hint: "How the model answers: default, concise, explanatory (adds why notes) or learning (teaches and leaves small pieces for you). Your own are files in ~/.lumo/output-styles/.",
-            at: at(&style_names, &style_now),
-            values: style_names,
-            ..Default::default()
-        });
         rows.push(Setting {
             group: "Conversation",
             command: "terse",
@@ -966,7 +900,6 @@ impl App {
                 }
             }
             PickerKind::Permissions => self.command(&format!("/mode {id}")),
-            PickerKind::Style => self.command(&format!("/output-style {id}")),
             PickerKind::Music => match open_link(id) {
                 true => {
                     self.note("opened in your browser: the music plays there, Owl keeps working")
