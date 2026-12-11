@@ -1,5 +1,5 @@
 # Builds Owl and publishes a GitHub release when a version tag such as v0.7.0 is pushed.
-# It does nothing otherwise. There is no release yet, and this workflow has not run yet.
+# It does nothing otherwise. The first run was v0.6.2-beta.1.
 #
 # Each release holds, per platform, `owl-<target>.tar.gz` (`.zip` on Windows) and a `.sha256`
 # file next to it: exactly what install.sh and install.ps1 download.
