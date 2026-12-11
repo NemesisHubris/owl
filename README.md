@@ -16,7 +16,7 @@
 > **Name:** "Owl" is the name of this fork. The GPL-3.0 gives you the right to copy and change the code, but it does not give you the right
 > to present your copy as the official Owl project. If you fork Owl, give your fork a different name.
 >
-> **Installing:** there is no Owl release yet. To build Owl yourself, see "Build and run" below. The pages in `docs/kb/` are Lumo Code's
+> **Installing:** the first beta, `v0.6.2-beta.1`, is on the [Releases page](https://github.com/NemesisHubris/owl/releases) (Linux, macOS and Windows, x86_64 and ARM). Install it with `OWL_VERSION=0.6.2-beta.1 sh install.sh` (see "Status" below), or build Owl yourself, see "Build and run" below. The pages in `docs/kb/` are Lumo Code's
 > own articles: wherever they say `lumo`, use `owl`, and Proton's installer and updater do not apply to Owl.
 >
 > **Beta, and made with AI:** Owl is beta software. Most, if not all, of the changes in this fork were written with the help of AI, and
@@ -36,11 +36,18 @@ as its data folder.
 
 ![The start screen](docs/img/owl-start.png)
 
-## Status: beta, no release yet
+## Status: beta
 
-Owl is in very active development. There is **no release yet** and nothing to download: the program changes almost every day, and
-things are added, moved and broken as it goes. Releases will be published on the
-[Releases page](https://github.com/NemesisHubris/owl/releases) when it settles down. Until then, build it yourself (below). The scripts `install.sh` and `install.ps1` are ready for that day: until the first release they stop and say so.
+Owl is in very active development: the program changes almost every day, and things are added, moved and broken as it goes. The
+first beta, `v0.6.2-beta.1`, is a pre-release on the [Releases page](https://github.com/NemesisHubris/owl/releases), with a checksum
+beside each file. A pre-release is not what `releases/latest` points to, so name the version when you install it:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/NemesisHubris/owl/main/install.sh | OWL_VERSION=0.6.2-beta.1 sh
+```
+
+On Windows, set `$env:OWL_VERSION = '0.6.2-beta.1'` before the `install.ps1` line. Owl never updates itself; install a newer
+release the same way. Or build it yourself (below).
 
 ## Build and run
 
