@@ -1536,6 +1536,9 @@ fn ctrl_o_toggles_a_transcript_with_tool_output_whole() {
         "it opens at the end: {shown}"
     );
 
+    // A call shows its last lines until it is opened; `d` opens them all.
+    assert!(!shown.contains("first line 1\n"), "{shown}");
+    t.key(KeyCode::Char('d'), KeyModifiers::NONE);
     // Scrolled to the top, the first card's output is there whole, with the user's message.
     t.key(KeyCode::Char('g'), KeyModifiers::NONE);
     let (rows, _) = t.app.overlay_view(80, 24).unwrap();
@@ -2616,8 +2619,9 @@ fn a_command_shows_its_first_two_lines_and_160_characters() {
         text.contains("⊘ Bash echo step 1  denied by user\n    echo step 2…"),
         "{text}"
     );
-    // The transcript has it whole.
+    // The transcript has it whole once opened.
     t.key(KeyCode::Char('o'), KeyModifiers::CONTROL);
+    t.key(KeyCode::Char('d'), KeyModifiers::NONE);
     let (rows, _) = t.app.overlay_view(80, 30).unwrap();
     let shown: String = rows.iter().map(|l| format!("{l}\n")).collect();
     assert!(shown.contains("    echo step 12"), "{shown}");

@@ -60,6 +60,22 @@ pub fn surface() -> Color {
     rgb(0x313244)
 }
 
+/// The colour a tool's name is drawn in, so kinds of call can be told apart at a glance.
+pub fn tool_color(name: &str) -> Color {
+    match name {
+        "filesystem__fs_read" => rgb(0x89b4fa),
+        "filesystem__fs_write" | "filesystem__fs_edit" => rgb(0xfab387),
+        "filesystem__fs_search" => rgb(0xcba6f7),
+        "bash__run" | "user__shell" => rgb(0xf9e2af),
+        "web__fetch" => rgb(0x94e2d5),
+        "agent__explore" => ACCENT,
+        "user__ask" => rgb(0xf5c2e7),
+        n if n.starts_with("mcp-") => rgb(0xf5c2e7),
+        n if n.contains("web") || n.contains("search") => rgb(0x94e2d5),
+        _ => rgb(0x89dceb),
+    }
+}
+
 pub fn muted() -> Style {
     Style::default().fg(muted_fg())
 }

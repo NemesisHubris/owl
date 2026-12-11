@@ -1569,11 +1569,16 @@ impl App {
             return self.error(&format!("{name} exists already; pick another name"));
         }
         let mut text = String::new();
-        for l in &self.transcript {
-            for s in &l.spans {
-                text.push_str(&s.content);
+        for (n, item) in self.transcript.iter().enumerate() {
+            if n > 0 {
+                text.push('\n');
             }
-            text.push('\n');
+            for l in &item.full {
+                for s in &l.spans {
+                    text.push_str(&s.content);
+                }
+                text.push('\n');
+            }
         }
         match std::fs::write(&path, text) {
             Ok(()) => self.note(format!("wrote the conversation to {}", path.display())),

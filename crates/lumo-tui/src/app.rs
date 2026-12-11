@@ -300,7 +300,10 @@ pub struct App {
     trace: (u64, Option<u64>),
     /// The session as the transcript view (ctrl+o) shows it: what was committed, with tool
     /// output and compaction summaries whole.
-    transcript: Vec<Line<'static>>,
+    transcript: Vec<crate::pager::Item>,
+    transcript_lines: usize,
+    /// The short form of the next tool card added to the transcript.
+    next_brief: Option<Vec<Line<'static>>>,
     transcript_kind: Kind,
     commits: Vec<Line<'static>>,
     /// How many separate entries (a message, a run of tool calls) `commits` holds.
@@ -542,6 +545,8 @@ impl App {
             usage: None,
             trace: (0, None),
             transcript: Vec::new(),
+            transcript_lines: 0,
+            next_brief: None,
             transcript_kind: Kind::None,
             pager: None,
             commits: Vec::new(),
@@ -1378,17 +1383,30 @@ impl App {
         if lines.is_empty() {
             return;
         }
-        if self.transcript_kind != Kind::None {
-            self.transcript.push(Line::default());
-        }
-        self.transcript.extend(lines);
+        self.transcript_lines += lines.len() + 1;
+        self.transcript.push(crate::pager::Item {
+            brief: self.next_brief.take(),
+            full: lines,
+        });
         self.transcript_kind = kind;
-        if self.transcript.len() > MAX_TRANSCRIPT_LINES {
-            let drop = self.transcript.len() - MAX_TRANSCRIPT_LINES;
-            self.transcript.drain(..drop);
-            self.transcript[0] = Line::styled(
-                "… the start of the session no longer fits here",
-                theme::muted(),
+        if self.transcript_lines > MAX_TRANSCRIPT_LINES {
+            let mut dropped = 0;
+            while self.transcript_lines > MAX_TRANSCRIPT_LINES && self.transcript.len() > 1 {
+                let gone = self.transcript.remove(0);
+                let n = gone.full.len() + 1;
+                self.transcript_lines -= n;
+                dropped += n;
+            }
+            let _ = dropped;
+            self.transcript.insert(
+                0,
+                crate::pager::Item {
+                    full: vec![Line::styled(
+                        "… the start of the session no longer fits here",
+                        theme::muted(),
+                    )],
+                    brief: None,
+                },
             );
         }
     }
@@ -1488,7 +1506,7 @@ impl App {
             .map(|l| {
                 Line::from(vec![
                     bar.clone(),
-                    Span::styled(l.to_string(), theme::bold()),
+                    Span::styled(l.to_string(), theme::bold().fg(theme::accent_soft())),
                 ])
             })
             .collect();
@@ -1745,7 +1763,10 @@ impl App {
         };
         let mut header = vec![
             Span::styled(format!("{mark} "), Style::default().fg(color)),
-            Span::styled(tool_label(&call.name), theme::bold()),
+            Span::styled(
+                tool_label(&call.name),
+                theme::bold().fg(theme::tool_color(&call.name)),
+            ),
             Span::raw(" "),
         ];
         let title_at = header.len();
@@ -1836,6 +1857,24 @@ impl App {
             })),
             None => full.extend(lines.iter().skip(head).cloned()),
         }
+        // The transcript shows the card as it was in the conversation until it is opened.
+        let brief: Vec<Line<'static>> = lines
+            .iter()
+            .map(|l| {
+                Line::from(
+                    l.spans
+                        .iter()
+                        .map(|s| {
+                            Span::styled(
+                                s.content
+                                    .replace("ctrl+o to show all", "click it to show all"),
+                                s.style,
+                            )
+                        })
+                        .collect::<Vec<_>>(),
+                )
+            })
+            .collect();
         // Folded (`/details off`): what ran and how it went is on the card's line; the output
         // is in the transcript. A failure keeps its output, which is usually why it failed.
         let folded =
@@ -1850,6 +1889,7 @@ impl App {
         // on too, so turning details off redraws them as one.
         if (out.is_error || folds(call)) && (!self.details || self.fullscreen) {
             // The transcript gets the card now; the scrollback, the run once it ends.
+            self.next_brief = Some(brief);
             self.add_to_transcript(Kind::Tool, full.clone());
             self.group.push(Grouped {
                 name: call.name.clone(),
@@ -1866,6 +1906,7 @@ impl App {
             compact.clone()
         };
         let len = shown.len();
+        self.next_brief = Some(brief);
         self.commit_as(Kind::Tool, shown, full);
         if self.fullscreen && folded {
             self.folds.push(Fold {
@@ -3041,6 +3082,10 @@ impl App {
             return;
         }
         if let Some(p) = &mut self.pager {
+            if let TermEvent::Mouse(m) = ev {
+                p.on_mouse(m);
+                return;
+            }
             if let TermEvent::Key(k) = ev
                 && k.kind != KeyEventKind::Release
                 && p.on_key(k)
@@ -3709,7 +3754,7 @@ impl App {
             self.note("nothing in the transcript yet");
             return;
         }
-        self.pager = Some(crate::pager::Pager::at_end(
+        self.pager = Some(crate::pager::Pager::items_at_end(
             "Transcript".into(),
             self.transcript.clone(),
         ));
