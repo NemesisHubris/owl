@@ -195,6 +195,8 @@ pub struct Panel {
     banner: Option<(String, bool)>,
     /// The form of the add that's running, to go back to if it fails.
     last_form: Option<Form>,
+    /// Which row of the last drawing shows which entry (list or server view), for clicks.
+    drawn: std::cell::RefCell<Vec<(usize, usize)>>,
 }
 
 /// The rows of the catalog: categories and the presets under them, with filtering.
@@ -215,6 +217,7 @@ impl Panel {
             at: 0,
             banner: None,
             last_form: None,
+            drawn: Default::default(),
         };
         p.refresh();
         p
@@ -541,10 +544,30 @@ impl Panel {
         Outcome::Stay
     }
 
+    /// A click on `row` of the panel as last drawn: the entry there is selected. `true` if there
+    /// was one (the caller then presses enter).
+    pub fn select_row(&mut self, row: usize) -> bool {
+        let Some(&(_, i)) = self.drawn.borrow().iter().find(|(r, _)| *r == row) else {
+            return false;
+        };
+        match &mut self.view {
+            View::List => self.at = i,
+            View::Server { at, confirm, .. } => {
+                if *at != i {
+                    *confirm = false;
+                }
+                *at = i;
+            }
+            _ => return false,
+        }
+        true
+    }
+
     pub fn render(&self, width: usize, height: usize) -> Frame {
         let width = width.max(20);
         let mut out: Vec<Line<'static>> = vec![];
         let mut cursor = None;
+        self.drawn.borrow_mut().clear();
         let title = |t: &str| {
             let t = format!("── {} ", sanitize(t));
             let fill = width.saturating_sub(unicode_width::UnicodeWidthStr::width(t.as_str()));
@@ -572,19 +595,28 @@ impl Panel {
                 match &self.rows {
                     None => out.push(Line::styled("  Checking your servers…", theme::muted())),
                     Some(rows) if rows.is_empty() => out.push(Line::styled(
-                        "  None yet. Add one to give Lumo tools for Slack, Jira, your mail and more.",
+                        "  None yet. Add one to give Owl more tools.",
                         theme::muted(),
                     )),
                     Some(rows) => {
-                        let w = rows.iter().map(|r| r.name.chars().count()).max().unwrap_or(0);
+                        let w = rows
+                            .iter()
+                            .map(|r| r.name.chars().count())
+                            .max()
+                            .unwrap_or(0);
                         for (i, r) in rows.iter().enumerate() {
+                            self.drawn.borrow_mut().push((out.len(), i));
                             let (mark, color, status) = health(r);
                             let line = Line::from(vec![
                                 pointer(i == self.at),
                                 Span::styled(format!("{mark} "), Style::default().fg(color)),
                                 Span::styled(
                                     format!("{:<w$}  ", sanitize(&r.name)),
-                                    if i == self.at { theme::bold() } else { Style::default() },
+                                    if i == self.at {
+                                        theme::bold()
+                                    } else {
+                                        Style::default()
+                                    },
                                 ),
                                 Span::styled(format!("{} · ", r.origin), theme::muted()),
                                 Span::styled(sanitize(&status), Style::default().fg(color)),
@@ -595,11 +627,12 @@ impl Panel {
                 }
                 let n = self.rows.as_ref().map_or(0, Vec::len);
                 out.push(Line::default());
+                self.drawn.borrow_mut().push((out.len(), n));
                 out.push(Line::from(vec![
                     pointer(self.at >= n && self.rows.is_some()),
                     Span::styled("+ Add a server", theme::accent()),
                     Span::styled(
-                        "  Slack, Atlassian, Proton Mail, GitHub, … or your own",
+                        "  by its web address or the command that starts it",
                         theme::muted(),
                     ),
                 ]));
@@ -638,6 +671,7 @@ impl Panel {
                 out.push(Line::default());
                 let actions = Self::server_actions(r);
                 for (i, (label, a)) in actions.iter().enumerate() {
+                    self.drawn.borrow_mut().push((out.len(), i));
                     let text = match a {
                         Action::Remove(_) if *confirm && i == *at => {
                             "Remove — press enter again to remove it, with its secrets"
@@ -656,6 +690,7 @@ impl Panel {
                         ),
                     ]));
                 }
+                self.drawn.borrow_mut().push((out.len(), actions.len()));
                 out.push(Line::from(vec![
                     pointer(*at >= actions.len()),
                     Span::styled("Back", theme::muted()),
@@ -969,6 +1004,21 @@ mod tests {
         p.on_key(key(KeyCode::Enter));
         assert!(text(&p).contains("Sign in"), "{}", text(&p));
         p.on_key(key(KeyCode::Esc));
+
+        // A click on a row selects it (the panel then presses enter).
+        let row = text(&p)
+            .lines()
+            .position(|l| l.contains("+ Add a server"))
+            .unwrap();
+        assert!(p.select_row(row));
+        assert!(text(&p).contains("❯ + Add a server"), "{}", text(&p));
+        assert!(!p.select_row(0), "the title is not a row");
+        let row = text(&p)
+            .lines()
+            .position(|l| l.contains("atlassian"))
+            .unwrap();
+        assert!(p.select_row(row));
+        assert!(text(&p).contains("❯ ⚠ atlassian"), "{}", text(&p));
 
         p.on_key(key(KeyCode::Char('a')));
         for c in "proton".chars() {

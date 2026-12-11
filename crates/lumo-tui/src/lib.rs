@@ -479,6 +479,7 @@ pub async fn run(
                             None => screen.invalidate(),
                         }
                     }
+                    (Some(Ok(Event::Mouse(m))), _) if mouse && reviewing => app.on_overlay_mouse(m),
                     (Some(Ok(Event::Mouse(m))), Some(_)) if mouse && !reviewing && m.column as usize >= cols => {}
                     (Some(Ok(Event::Mouse(m))), Some(_))
                         if cfg!(windows)

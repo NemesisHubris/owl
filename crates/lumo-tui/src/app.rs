@@ -1312,6 +1312,35 @@ impl App {
         }
     }
 
+    /// The mouse in a full-screen view (the sessions dashboard, the MCP servers, the review, a
+    /// pager): a click chooses a row, the wheel moves.
+    pub fn on_overlay_mouse(&mut self, m: crossterm::event::MouseEvent) {
+        let key = |code| TermEvent::Key(KeyEvent::new(code, KeyModifiers::NONE));
+        if self.dashboard.is_some() {
+            return self.on_dashboard_input(TermEvent::Mouse(m));
+        }
+        match m.kind {
+            MouseEventKind::Down(MouseButton::Left) => {
+                if let Some(sv) = self.servers.as_mut()
+                    && sv.select_row(m.row as usize)
+                {
+                    self.on_input(key(KeyCode::Enter));
+                }
+            }
+            MouseEventKind::ScrollUp | MouseEventKind::ScrollDown => {
+                let code = if m.kind == MouseEventKind::ScrollUp {
+                    KeyCode::Up
+                } else {
+                    KeyCode::Down
+                };
+                for _ in 0..3 {
+                    self.on_input(key(code));
+                }
+            }
+            _ => {}
+        }
+    }
+
     /// A click on row `row` (from the top rule) of the open panel: the row is chosen, as if it
     /// had been moved to and enter pressed.
     pub fn panel_click(&mut self, row: usize, col: usize) {
@@ -1321,6 +1350,8 @@ impl App {
             rw.select_row(row)
         } else if let Some(st) = self.settings.as_mut() {
             st.select_row(row)
+        } else if let Some(sv) = self.servers.as_mut() {
+            sv.select_row(row)
         } else if let Some((_, p)) = self.picker.as_mut() {
             if p.click_tab(row, col) {
                 return;
