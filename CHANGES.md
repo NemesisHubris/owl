@@ -261,3 +261,9 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 
 - `lumo-tools/src/sandbox.rs`: new `"also"` setting (`"sandbox": {"also": ["hooks", "mcp", "extensions", "mods"]}`) and `confine_part()`. With the sandbox on, the kinds named run inside the same sandbox as the model's commands (same folders, hidden secrets, network rules); the others run as before. If the sandbox can't start, the command is not run.
 - Used where each kind starts a command: `lumo-core/src/hooks.rs`, `lumo-tools/src/extension.rs`, `lumo-tui/src/mods.rs`, `lumo-mcp/src/client.rs`. `/sandbox also <hooks|mcp|extensions|mods> on|off` sets it and `/sandbox` lists what is inside.
+
+## 2026-12-11: smaller details in prompts and errors
+
+- "Always" on a shell command (`a` in the approval box) now remembers that command and what follows it for the session (`cargo test` and `cargo test *`), not every shell command. Commands that run other programs through their arguments, interpreters, network and deleting commands, and anything with redirects, substitutions or several parts are remembered only as exactly that line. The box says "don't ask again for this command this session", and a note names what is remembered (`permissions::always_rules`, `agent.rs`, `app.rs`). Other tools keep the old whole-tool "always".
+- Pressing esc while a steering message is waiting puts the text back in the input box (when the box is empty) and says it wasn't delivered.
+- Sign-in, rate-limit and server errors from the model say what to do next; hitting the step limit says to send `continue`.

@@ -2895,17 +2895,36 @@ impl App {
                     let id = id.clone();
                     self.asked_card(&id);
                 }
-                // The agent drops pending steers on interrupt; queued messages still run.
+                // The agent drops pending steers on interrupt; queued messages still run. What was
+                // typed to steer isn't lost: it goes back in the input box (Owl).
+                let dropped: Vec<String> = self
+                    .queued
+                    .iter()
+                    .filter(|(_, steer)| *steer)
+                    .map(|(t, _)| t.clone())
+                    .collect();
                 self.queued.retain(|(_, steer)| !steer);
+                let restored = !dropped.is_empty() && self.editor.is_empty();
+                if restored {
+                    self.editor.insert_str(&dropped.join("\n"));
+                }
                 self.preparing.clear();
                 self.active.clear();
-                self.commit(
-                    Kind::Other,
-                    vec![Line::styled(
-                        "■ interrupted",
-                        Style::default().fg(theme::warn()),
-                    )],
-                );
+                let mut lines = vec![Line::styled(
+                    "■ interrupted",
+                    Style::default().fg(theme::warn()),
+                )];
+                if !dropped.is_empty() {
+                    lines.push(Line::styled(
+                        if restored {
+                            "  the steering message wasn't delivered; it is back in the input box"
+                        } else {
+                            "  the steering message wasn't delivered"
+                        },
+                        theme::muted(),
+                    ));
+                }
+                self.commit(Kind::Other, lines);
             }
             Event::Error { message, .. } => self.error(&message),
             Event::Notice { message } => self.note(message),
@@ -6456,7 +6475,11 @@ impl App {
                 keys.extend([
                     key("a", theme::ok()),
                     Span::styled(
-                        format!(" always allow {} this session  ", tool_label(&call.name)),
+                        if call.name == "bash__run" {
+                            " don't ask again for this command this session  ".to_string()
+                        } else {
+                            format!(" always allow {} this session  ", tool_label(&call.name))
+                        },
                         theme::muted(),
                     ),
                 ]);

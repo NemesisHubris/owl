@@ -418,6 +418,7 @@ fn start(
         messages,
         session,
         always: HashSet::new(),
+        session_allow: Vec::new(),
         auto_blocks: (0, 0),
         auto_cache: HashMap::new(),
         events: ev_tx,
@@ -636,6 +637,8 @@ struct Agent {
     messages: Vec<ChatMessage>,
     session: Session,
     always: HashSet<String>,
+    /// Allow rules from "always" on shell commands this session (`permissions::always_rules`).
+    session_allow: Vec<String>,
     /// Blocks by auto mode's reviewer: in a row, and in all.
     auto_blocks: (u32, u32),
     /// Actions the reviewer allowed, with how many messages the person had written by then.
@@ -1972,7 +1975,9 @@ impl Agent {
         }
         self.emit(Event::Error {
             kind: ErrorKind::StepLimit,
-            message: format!("stopped after {MAX_STEPS_PER_TURN} steps"),
+            message: format!(
+                "stopped after {MAX_STEPS_PER_TURN} steps; send `continue` to carry on"
+            ),
         });
     }
 
@@ -2485,6 +2490,23 @@ impl Agent {
                 None => ErrorKind::Other,
             };
             self.record("error", json!({ "message": message }));
+            // Owl: what to do next, for the failures with a clear next step.
+            let next = match model_kind {
+                ErrorKind::Model(ModelFailure::Auth) => Some(
+                    "Sign in again with /login (or `owl login`), or check the provider's API key.",
+                ),
+                ErrorKind::Model(ModelFailure::RateLimited) => {
+                    Some("Wait a little and send again, or pick another model with /model.")
+                }
+                ErrorKind::Model(ModelFailure::Server) => {
+                    Some("The service had a problem; send again in a moment.")
+                }
+                _ => None,
+            };
+            let message = match next {
+                Some(n) => format!("{message}\n{n}"),
+                None => message,
+            };
             self.emit(Event::Error {
                 message,
                 kind: model_kind,
@@ -2811,12 +2833,19 @@ impl Agent {
         };
         loop {
             let unruled;
+            let session;
             let rules = if changed || place.is_some() {
                 unruled = crate::Rules {
                     allow: vec![],
                     ..self.cfg.permissions.clone()
                 };
                 &unruled
+            } else if !self.session_allow.is_empty() {
+                session = crate::Rules {
+                    allow: [self.cfg.permissions.allow.as_slice(), &self.session_allow].concat(),
+                    ..self.cfg.permissions.clone()
+                };
+                &session
             } else {
                 &self.cfg.permissions
             };
@@ -2903,7 +2932,30 @@ impl Agent {
                         Some(Approval::Recheck) => continue,
                         Some(Approval::Yes { always }) => {
                             if always && warning.is_none() {
-                                self.always.insert(view.name.clone());
+                                if view.name == "bash__run" {
+                                    // Owl: "always" on a shell command is for that command, not
+                                    // for every command.
+                                    if let Some(rules) = crate::permissions::always_rules(&subject)
+                                    {
+                                        let shown = rules[0]
+                                            .strip_prefix("bash__run(")
+                                            .and_then(|r| r.strip_suffix(')'))
+                                            .unwrap_or(&rules[0])
+                                            .to_string();
+                                        for r in rules {
+                                            if !self.session_allow.contains(&r) {
+                                                self.session_allow.push(r);
+                                            }
+                                        }
+                                        self.emit(Event::Note {
+                                            text: format!(
+                                                "Won't ask again this session for `{shown}`."
+                                            ),
+                                        });
+                                    }
+                                } else {
+                                    self.always.insert(view.name.clone());
+                                }
                             }
                             // Only when the user was told why it asked.
                             if changed

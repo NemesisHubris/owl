@@ -1143,6 +1143,12 @@ fn pending_messages_say_whether_they_steer_or_queue() {
         screen.contains("↳ queued: then update the README"),
         "{screen}"
     );
+    // What was typed to steer is back in the input box, and the screen says so.
+    assert!(screen.contains("use the other file"), "{screen}");
+    assert!(
+        screen.contains("the steering message wasn't delivered; it is back in the input box"),
+        "{screen}"
+    );
 }
 
 #[test]
