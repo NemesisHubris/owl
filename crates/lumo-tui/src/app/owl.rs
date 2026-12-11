@@ -631,6 +631,15 @@ impl App {
             notes: vec![],
         });
         rows.push(Setting {
+            command: "vim",
+            label: "Vim editing",
+            hint: "vim keys in the prompt: esc for normal mode",
+            values: flip(),
+            at: onoff(self.vim.on),
+            start: 0,
+            notes: vec![],
+        });
+        rows.push(Setting {
             command: "sandbox",
             label: "Sandbox",
             hint: "run the model's commands with the disk read-only (except the project) and no network",

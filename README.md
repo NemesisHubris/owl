@@ -131,7 +131,7 @@ Type `/` for the menu. It matches on letters from anywhere in the name (`/rsm` f
 | `/edit-prompt`, ctrl+g | Write the prompt in your own editor (`$VISUAL`, else `$EDITOR`, else `vi`). What you save replaces the prompt; nothing is sent. |
 | `/history` | Search the prompts you have sent and put one back in the prompt. |
 | `/statusline [command \| off]` | Show the first line a command prints as the status line, in place of the usual one. The command gets session details (model, mode, folder, session id) as JSON on its input, runs every two seconds, and is stopped after two. Saved as `"statusLine": {"type": "command", "command": "…"}` in `config.json`, the form Claude Code uses, so a script written for that works. |
-| `/config [key=value]` | A settings panel: permission mode, model, privacy, short replies, tool-call details, commit signing. `/config privacy=on` sets one directly. |
+| `/config [key=value]` | A settings panel: permission mode, model, privacy, short replies, tool-call details, commit signing, sandbox, vim editing. `/config privacy=on` sets one directly. |
 | `/status` | Version, model, mode, project and session. |
 | `/copy [n]` | Copy the last reply (or the nth-last) to the clipboard. |
 | `/export [file]` | Write the conversation to a text file. |
