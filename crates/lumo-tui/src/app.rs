@@ -2396,6 +2396,12 @@ impl App {
                 self.info = Some(info);
                 if first {
                     self.start_mods();
+                    if let Some(info) = &self.info
+                        && let Some(note) =
+                            crate::peers::busy_here(&self.peers.others(), &info.root)
+                    {
+                        self.note(note);
+                    }
                 }
                 self.warn_yolo();
             }

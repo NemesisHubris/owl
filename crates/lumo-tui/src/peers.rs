@@ -187,6 +187,28 @@ impl Peers {
     }
 }
 
+/// A line for the sessions in `root` that are working right now, so someone starting or resuming
+/// here knows another session is changing the same files. `None` if there is none. Owl addition.
+pub fn busy_here(others: &[Entry], root: &std::path::Path) -> Option<String> {
+    let here: Vec<String> = others
+        .iter()
+        .filter(|e| e.busy && e.cwd == root)
+        .map(|e| format!("{} (started {} ago)", e.address(), peers::ago(e.started)))
+        .collect();
+    if here.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "{} working in this folder right now: {} · both could change the same files · /dashboard shows it, /peers lists it",
+        if here.len() == 1 {
+            "another session is"
+        } else {
+            "other sessions are"
+        },
+        here.join(", ")
+    ))
+}
+
 /// A message's first line, cut short, for a one-line note.
 pub fn preview(text: &str) -> String {
     const MAX: usize = 60;
@@ -267,5 +289,28 @@ mod tests {
         assert!(read().refuses);
         p.end();
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn only_busy_sessions_in_this_folder_are_mentioned() {
+        let entry = |name: &str, cwd: &str, busy: bool| Entry {
+            pid: 1,
+            session_id: format!("{name}-abcdef"),
+            name: name.into(),
+            cwd: cwd.into(),
+            socket: format!("/tmp/{name}.sock").into(),
+            started: 0,
+            busy,
+            refuses: false,
+        };
+        let root = std::path::Path::new("/work/a");
+        assert!(busy_here(&[], root).is_none());
+        let idle = entry("idle", "/work/a", false);
+        let elsewhere = entry("far", "/work/b", true);
+        assert!(busy_here(&[idle, elsewhere], root).is_none());
+        let here = entry("busy", "/work/a", true);
+        let note = busy_here(&[here], root).unwrap();
+        assert!(note.starts_with("another session is working in this folder"));
+        assert!(note.contains("busy"));
     }
 }
