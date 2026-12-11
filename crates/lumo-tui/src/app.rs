@@ -2973,6 +2973,26 @@ impl App {
             TermEvent::Key(_) | TermEvent::Mouse(_) | TermEvent::Paste(_) => self.seen(),
             _ => {}
         }
+        // ctrl+v in a box that takes text (a list's search, a question, the side panel) pastes
+        // the clipboard's text, like the terminal's own paste does.
+        let ev = match ev {
+            TermEvent::Key(k)
+                if k.kind != KeyEventKind::Release
+                    && k.code == KeyCode::Char('v')
+                    && k.modifiers.contains(KeyModifiers::CONTROL)
+                    && (self.picker.is_some()
+                        || self.servers.is_some()
+                        || self.btw.is_some()
+                        || self.asking.is_some()
+                        || self.dashboard.is_some()) =>
+            {
+                match paste::clipboard_plain_text() {
+                    Some(t) => TermEvent::Paste(t),
+                    None => return,
+                }
+            }
+            ev => ev,
+        };
         if self.dashboard.is_some() {
             self.on_dashboard_input(ev);
             return;
@@ -3155,9 +3175,9 @@ impl App {
 
     fn paste(&mut self, s: String) {
         if s.trim().is_empty() && !s.contains(['\n', '\r']) {
-            // Some terminals paste nothing when the clipboard holds only an image; blank lines
-            // are text.
-            self.paste_clipboard_image(false);
+            // Some terminals paste nothing when the clipboard holds only an image or files;
+            // blank lines are text.
+            self.paste_from_clipboard(false);
             return;
         }
         if let Some(paths) = paste::image_paths(&s) {
@@ -3182,15 +3202,37 @@ impl App {
         self.insert_token(&token);
     }
 
-    fn paste_clipboard_image(&mut self, asked: bool) {
+    /// ctrl+v: whatever the clipboard holds. Files copied in a file manager (images are attached,
+    /// other files become `@path` mentions the model reads), then an image, then text. `asked`
+    /// is false when a terminal's own paste brought nothing, so only files and images count.
+    fn paste_from_clipboard(&mut self, asked: bool) {
+        let files = paste::clipboard_files();
+        if !files.is_empty() {
+            for f in files.iter().take(20) {
+                if lumo_core::images::is_image_path(f) {
+                    self.attach_file(f);
+                } else {
+                    let p = f.to_string_lossy().replace('"', "");
+                    self.insert_token(&format!("@\"{p}\"{}", if f.is_dir() { "/" } else { "" }));
+                }
+            }
+            return;
+        }
         match paste::clipboard_image() {
             Ok(Some(bytes)) => match images::store(&bytes) {
                 Ok(r) => self.attach_image(r),
                 Err(e) => self.error(&format!("clipboard image: {e:#}")),
             },
-            Ok(None) if asked => self
-                .note("no image on the clipboard · paste text with your terminal's paste shortcut"),
+            Ok(None) if asked => match paste::clipboard_plain_text() {
+                Some(text) => self.paste(text),
+                None => self.note("the clipboard is empty"),
+            },
             Ok(None) => {}
+            // No clipboard tool: text can still come from the terminal's own paste.
+            Err(e) if asked => match paste::clipboard_plain_text() {
+                Some(text) => self.paste(text),
+                None => self.error(&format!("{e:#}")),
+            },
             Err(e) => self.error(&format!("{e:#}")),
         }
     }
@@ -3708,7 +3750,7 @@ impl App {
                 }
             }
             KeyCode::Char('j') if ctrl => self.editor.insert('\n'),
-            KeyCode::Char('v') if ctrl => self.paste_clipboard_image(true),
+            KeyCode::Char('v') if ctrl => self.paste_from_clipboard(true),
             // `!` on an empty prompt switches to shell mode, and backspace on
             // an empty one switches back.
             KeyCode::Char('!') if !ctrl && self.editor.is_empty() && !self.shell_mode => {
@@ -3942,7 +3984,10 @@ impl App {
                         "!command",
                         "run a shell command yourself; Lumo sees its output and replies",
                     ),
-                    ("ctrl+v", "paste an image from the clipboard"),
+                    (
+                        "ctrl+v",
+                        "paste what the clipboard holds: text, an image or copied files",
+                    ),
                     ("drag an image in", "attach it (png, jpg, gif, webp)"),
                     (
                         "paste long text",
@@ -4041,7 +4086,7 @@ impl App {
             }
             "/review" => self.open_review(),
             "/search" => self.open_search(arg),
-            "/image" if arg.is_empty() => self.paste_clipboard_image(true),
+            "/image" if arg.is_empty() => self.paste_from_clipboard(true),
             "/image" => {
                 let arg = arg.trim_matches(|c| c == '"' || c == '\'');
                 let path = match arg.strip_prefix("~/") {

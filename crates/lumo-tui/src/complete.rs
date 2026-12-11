@@ -39,7 +39,7 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     (
         "/image",
         "<path>",
-        "attach an image file (or paste one with ctrl+v)",
+        "attach an image file (or paste what you copied with ctrl+v)",
     ),
     (
         "/compact",

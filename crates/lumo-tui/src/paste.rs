@@ -122,6 +122,83 @@ pub fn clipboard_text() -> String {
         .unwrap_or_default()
 }
 
+/// What the clipboard commands of this system are, for what they hold of a given kind: the
+/// command and its arguments, in the order to try them.
+fn clipboard_readers(mime: Option<&str>) -> Vec<(&'static str, Vec<String>)> {
+    let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some();
+    let wl = {
+        let mut a = vec!["--no-newline".to_string()];
+        if let Some(m) = mime {
+            a.extend(["--type".into(), m.into()]);
+        }
+        ("wl-paste", a)
+    };
+    let x = {
+        let mut a = vec!["-selection".to_string(), "clipboard".into()];
+        if let Some(m) = mime {
+            a.extend(["-t".into(), m.into()]);
+        }
+        a.push("-o".into());
+        ("xclip", a)
+    };
+    if wayland { vec![wl, x] } else { vec![x, wl] }
+}
+
+/// Paths of files copied in a file manager (Linux: the `text/uri-list` the clipboard holds;
+/// macOS: the file Finder copied). Empty when there are none.
+pub fn clipboard_files() -> Vec<PathBuf> {
+    if cfg!(target_os = "macos") {
+        let script = "POSIX path of (the clipboard as «class furl»)";
+        return run("osascript", &["-e", script])
+            .map(|o| String::from_utf8_lossy(&o).trim().to_string())
+            .filter(|p| p.starts_with('/'))
+            .map(|p| vec![PathBuf::from(p)])
+            .unwrap_or_default();
+    }
+    if !cfg!(target_os = "linux") {
+        return vec![];
+    }
+    for (cmd, args) in clipboard_readers(Some("text/uri-list")) {
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        if let Some(out) = run(cmd, &args) {
+            let files = uri_list(&String::from_utf8_lossy(&out));
+            if !files.is_empty() {
+                return files;
+            }
+        }
+    }
+    vec![]
+}
+
+/// The `file://` lines of a `text/uri-list`, as paths that exist.
+fn uri_list(s: &str) -> Vec<PathBuf> {
+    s.lines()
+        .map(str::trim)
+        .filter(|l| !l.starts_with('#'))
+        .filter_map(|l| l.strip_prefix("file://"))
+        // `file://host/path` and `file:///path`: the path starts at the next slash.
+        .filter_map(|l| l.find('/').map(|at| percent_decode(&l[at..])))
+        .map(PathBuf::from)
+        .filter(|p| p.exists())
+        .collect()
+}
+
+/// The plain text on the clipboard of this system (not Windows, see [`clipboard_text`]).
+pub fn clipboard_plain_text() -> Option<String> {
+    if cfg!(target_os = "windows") {
+        return Some(clipboard_text()).filter(|t| !t.is_empty());
+    }
+    let out = if cfg!(target_os = "macos") {
+        run("pbpaste", &[])
+    } else {
+        clipboard_readers(None).into_iter().find_map(|(cmd, args)| {
+            let args: Vec<&str> = args.iter().map(String::as_str).collect();
+            run(cmd, &args)
+        })
+    }?;
+    Some(String::from_utf8_lossy(&out).into_owned()).filter(|t| !t.trim().is_empty())
+}
+
 /// The image on the system clipboard, if there is one.
 pub fn clipboard_image() -> Result<Option<Vec<u8>>> {
     if cfg!(target_os = "macos") {
@@ -191,6 +268,19 @@ fn parse_applescript_data(s: &str) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_uri_list_gives_the_files_that_exist() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("my file.txt");
+        std::fs::write(&a, "x").unwrap();
+        let list = format!(
+            "# comment\nfile://{}\nfile:///no/such/file\nhttps://example.com/x\n",
+            a.to_string_lossy().replace(' ', "%20")
+        );
+        assert_eq!(uri_list(&list), [a]);
+        assert!(uri_list("").is_empty());
+    }
 
     #[test]
     fn splits_dragged_paths() {
