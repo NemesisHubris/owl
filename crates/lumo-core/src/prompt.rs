@@ -76,7 +76,8 @@ pub fn render(
         "no"
     };
     let mut instructions = String::new();
-    if let Some(name) = instructions_file(root)
+    if !cx.folder_held
+        && let Some(name) = instructions_file(root)
         && let Ok(Some(text)) = lumo_tools::read_inside(root, &root.join(name))
     {
         let text: String = text.chars().take(MAX_INSTRUCTIONS_BYTES).collect();

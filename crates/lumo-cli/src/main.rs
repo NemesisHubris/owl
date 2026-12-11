@@ -1465,6 +1465,35 @@ fn trust(root: &std::path::Path, yes: bool) -> Result<()> {
     let cx = lumo_core::context::discover(root);
     let desktop = mcp::desktop_waiting(&cx, mcp::user_id().as_deref());
     let untrusted = cx.untrusted;
+    // Owl: the folder itself, for the instruction text a cloned project brings.
+    let folder_shown = cx.folder_held && !cx.held.is_empty();
+    if folder_shown {
+        println!(
+            "── This folder's instructions ──\nOwl does not use these until you trust the folder; the model reads them as instructions:"
+        );
+        for h in &cx.held {
+            println!("  · {}", lumo_tui::sanitize(h));
+        }
+        println!("Read them first.\n");
+        let mut ok = yes;
+        if !yes {
+            if !std::io::stdin().is_terminal() {
+                bail!("not a terminal; pass --yes to trust without asking");
+            }
+            eprint!("Trust this folder? [y/N] ");
+            let mut answer = String::new();
+            std::io::stdin().read_line(&mut answer)?;
+            ok = answer.trim().eq_ignore_ascii_case("y");
+        }
+        if ok {
+            lumo_core::trust::trust_folder(root)?;
+            println!(
+                "Folder trusted. /trust off in a session (or deleting its line in trusted.json) takes it back.\n"
+            );
+        } else {
+            println!("Folder not trusted.\n");
+        }
+    }
     for s in &desktop {
         println!(
             "── Lumo Desktop's MCP server {} ──\n{}\n",
@@ -1487,6 +1516,9 @@ fn trust(root: &std::path::Path, yes: bool) -> Result<()> {
         println!("Approved. Pointing it elsewhere in Lumo Desktop asks again.");
     }
     if untrusted.is_empty() && !desktop.is_empty() {
+        return Ok(());
+    }
+    if untrusted.is_empty() && folder_shown {
         return Ok(());
     }
     if untrusted.is_empty() {

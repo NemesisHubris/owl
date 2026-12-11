@@ -684,6 +684,55 @@ impl App {
         }
     }
 
+    /// `/trust`: say what this folder's instruction text is, and with `yes` trust the folder, so
+    /// its AGENTS.md, memory, skills and prompt templates reach the model. `/trust off` takes
+    /// the trust back.
+    pub(super) fn trust_command(&mut self, arg: &str) {
+        let Some(root) = self.info.as_ref().map(|i| i.root.clone()) else {
+            return self.note("the session hasn't started yet");
+        };
+        match arg {
+            "off" => match lumo_core::trust::untrust_folder(&root) {
+                Ok(true) => {
+                    self.note("this folder is no longer trusted; its instructions, memory and skills stop being used after /reload");
+                }
+                Ok(false) => self.note("this folder wasn't trusted"),
+                Err(e) => self.error(&format!("can't change trust: {e}")),
+            },
+            "yes" => match lumo_core::trust::trust_folder(&root) {
+                Ok(()) => {
+                    self.note("folder trusted: loading its instructions, memory and skills");
+                    self.send(Control::Reload);
+                }
+                Err(e) => self.error(&format!("can't save trust: {e}")),
+            },
+            "" => {
+                if lumo_core::trust::folder_trusted(&root) {
+                    return self.note("this folder is trusted (/trust off takes it back)");
+                }
+                let cx = lumo_core::context::discover(&root);
+                if cx.held.is_empty() {
+                    return self.note("nothing here needs trust: no AGENTS.md, memory, skills or prompt templates in this folder (/trust yes trusts it anyway)");
+                }
+                let mut lines = vec![Line::styled("Trust this folder?", theme::bold())];
+                lines.push(Line::raw(format!("  {}", root.display())));
+                lines.push(Line::styled(
+                    "  Text in these files is read by the model as instructions. A repository you cloned can use it to steer the model. Read them first:",
+                    theme::muted(),
+                ));
+                for h in &cx.held {
+                    lines.push(Line::raw(format!("    · {}", sanitize(h))));
+                }
+                lines.push(Line::styled(
+                    "  /trust yes  to trust it · /trust off  to take it back",
+                    theme::muted(),
+                ));
+                self.commit(Kind::Other, lines);
+            }
+            _ => self.error("usage: /trust [yes | off]"),
+        }
+    }
+
     /// `/sandbox [on | off | network on | network off | status]`: run the commands the model
     /// starts inside the operating system's sandbox (see `lumo_tools::sandbox`).
     pub(super) fn sandbox_command(&mut self, arg: &str) {

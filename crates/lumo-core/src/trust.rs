@@ -119,6 +119,60 @@ fn save(key: String, value: String) -> std::io::Result<()> {
     std::fs::write(store(), serde_json::to_string_pretty(&all)?)
 }
 
+// Owl: folder trust. A project's AGENTS.md (or LUMO.md, CLAUDE.md), its memory file, skills and
+// prompt templates are text the model reads as instructions, so a cloned repository can use
+// them to steer it. They are used only once the user has looked at the folder and trusted it
+// (`/trust`, or `lumo trust`). Unlike a hook, instruction text changes all the time, so this
+// trust belongs to the folder, not to the file's exact bytes. Hooks, MCP servers and the like
+// keep their own per-file trust above.
+
+fn folder_key(root: &Path) -> String {
+    format!(
+        "folder:{}",
+        root.canonicalize()
+            .unwrap_or_else(|_| root.to_path_buf())
+            .display()
+    )
+}
+
+/// `"trust": {"all_folders": true}` in the user's config: every folder counts as trusted. A
+/// project can't set it: only `$LUMO_HOME/config.json` is read.
+fn trust_all_folders() -> bool {
+    std::fs::read_to_string(crate::lumo_home().join("config.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .and_then(|c| {
+            c.pointer("/trust/all_folders")
+                .and_then(serde_json::Value::as_bool)
+        })
+        .unwrap_or(false)
+}
+
+/// Whether the user has trusted the project folder `root` to give the model instructions.
+pub fn folder_trusted(root: &Path) -> bool {
+    trust_all_folders() || load().contains_key(&folder_key(root))
+}
+
+/// Whether the instruction text in `root` is held back until the user trusts the folder. The
+/// user's own home folder is never held: its `.lumo` is theirs.
+pub fn folder_held(root: &Path) -> bool {
+    !crate::project_is_home(root, &crate::lumo_home()) && !folder_trusted(root)
+}
+
+pub fn trust_folder(root: &Path) -> std::io::Result<()> {
+    save(folder_key(root), "folder".to_string())
+}
+
+/// Take back [`trust_folder`]. Returns whether the folder was trusted.
+pub fn untrust_folder(root: &Path) -> std::io::Result<bool> {
+    let mut all = load();
+    let was = all.remove(&folder_key(root)).is_some();
+    if was {
+        std::fs::write(store(), serde_json::to_string_pretty(&all)?)?;
+    }
+    Ok(was)
+}
+
 fn desktop_key(desktop: &DesktopRef) -> String {
     format!("lumo-desktop:{}:{}", desktop.user_id, desktop.id)
 }

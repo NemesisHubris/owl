@@ -1834,7 +1834,17 @@ impl App {
         let sep = || Span::styled(" · ", theme::muted());
         let mut project = vec![Span::raw(root)];
         if let Some(f) = lumo_core::instructions_file(&info.root) {
-            project.extend([sep(), Span::raw(f)]);
+            if lumo_core::trust::folder_held(&info.root) {
+                project.extend([
+                    sep(),
+                    Span::styled(
+                        format!("{f} not used: /trust"),
+                        Style::default().fg(theme::warn()),
+                    ),
+                ]);
+            } else {
+                project.extend([sep(), Span::raw(f)]);
+            }
         }
         let mut rows = vec![(
             "Version",
@@ -3662,6 +3672,7 @@ impl App {
             "/fork" => self.send(Control::Fork { rewind: None }),
             "/side" => self.side_command(arg),
             "/sandbox" => self.sandbox_command(arg),
+            "/trust" => self.trust_command(arg),
             "/rewind" => match if arg.is_empty() {
                 Ok(1)
             } else {

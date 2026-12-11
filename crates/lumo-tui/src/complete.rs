@@ -103,6 +103,11 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ),
     ("/fork", "", "branch this conversation into a new session"),
     (
+        "/trust",
+        "[yes | off]",
+        "trust this folder's AGENTS.md, memory, skills and prompt templates (cloned projects start untrusted)",
+    ),
+    (
         "/sandbox",
         "[on | off | network on | network off]",
         "run the model's commands in an OS sandbox: project writable, rest read-only, no network",

@@ -477,6 +477,7 @@ async fn slash_commands_run_in_the_engine() {
     )
     .unwrap();
     let mut c = Client::start(&[]);
+    lumo_core::trust::trust_folder(ws.path()).unwrap();
     let (init, _) = c
         .call(
             "initialize",
