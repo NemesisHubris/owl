@@ -1,105 +1,56 @@
-# Install Lumo Code and run it for the first time
+# Install Owl and run it for the first time
 
-Lumo Code runs in your terminal on macOS (Apple silicon or Intel), Linux (x86_64 or arm64) and
-Windows (x64). To use it with Lumo you need a Proton plan that includes the Lumo API: Lumo Ultra,
-Lumo Professional, Proton Workspace Premium or Proton Visionary. Without one, use your own API
-key for Claude, OpenAI or OpenRouter, or a model on your computer.
+Owl runs in your terminal. It is built for Linux (x86_64 and arm64), macOS (Apple silicon and
+Intel) and Windows (x64 and arm64), but **there is no release yet**: the installers in the
+repository (`install.sh`, `install.ps1`) are ready for the day there is one, and until then Owl
+is built from source. Owl can talk to Proton's Lumo (a Proton plan that includes the Lumo API,
+with the official sign-in), or to your own API key for Claude, OpenAI, OpenRouter, Gemini,
+DeepSeek, Groq, xAI or Mistral, or a model on your computer (Ollama, LM Studio).
 
 ## Install
 
-### macOS and Linux
+### Build from source
 
-1. In a terminal, run:
+Build in a container, so the build scripts of the libraries never run on your computer. The
+exact command is in the top-level README under "Build and run". The result is one program,
+`owl`. Copy it somewhere on your PATH, for example `~/.local/bin`.
 
-   ```sh
-   curl -fsSL https://lumo.protondownload.com/code/latest/install.sh | sh
-   ```
+### When there is a release
 
-You don't need an account or a token for this.
-
-The installer downloads the latest release for your computer, checks it against the release's
-signed list of checksums (or, on a Mac without OpenSSL 3, Proton's signature on the app), and
-puts `lumo` in `~/.local/bin`. If that folder isn't on your PATH, it tells you the line to add
-to your shell profile.
-
-Options, set before `sh`:
-
-- `LUMO_VERSION=0.2.0` installs a particular release. Each release also has its own installer,
-  for example `https://lumo.protondownload.com/code/0.2.0/install.sh`.
-- `LUMO_INSTALL_DIR=/somewhere/bin` installs somewhere else.
-
-### Windows
-
-Lumo Code runs on Windows x64, and on Windows on Arm through emulation:
-
-1. Open PowerShell (you don't need to run it as administrator).
-2. Run:
-
-   ```powershell
-   irm https://lumo.protondownload.com/code/latest/install.ps1 | iex
-   ```
-
-3. Open a new terminal, so it picks up the new PATH, and run `lumo`.
-
-The installer downloads the latest signed release, checks its checksum and Proton's signature, puts `lumo.exe`
-in `%LOCALAPPDATA%\Programs\lumo`, and adds that folder to your PATH. It takes the same options
-as on macOS and Linux; set them first, for example `$env:LUMO_VERSION = '0.2.0'` or
-`$env:LUMO_INSTALL_DIR = 'D:\tools\lumo'`.
-
-### A build that isn't released yet
-
-To try a branch's build before it's released, set `LUMO_REF=<branch>` for the installer or
-`lumo update`. It comes from the builds on Proton's GitLab, which need a GitLab personal access
-token with the `read_api` scope:
-
-1. Open [Personal access tokens](https://gitlab.protontech.ch/-/user_settings/personal_access_tokens?name=lumo-install&scopes=read_api)
-   (the name and scope are filled in), choose an expiry date and select **Create token**.
-2. In a terminal, run:
-
-   ```sh
-   export GITLAB_TOKEN=<your token>
-   curl -fsSL https://lumo.protondownload.com/code/latest/install.sh | LUMO_REF=<branch> sh
-   ```
-
-If you're signed in with the `glab` command-line tool, you can skip the token: the installer
-uses glab's. `LUMO_REF=main` takes the latest build on main from the
-[Pages site](https://lumo-code-8406bf.gitlab-pages.protontech.ch/), which needs no token.
-
-If PowerShell says running scripts is disabled (this can happen with `.\install.ps1`, but not with
-the `irm … | iex` line), run
-`powershell -ExecutionPolicy Bypass -File .\install.ps1` instead.
-
-Install
-[Git for Windows](https://git-scm.com/download/win) too: Lumo Code runs commands in Git Bash when
-it's there, and models write better bash than PowerShell.
-
-### From source
-
-With Rust 1.88 or newer (`rustup update stable`):
+On macOS and Linux:
 
 ```sh
-git clone git@gitlab.protontech.ch:lumo/lumo-code.git && cd lumo-code
-cargo install --path crates/lumo-cli
+curl -fsSL https://raw.githubusercontent.com/NemesisHubris/owl/main/install.sh | sh
 ```
+
+On Windows, in PowerShell: `irm https://raw.githubusercontent.com/NemesisHubris/owl/main/install.ps1 | iex`
+
+The installer downloads the release for your computer, checks it against the checksum file next
+to it, and puts `owl` in `~/.local/bin` (`%LOCALAPPDATA%\Programs\owl` on Windows). Options,
+set before the command: `OWL_VERSION=0.7.0` for a particular release and `OWL_INSTALL_DIR` for
+another folder. Owl does not update itself and never installs Proton's Lumo Code over itself.
+
+Install [Git for Windows](https://git-scm.com/download/win) too on Windows: Owl runs commands in
+Git Bash when it is there, and models write better bash than PowerShell.
 
 ## First run
 
-1. Go to the root of a project: `cd ~/code/my-project`. Lumo Code can only read and write inside
+1. Go to the root of a project: `cd ~/code/my-project`. Owl can only read and write inside
    the folder you start it in (or the one you pass with `-C <dir>`).
-2. Run `lumo`.
+2. Run `owl`.
 3. The first time, it asks how to reach a model:
    - **Sign in with Proton** opens your browser to sign in to your Proton account. Approve the
-     sign-in, and Lumo Code starts.
+     sign-in, and Owl starts.
    - **Use your own API key** asks for the provider, your key and a model, and whether to turn
      on privacy mode, which is a good idea when requests go to another company.
 
-   See [Sign in, plans and API keys](signing-in.md). `lumo setup` asks again any time.
+   See [Sign in, plans and API keys](signing-in.md). `owl setup` asks again any time.
 4. Type what you want done, for example `fix the failing test`, and press **Enter**.
 
 The start screen shows the version, your account and plan, the model, whether requests are
 encrypted, the project, and a few keys to remember.
 
-![The Lumo Code start screen](images/start-screen.png)
+![The Owl start screen](images/start-screen.png)
 
 Before the agent changes a file or runs a command, it asks you. Press **y** to allow it once,
 **a** to allow that tool for the rest of the session, or **n** to say no. See
@@ -122,7 +73,7 @@ Type `/` to see every command, or `/help` for commands and keys.
 | alt+enter | queue a message for after the current turn |
 | shift+enter or ctrl+j | new line |
 | @ | attach a file or folder (tab completes) |
-| ! | run a shell command yourself (on an empty prompt); Lumo sees its output and replies |
+| ! | run a shell command yourself (on an empty prompt); Owl sees its output and replies |
 | ctrl+v | paste an image |
 | shift+tab | change permission mode |
 | Esc | stop the agent; when it's idle, twice clears the prompt (↑ brings it back) |
@@ -131,14 +82,14 @@ Type `/` to see every command, or `/help` for commands and keys.
 | ctrl+z | suspend to the shell; `fg` brings it back |
 | ctrl+c twice, or ctrl+d | quit |
 
-Lumo sees a pasted image for the rest of that request. When you send the next message, the image
-is no longer sent, so later requests stay fast. Paste it again if Lumo should look at it again.
+Owl sees a pasted image for the rest of that request. When you send the next message, the image
+is no longer sent, so later requests stay fast. Paste it again if Owl should look at it again.
 
 ## Scrolling and copying
 
-Lumo Code uses the whole terminal window while it runs.
+Owl uses the whole terminal window while it runs.
 Smart mouse selection is the default.
-Drag to select text, and Lumo copies it when you release the mouse.
+Drag to select text, and Owl copies it when you release the mouse.
 Copies omit borders and join wrapped lines.
 Double-clicking copies the word or link under the pointer.
 On Windows, right-clicking pastes into the prompt.
@@ -165,14 +116,14 @@ Over SSH, smart copying asks your terminal to set the local clipboard.
 In iTerm2, enable **Settings › General › Selection › Applications in terminal may access clipboard**.
 In tmux, set `set -g set-clipboard on`.
 
-When you quit, the window goes back to how it was before you started Lumo Code. To keep the
-conversation in your terminal instead, run `lumo --inline` (or set `LUMO_INLINE=1`). Lumo Code
+When you quit, the window goes back to how it was before you started Owl. To keep the
+conversation in your terminal instead, run `owl --inline` (or set `LUMO_INLINE=1`). Owl
 then writes into your terminal like any other command, and you scroll, search and copy with
 your terminal. Those copies include the bars and borders.
 
 ## Tab title and progress bar
 
-The terminal tab shows what Lumo Code is doing, so you can tell from another tab:
+The terminal tab shows what Owl is doing, so you can tell from another tab:
 
 - **✧ ✦ ✶ ✷ ✸** twinkling: working.
 - **✱**: waiting for you to approve something or answer a question.
@@ -183,49 +134,13 @@ In terminals with a progress bar (Ghostty, Windows Terminal), a bar along the to
 moves while it works and stays still while it waits for you. Set `LUMO_NO_PROGRESS=1` to turn
 the bar off, or `LUMO_NO_TITLE=1` to leave the tab title alone.
 
-When Lumo Code needs you (an approval or a question) while you're in another tab or app, or
+When Owl needs you (an approval or a question) while you're in another tab or app, or
 finishes while you're away, it rings the terminal's bell. Depending on the terminal, that marks
 the tab, bounces the dock icon or plays a sound; tmux marks the window. If the terminal doesn't
 say when it's in front, it rings for every approval. Set `LUMO_NO_BELL=1` to turn it off.
 
 ## Keep it up to date
 
-Run `lumo update`. It downloads the latest release from the same place as the installer, which
-needs no token, checks it, and replaces `lumo`. `lumo update --check` only says whether there's a
-newer version, and `lumo update --force` reinstalls the latest release even when you already have
-it. Rerunning the installer does the same: it replaces the `lumo`
-on your PATH, where it is. Neither touches a binary something else owns -- Homebrew, cargo, or the
-deb/rpm package in `/usr/bin`, which upgrades with `apt-get install --only-upgrade lumo` or
-`dnf upgrade lumo`.
-
-`lumo update --version 0.2.0` installs a particular release. `LUMO_REF=<branch>` installs a
-branch's build instead, from GitLab, so it needs the same token as above.
-
-`LUMO_CODE_SSH=1` reaches the repository over SSH with your key instead and builds it here, which
-needs a Rust toolchain and takes a few minutes. A source build updates the same way, by commit
-rather than version number, so `lumo update --check` says whether the ref moved:
-
-```sh
-LUMO_CODE_SSH=1 lumo update
-```
-
-### Updating a build from before the move
-
-The repository moved from `msa/machine-learning/lumo-code` to `lumo/lumo-code`. Builds from
-before the move look for updates in the old place, so `lumo update` there says it's up to date,
-or can't find the builds. Update once with the update script; after that, `lumo update` works:
-
-```sh
-export GITLAB_TOKEN=<your token>   # or leave it out if glab is signed in
-curl -fsSL -H "PRIVATE-TOKEN: $GITLAB_TOKEN" \
-  "https://gitlab.protontech.ch/api/v4/projects/lumo%2Flumo-code/repository/files/update.sh/raw?ref=main" | sh
-```
-
-On Windows, in PowerShell:
-
-```powershell
-irm -Headers @{ 'PRIVATE-TOKEN' = $env:GITLAB_TOKEN } 'https://gitlab.protontech.ch/api/v4/projects/lumo%2Flumo-code/repository/files/update.ps1/raw?ref=main' | iex
-```
-
-To check which you have, run `lumo update --check`. If it doesn't offer the latest version, use
-the script.
+Owl does not update itself, and `owl update` refuses to run: it would replace Owl with Proton's
+Lumo Code. Rebuild Owl from its own source (`git pull`, then the build command in the README),
+or, once there are releases, run the installer again: it replaces the `owl` on your PATH.
