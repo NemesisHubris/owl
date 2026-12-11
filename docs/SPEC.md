@@ -158,7 +158,7 @@ matches the id, `:latest`, an alias, the name, or a short name (`max` for `lumo-
 status line shows context used against the model's window (warning colour from 80 %). Unknown
 windows are assumed to be 128k tokens.
 
-Server-side tools are opt-in: `--web-search` enables Lumo's `web_search`.
+Server-side tools: Lumo's `web_search` is on by default in Owl (`--no-web-search` or `"web_search": false` turns it off; upstream Lumo Code needs `--web-search`).
 
 ## 5. Sign-in, credentials and plan
 

@@ -3945,6 +3945,12 @@ impl App {
             Some("/vet fix: fix the problems the setup check found")
         } else if text.starts_with(INIT_PROMPT_START) {
             Some("/init: write an AGENTS.md for this project")
+        } else if text.starts_with("Review the pending changes in this project") {
+            Some(if text.contains("security problems") {
+                "/security-review: review the pending changes for security problems"
+            } else {
+                "/code-review: review the pending changes for bugs"
+            })
         } else if text.starts_with(RECAP_PROMPT_START) {
             Some("/recap: recap this session")
         } else {
@@ -5405,8 +5411,8 @@ impl App {
         .filter(|_| key == "context_window");
         // Yes/no settings are stored as true and false.
         let flag = match (key, value) {
-            ("terse", "on") => Some(true),
-            ("terse", "off") => Some(false),
+            ("terse" | "web_search", "on") => Some(true),
+            ("terse" | "web_search", "off") => Some(false),
             _ => None,
         };
         let result = lumo_tools::config::edit(&lumo_tools::lumo_home(), |c| {

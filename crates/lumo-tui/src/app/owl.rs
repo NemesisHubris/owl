@@ -378,6 +378,10 @@ impl App {
             "/btw" => self.btw(arg),
             "/tasks" => self.tasks(arg),
             "/recap" => self.submit_text(RECAP_PROMPT.to_string(), false),
+            "/code-review" => self.submit_text(review_prompt(CODE_REVIEW_PROMPT, arg), false),
+            "/security-review" => {
+                self.submit_text(review_prompt(SECURITY_REVIEW_PROMPT, arg), false)
+            }
             "/config" => self.config(arg),
             _ => return false,
         }
@@ -713,6 +717,23 @@ impl App {
         });
 
         // ---- Conversation
+        {
+            let raw = std::fs::read_to_string(lumo_tools::lumo_home().join("config.json")).ok();
+            let on = raw
+                .and_then(|r| serde_json::from_str::<serde_json::Value>(&r).ok())
+                .and_then(|c| c.get("web_search").and_then(|w| w.as_bool()))
+                .unwrap_or(true);
+            rows.push(Setting {
+                group: "Conversation",
+                config: Some("web_search"),
+                label: "Web search",
+                hint: "Lets Lumo search the web on its own servers when it needs to (Lumo only). After a search the session counts as having read the web, so commands and file changes are confirmed from then on.",
+                values: flip(),
+                at: onoff(on),
+                when: "new sessions",
+                ..Default::default()
+            });
+        }
         rows.push(Setting {
             group: "Conversation",
             command: "terse",
@@ -1893,6 +1914,28 @@ const INIT_PROMPT: &str = "Look through this project and write an AGENTS.md at i
 future sessions: what the project is, how to build, run and test it, the layout, and the \
 conventions and gotchas you can see in the code. Keep it short and only say what you can \
 confirm from the files. If an instruction file already exists, improve it instead of replacing it.";
+
+const CODE_REVIEW_PROMPT: &str = "Review the pending changes in this project (git status and \
+git diff, staged and not) for bugs: wrong results, missed edge cases, broken error handling, \
+races, and tests that no longer cover what they say. Read the surrounding code before judging a \
+line. Report each finding as file:line, how bad it is, what goes wrong and a concrete fix, best \
+first. Say so if you find nothing. Change nothing.";
+
+const SECURITY_REVIEW_PROMPT: &str = "Review the pending changes in this project (git status and \
+git diff, staged and not) for security problems: injection, path traversal, unsafe \
+deserialisation, missing authorisation checks, secrets in code or logs, weak crypto, unsafe use \
+of the shell or the network, and new dependencies. Read the surrounding code before judging a \
+line. Report each finding as file:line, severity, how it could be abused and a concrete fix, \
+worst first. Say so if you find nothing. Change nothing.";
+
+/// A review prompt, narrowed by what the user typed after the command.
+fn review_prompt(base: &str, focus: &str) -> String {
+    if focus.trim().is_empty() {
+        base.to_string()
+    } else {
+        format!("{base}\n\nFocus on: {}", focus.trim())
+    }
+}
 
 const RECAP_PROMPT: &str = "Recap this session in a few short lines: what we set out to do, \
 what is done, what is still open, and the next step.";

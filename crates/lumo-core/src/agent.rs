@@ -401,10 +401,9 @@ fn start(
     (exposed, reads): (Vec<String>, Vec<(String, String)>),
 ) -> AgentHandle {
     let (ctl_tx, ctl_rx) = mpsc::unbounded_channel();
-    // Lumo's web search runs on the server, out of sight, so it may have been used at any point.
-    let searched = (cfg.server_tools.iter().any(|t| t == "web_search"))
-        .then(|| "Lumo's web search".to_string());
-    let mut exposure = crate::exposure::Exposure::with_sources(searched.into_iter().chain(exposed));
+    // Lumo's web search runs on the server, but the server says when it did (`ServerTool`), and
+    // that is when the session counts as having read the web. Being able to search is not that.
+    let mut exposure = crate::exposure::Exposure::with_sources(exposed);
     for (origin, text) in &reads {
         exposure.read(origin, text);
     }
@@ -2333,7 +2332,12 @@ impl Agent {
                         StreamEvent::Text(t) => { text.push_str(&t); self.emit(Event::Text { delta: t }); }
                         StreamEvent::Reasoning(t) => { reasoning.push_str(&t); self.emit(Event::Reasoning { delta: t }); }
                         StreamEvent::ToolCallStarted { id, name } => self.emit(Event::ToolStreaming { id, name }),
-                        StreamEvent::ServerTool { name } => self.emit(Event::ServerTool { name }),
+                        StreamEvent::ServerTool { name } => {
+                            if name == "web_search" {
+                                self.exposed("Lumo's web search".to_string());
+                            }
+                            self.emit(Event::ServerTool { name })
+                        }
                         StreamEvent::Notice(message) => self.emit(Event::Notice { message }),
                         StreamEvent::Model(m) => { served_by = Some(m.clone()); self.emit(Event::Model { model: m }); }
                         StreamEvent::Usage(usage) => {

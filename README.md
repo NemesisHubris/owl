@@ -107,6 +107,7 @@ Type `/` for the menu. It matches on letters from anywhere in the name (`/rsm` f
 | `/goal <goal>` | Work toward a goal, and check it is met before finishing. |
 | `/loop [30s \| 5m \| 2h] <prompt>`, `/loop stop` | Send a prompt again every so often while the session is idle (default every 10 minutes; at least 30 s; at most 100 runs; it runs now first). The permission mode stays as it is, so a loop in `ask` mode still asks. |
 | `/recap` | A short recap of the session so far. |
+| `/code-review [focus]`, `/security-review [focus]` | Have the model review the pending changes (git status and diff) for bugs, or for security problems, and report each finding with file, line, how bad it is and a fix. Read only: it changes nothing. |
 | `/init` | Have the agent write an `AGENTS.md` for the project. |
 | `/effort [level]` | How hard the model thinks. Without a level, a slider (off, low, medium, high, xhigh, max) with a line on what each does: left and right move, enter keeps it for new sessions too, `s` for this session only, esc cancels. `/effort high` sets it directly and keeps it. Same as `--effort`. Lumo's own model only thinks on or off. |
 | `/context` | What fills the context window: system prompt, tool definitions, your messages, replies, tool results and what is free, as a bar and a table (estimated; the provider's own count is used for the total when it gave one). |
@@ -189,6 +190,7 @@ Commands that only read skip the review. Each reviewed command costs one extra m
 | `--sandbox` | Run the model's commands in the OS sandbox for this session (see `/sandbox`). |
 | `--subagent-model <model>` | The model the `agent__explore` subagent uses (default: the session's). Also `LUMO_SUBAGENT_MODEL`, or `"subagent_model"` in `config.json`. |
 | `--auto-model <model>` | The model that reviews actions in auto mode (default: the session's). Also `LUMO_AUTO_MODEL`, or `"auto_model"` in `config.json`. |
+| `--no-web-search` | Turn Lumo's server-side web search off for this run. It is on by default in Owl (upstream needs `--web-search`); `"web_search": false` in `config.json` or the `/config` row turns it off for good. |
 | `--output-format`, `--cd`, `--search` | Other names for `--output`, `--cwd` and `--web-search`. |
 
 In `providers.json`, a provider can set `"effort"` to `reasoning_effort`, `openrouter` or `none` to say how `--effort` is sent to it.

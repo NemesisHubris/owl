@@ -11,6 +11,7 @@ Owl keeps your own settings in one file: `$LUMO_HOME/config.json` (`~/.lumo/conf
 | `terse` | `true` (default) or `false` | Ask the model for short replies. | `/terse`, or the `/config` panel |
 | `details` | `"compact"` (default), `"regular"` or `"full"` | How much of each tool call shows. | `/details`, or the `/config` panel |
 | `context_window` | a number of tokens such as `200000` | The model's context size, for a provider that does not report it. `--context-window` wins. | the `/config` panel |
+| `web_search` | `true` (default) or `false` | Lumo's server-side web search (Lumo only). After a search the session counts as having read the web, so shell commands and file changes are confirmed from then on. `--no-web-search` turns it off for a run. | the `/config` panel |
 | `effort` | `off`, `low`, `medium`, `high`, `xhigh`, `max` | How hard the model thinks, for new sessions. | `/effort` |
 | `compact_at` | a share between 10% and 95% such as `"70%"`, or a token count such as `"100k"`; `""` for the default | When the conversation is summarised on its own. | `/autocompact` |
 | `mouse_selection` | `"smart"` (default) or `"classic"` | How dragging with the mouse selects text. | the `/config` panel |

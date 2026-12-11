@@ -64,6 +64,16 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ),
     ("/recap", "", "a short recap of this session"),
     ("/init", "", "write an AGENTS.md for this project"),
+    (
+        "/code-review",
+        "[focus]",
+        "review the pending changes for bugs (read only)",
+    ),
+    (
+        "/security-review",
+        "[focus]",
+        "review the pending changes for security problems (read only)",
+    ),
     ("/stop", "", "interrupt the current turn"),
     ("/copy", "[n]", "copy the last reply (or the nth-last)"),
     (

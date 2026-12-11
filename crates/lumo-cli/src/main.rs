@@ -221,9 +221,15 @@ struct Cli {
     #[arg(long, env = "LUMO_CONTEXT_WINDOW", value_name = "TOKENS", value_parser = parse_window)]
     context_window: Option<u64>,
 
-    /// Let Lumo use its server-side web search.
+    /// Let Lumo use its server-side web search. On by default; this forces it on even if
+    /// `"web_search": false` is in config.json.
     #[arg(long, visible_alias = "search")]
     web_search: bool,
+
+    /// Turn Lumo's server-side web search off for this run (or `"web_search": false` in
+    /// config.json for good).
+    #[arg(long)]
+    no_web_search: bool,
 
     /// Keep this session on this machine, even when signed in.
     #[arg(long, env = "LUMO_NO_SYNC")]
@@ -820,6 +826,7 @@ fn apply_preferences(cli: &mut Cli, home: &std::path::Path) -> Result<()> {
         effort: Option<String>,
         mode: Option<String>,
         terse: Option<bool>,
+        web_search: Option<bool>,
         context_window: Option<u64>,
     }
     let path = home.join("config.json");
@@ -849,6 +856,9 @@ fn apply_preferences(cli: &mut Cli, home: &std::path::Path) -> Result<()> {
         && m != Mode::Yolo
     {
         cli.mode = m;
+    }
+    if prefs.web_search == Some(false) && !cli.web_search {
+        cli.no_web_search = true;
     }
     if prefs.terse == Some(false) {
         cli.full_replies = true;
@@ -2292,7 +2302,7 @@ async fn engine(
         mode: cli.mode,
         system_prompt,
         reasoning: cli.reasoning,
-        server_tools: if cli.web_search {
+        server_tools: if !cli.no_web_search {
             vec!["web_search".into()]
         } else {
             vec![]
@@ -2393,6 +2403,25 @@ mod preference_tests {
         apply_preferences(&mut cli, home.path()).unwrap();
         assert_eq!(cli.effort.as_deref(), Some("low"));
         assert_eq!(cli.context_window, Some(64_000));
+    }
+
+    #[test]
+    fn web_search_is_on_unless_turned_off_in_the_file_or_on_the_command_line() {
+        let home = lumo_tools::testing::test_home();
+        let mut cli = Cli::parse_from(["owl"]);
+        apply_preferences(&mut cli, home.path()).unwrap();
+        assert!(!cli.no_web_search, "on by default");
+        std::fs::write(home.path().join("config.json"), r#"{"web_search":false}"#).unwrap();
+        let mut cli = Cli::parse_from(["owl"]);
+        apply_preferences(&mut cli, home.path()).unwrap();
+        assert!(cli.no_web_search);
+        let mut cli = Cli::parse_from(["owl", "--web-search"]);
+        apply_preferences(&mut cli, home.path()).unwrap();
+        assert!(
+            !cli.no_web_search,
+            "--web-search turns it back on for a run"
+        );
+        assert!(Cli::parse_from(["owl", "--no-web-search"]).no_web_search);
     }
 
     #[test]
