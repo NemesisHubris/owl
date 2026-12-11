@@ -1,14 +1,34 @@
 use std::path::{Component, Path, PathBuf};
 
+/// `canonicalize`, without the `\\?\` prefix Windows puts on a drive path. A path that was never
+/// canonicalized has no such prefix, and comparing the two would call a file in the workspace
+/// outside it.
+pub fn canon(path: &Path) -> std::io::Result<PathBuf> {
+    path.canonicalize().map(plain)
+}
+
+/// `path` without a `\\?\C:` prefix (other prefixes, such as `\\?\UNC\`, stay).
+pub fn plain(path: PathBuf) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let text = path.to_string_lossy();
+        if let Some(rest) = text.strip_prefix(r"\\?\") {
+            let b = rest.as_bytes();
+            if b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':' {
+                return PathBuf::from(rest);
+            }
+        }
+    }
+    path
+}
+
 /// Folders besides the workspace the file tools may use (`--add-dir`, `/add-dir`), canonical.
 static EXTRA_DIRS: std::sync::RwLock<Vec<PathBuf>> = std::sync::RwLock::new(Vec::new());
 
 /// Let the file tools use `dir` as well as the workspace. Refuses what isn't a folder; adding
 /// one twice is fine. Returns the folder as it will be matched.
 pub fn add_dir(dir: &Path) -> Result<PathBuf, String> {
-    let real = dir
-        .canonicalize()
-        .map_err(|e| format!("{}: {e}", dir.display()))?;
+    let real = canon(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     if !real.is_dir() {
         return Err(format!("{} isn't a folder", real.display()));
     }
@@ -62,7 +82,7 @@ pub fn scratch_dirs() -> Vec<PathBuf> {
         dirs.push(PathBuf::from("/tmp"));
     }
     let mut out: Vec<PathBuf> = vec![];
-    for d in dirs.iter().filter_map(|d| d.canonicalize().ok()) {
+    for d in dirs.iter().filter_map(|d| canon(d).ok()) {
         if !out.contains(&d) {
             out.push(d);
         }
@@ -92,7 +112,7 @@ pub fn new_scratch_path(path: &Path) -> Option<PathBuf> {
     let dirs = scratch_dirs();
     let top = path.ancestors().find(|a| {
         a.parent()
-            .and_then(|p| p.canonicalize().ok())
+            .and_then(|p| canon(p).ok())
             .is_some_and(|p| dirs.contains(&p))
     })?;
     if !top.exists() {
@@ -109,7 +129,7 @@ pub fn new_scratch_path(path: &Path) -> Option<PathBuf> {
 /// a repository whose config git obeys there). In any case: macOS and Windows file systems
 /// ignore it by default, so `.GIT/config` is `.git/config`.
 pub fn in_git_dir(root: &Path, path: &Path) -> bool {
-    let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    let root = canon(root).unwrap_or_else(|_| root.to_path_buf());
     (path.strip_prefix(root)).is_ok_and(|rel| {
         rel.components()
             .any(|c| matches!(c, Component::Normal(n) if n.eq_ignore_ascii_case(".git")))
@@ -118,7 +138,7 @@ pub fn in_git_dir(root: &Path, path: &Path) -> bool {
 
 /// Whether `path` (resolved) is in the workspace rather than a scratch directory.
 pub fn in_workspace(root: &Path, path: &Path) -> bool {
-    let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    let root = canon(root).unwrap_or_else(|_| root.to_path_buf());
     path.starts_with(root)
 }
 
@@ -145,9 +165,7 @@ fn resolve_in(root: &Path, input: &str, also: &[PathBuf]) -> Result<PathBuf, Str
             "{input} is a network or device path, which isn't allowed"
         ));
     }
-    let root = root
-        .canonicalize()
-        .map_err(|e| format!("workspace root: {e}"))?;
+    let root = canon(root).map_err(|e| format!("workspace root: {e}"))?;
     let input = input.strip_prefix("~/").map_or_else(
         || PathBuf::from(input),
         |rest| {
@@ -301,9 +319,7 @@ pub fn read_inside(root: &Path, path: &Path) -> Result<Option<String>, String> {
     }
     let shown = (path.strip_prefix(root))
         .map_or_else(|_| relative(root, path), |p| p.display().to_string());
-    let root = root
-        .canonicalize()
-        .map_err(|e| format!("workspace root: {e}"))?;
+    let root = canon(root).map_err(|e| format!("workspace root: {e}"))?;
     // Link by link, never through the OS: a link to a network path is refused before anything
     // touches it (see `real_path`).
     let real = real_path(&root.join(path)).map_err(|e| format!("{e}; {shown} not loaded"))?;
@@ -338,7 +354,7 @@ fn dirs_home() -> Option<PathBuf> {
 
 /// Path relative to the root for display and traces.
 pub fn relative(root: &Path, p: &Path) -> String {
-    let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    let root = canon(root).unwrap_or_else(|_| root.to_path_buf());
     p.strip_prefix(&root).unwrap_or(p).display().to_string()
 }
 
@@ -524,7 +540,7 @@ mod tests {
         assert!(add_dir(Path::new("/")).is_err(), "not the whole disk");
         assert!(add_dir(&file).is_err(), "not a file");
         assert!(add_dir(Path::new("/no/such/folder")).is_err());
-        assert!(extra_dirs().contains(&other.path().canonicalize().unwrap()));
+        assert!(extra_dirs().contains(&canon(&other.path()).unwrap()));
     }
 
     #[cfg(unix)]
@@ -553,7 +569,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
         std::fs::create_dir(root.join("src")).unwrap();
-        let canon = root.canonicalize().unwrap();
+        let canon = canon(&root).unwrap();
         assert_eq!(
             resolve(root, "src/new.rs").unwrap(),
             canon.join("src/new.rs")
@@ -735,7 +751,7 @@ mod tests {
     #[test]
     fn resolve_follows_a_dangling_symlink_whose_target_is_inside() {
         let dir = tempfile::tempdir().unwrap();
-        let canon = dir.path().canonicalize().unwrap();
+        let canon = canon(&dir.path()).unwrap();
         std::fs::create_dir(dir.path().join("conf")).unwrap();
         std::os::unix::fs::symlink("conf/dev.json", dir.path().join("config.json")).unwrap();
         assert_eq!(
@@ -755,7 +771,7 @@ mod tests {
     fn resolve_follows_a_chain_of_links_and_refuses_one_that_ends_outside() {
         let dir = tempfile::tempdir().unwrap();
         let outside = tempfile::tempdir().unwrap();
-        let canon = dir.path().canonicalize().unwrap();
+        let canon = canon(&dir.path()).unwrap();
         std::os::unix::fs::symlink("b", dir.path().join("a")).unwrap();
         std::os::unix::fs::symlink("c.txt", dir.path().join("b")).unwrap();
         assert_eq!(resolve(dir.path(), "a").unwrap(), canon.join("c.txt"));
@@ -778,7 +794,7 @@ mod tests {
     #[test]
     fn resolve_still_follows_a_symlink_to_an_existing_file_inside() {
         let dir = tempfile::tempdir().unwrap();
-        let canon = dir.path().canonicalize().unwrap();
+        let canon = canon(&dir.path()).unwrap();
         std::fs::write(dir.path().join("README.md"), "hi").unwrap();
         std::fs::create_dir(dir.path().join("docs")).unwrap();
         std::os::unix::fs::symlink("../README.md", dir.path().join("docs/README.md")).unwrap();
@@ -791,7 +807,7 @@ mod tests {
     #[test]
     fn git_dir_is_recognised_in_any_case() {
         let dir = tempfile::tempdir().unwrap();
-        let canon = dir.path().canonicalize().unwrap();
+        let canon = canon(&dir.path()).unwrap();
         for spelling in [".git", ".GIT", ".Git"] {
             assert!(in_git_dir(dir.path(), &canon.join(spelling).join("config")));
         }
