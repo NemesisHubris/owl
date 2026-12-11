@@ -78,6 +78,14 @@ impl<C: Commands> Commands for WithDocTools<C> {
             Ok(lines.into_iter().map(Out::Text).collect())
         }))
     }
+    fn run_streaming(
+        &self,
+        name: &str,
+        arg: &str,
+        send: tokio::sync::mpsc::UnboundedSender<lumo_tui::commands::Output>,
+    ) -> bool {
+        self.inner.run_streaming(name, arg, send)
+    }
     fn save_model(&self, model: &str) -> Result<(), String> {
         self.inner.save_model(model)
     }

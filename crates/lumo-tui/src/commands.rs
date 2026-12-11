@@ -28,6 +28,16 @@ pub trait Commands: Send + Sync {
     fn list(&self) -> &[Command];
     /// Start `/name arg`, or `None` when `name` isn't one of [`Commands::list`].
     fn run(&self, name: &str, arg: &str) -> Option<Running>;
+    /// Start `/name arg` when it needs to report more than once (a link now, the result later):
+    /// each message goes to `send`. `false` when `name` doesn't work that way.
+    fn run_streaming(
+        &self,
+        _name: &str,
+        _arg: &str,
+        _send: tokio::sync::mpsc::UnboundedSender<Output>,
+    ) -> bool {
+        false
+    }
     /// Remember an explicit model choice for future launches, when the front end supports it.
     fn save_model(&self, _model: &str) -> Result<(), String> {
         Ok(())

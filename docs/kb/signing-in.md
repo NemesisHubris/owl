@@ -21,7 +21,7 @@ Run `lumo login`, or `lumo setup` and choose **Sign in with Proton**.
 Working over SSH, or on a machine without a browser? Run `lumo login --no-browser`. It prints
 the address to open on another device.
 
-To check who you're signed in as, run `lumo whoami` (or `/whoami` inside Lumo Code). To sign
+To sign in or sign in again without leaving Owl, type `/login`. To check who you're signed in as, run `lumo whoami` (or `/whoami` inside Lumo Code). To sign
 out, run `lumo logout` (or `/logout`). Signing out also revokes this computer's API key.
 
 ## Which plans work

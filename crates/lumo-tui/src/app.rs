@@ -4664,6 +4664,11 @@ impl App {
                 {
                     return;
                 }
+                if let (Some(c), Some(done)) = (self.commands.as_ref(), self.commands_done.clone())
+                    && c.run_streaming(other, arg, done)
+                {
+                    return;
+                }
                 if let Some(running) = self.commands.as_ref().and_then(|c| c.run(other, arg)) {
                     if let Some(done) = self.commands_done.clone() {
                         tokio::spawn(async move {

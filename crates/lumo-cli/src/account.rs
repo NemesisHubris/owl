@@ -174,36 +174,57 @@ pub async fn login(no_browser: bool) -> Result<()> {
 /// how it went: the lines are for the caller to show, so `lumo acp`, whose stdout is the
 /// protocol, can put them elsewhere.
 pub async fn login_lines(browser: bool) -> Result<Vec<String>> {
-    let home = home();
-    let (e, o) = (paint::err(), paint::out());
-    if let Some((email, _)) = store::who(&home) {
-        eprintln!(
+    let e = paint::err();
+    login_lines_with(browser, |say| match say {
+        Say::Already(email) => eprintln!(
             "{}",
             e.dim(format!(
                 "Already signed in as {email}; signing in again replaces it."
             ))
-        );
+        ),
+        Say::Link { url, opened } => {
+            if opened {
+                eprintln!(
+                    "{} Opened your browser to sign in to Proton. If it didn't open, visit:",
+                    e.fg(paint::ACCENT, "›")
+                );
+            } else {
+                eprintln!(
+                    "{} To sign in, open this link in a browser (on any device):",
+                    e.fg(paint::ACCENT, "›")
+                );
+            }
+            eprintln!("\n  {}\n", e.fg(paint::INFO, &url));
+            eprintln!(
+                "Waiting for you to finish signing in… {}",
+                e.dim("(ctrl+c to cancel)")
+            );
+        }
+    })
+    .await
+}
+
+/// What a sign-in tells the person while it waits, for each front end to show its own way.
+pub enum Say {
+    Already(String),
+    Link { url: String, opened: bool },
+}
+
+/// [`login_lines`], with what is said while waiting handed to `say` instead of printed.
+pub async fn login_lines_with(browser: bool, say: impl Fn(Say)) -> Result<Vec<String>> {
+    let home = home();
+    let o = paint::out();
+    if let Some((email, _)) = store::who(&home) {
+        say(Say::Already(email));
     }
     let previous = store::load(&home).ok().flatten();
     let opts = LoginOptions::from_env()?;
     let account = lumo_auth::login(&opts, |url| {
         let opened = browser && open_browser(url);
-        if opened {
-            eprintln!(
-                "{} Opened your browser to sign in to Proton. If it didn't open, visit:",
-                e.fg(paint::ACCENT, "›")
-            );
-        } else {
-            eprintln!(
-                "{} To sign in, open this link in a browser (on any device):",
-                e.fg(paint::ACCENT, "›")
-            );
-        }
-        eprintln!("\n  {}\n", e.fg(paint::INFO, url));
-        eprintln!(
-            "Waiting for you to finish signing in… {}",
-            e.dim("(ctrl+c to cancel)")
-        );
+        say(Say::Link {
+            url: url.to_string(),
+            opened,
+        });
     })
     .await?;
     let mut account = account;
@@ -760,6 +781,11 @@ impl Syncer {
 
 const UI_COMMANDS: &[Command] = &[
     Command {
+        name: "/login",
+        args: "",
+        help: "sign in to your Lumo account (opens the browser), or sign in again",
+    },
+    Command {
         name: "/whoami",
         args: "",
         help: "the Lumo account this machine is signed in to",
@@ -837,6 +863,53 @@ fn keys_action(arg: &str) -> std::result::Result<KeysAction, String> {
 impl Commands for UiCommands {
     fn list(&self) -> &[Command] {
         UI_COMMANDS
+    }
+
+    /// `/login` says the link at once and the result when sign-in is done, so it sends more than
+    /// one message.
+    fn run_streaming(
+        &self,
+        name: &str,
+        _arg: &str,
+        send: tokio::sync::mpsc::UnboundedSender<Output>,
+    ) -> bool {
+        if name != "/login" {
+            return false;
+        }
+        tokio::spawn(async move {
+            let said = send.clone();
+            let result = login_lines_with(true, move |say| {
+                let lines = match say {
+                    Say::Already(email) => {
+                        vec![format!(
+                            "Already signed in as {email}; signing in again replaces it."
+                        )]
+                    }
+                    Say::Link { url, opened } => vec![
+                        if opened {
+                            "Opened your browser to sign in to Proton. If it didn't open, visit:"
+                        } else {
+                            "To sign in, open this link in a browser (on any device):"
+                        }
+                        .to_string(),
+                        url,
+                        "Waiting for you to finish signing in…".into(),
+                    ],
+                };
+                let _ = said.send(Ok(lines.into_iter().map(Out::Text).collect()));
+            })
+            .await;
+            let mut lines = result;
+            if let Ok(l) = &mut lines {
+                l.push(
+                    "A session that was already running keeps its old sign-in: exit and run \
+                     `owl` again to use the new one."
+                        .into(),
+                );
+            }
+            let _ = send.send(text(lines));
+        });
+        true
     }
 
     fn run(&self, name: &str, arg: &str) -> Option<Running> {

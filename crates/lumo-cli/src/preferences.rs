@@ -78,6 +78,14 @@ impl<C: Commands> Commands for RememberModel<C> {
     fn run(&self, name: &str, arg: &str) -> Option<Running> {
         self.inner.run(name, arg)
     }
+    fn run_streaming(
+        &self,
+        name: &str,
+        arg: &str,
+        send: tokio::sync::mpsc::UnboundedSender<lumo_tui::commands::Output>,
+    ) -> bool {
+        self.inner.run_streaming(name, arg, send)
+    }
     fn save_model(&self, model: &str) -> std::result::Result<(), String> {
         save_model(&self.home, &self.provider, model).map_err(|e| format!("{e:#}"))
     }

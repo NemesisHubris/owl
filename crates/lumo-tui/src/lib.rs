@@ -1122,6 +1122,55 @@ mod tests {
         assert!(commit.iter().any(|l| l == "  sk-secret"), "{commit:?}");
     }
 
+    struct Slow;
+
+    impl commands::Commands for Slow {
+        fn list(&self) -> &[commands::Command] {
+            &[commands::Command {
+                name: "/slow",
+                args: "",
+                help: "says something now and something later",
+            }]
+        }
+
+        fn run(&self, _: &str, _: &str) -> Option<commands::Running> {
+            None
+        }
+
+        fn run_streaming(
+            &self,
+            name: &str,
+            _: &str,
+            send: tokio::sync::mpsc::UnboundedSender<commands::Output>,
+        ) -> bool {
+            if name != "/slow" {
+                return false;
+            }
+            let _ = send.send(Ok(vec![commands::Out::Text("first".into())]));
+            let _ = send.send(Ok(vec![commands::Out::Text("second".into())]));
+            true
+        }
+    }
+
+    #[tokio::test]
+    async fn a_command_can_report_more_than_once() {
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let mut app = App::new(tx, None);
+        let (done_tx, mut done) = tokio::sync::mpsc::unbounded_channel();
+        app.set_commands(Some(std::sync::Arc::new(Slow)), done_tx);
+        use crossterm::event::{Event as Term, KeyCode, KeyEvent};
+        for c in "/slow".chars() {
+            app.on_input(Term::Key(KeyEvent::from(KeyCode::Char(c))));
+        }
+        app.on_input(Term::Key(KeyEvent::from(KeyCode::Enter)));
+        app.command_done(done.recv().await.unwrap());
+        app.command_done(done.recv().await.unwrap());
+        let (commit, ..) = app.view(80, 30);
+        let commit = plain_rows(&commit);
+        assert!(commit.iter().any(|l| l == "first"), "{commit:?}");
+        assert!(commit.iter().any(|l| l == "second"), "{commit:?}");
+    }
+
     #[test]
     fn model_command_saves_resolved_choices_but_not_listings_or_invalid_names() {
         use crossterm::event::{Event as Term, KeyCode, KeyEvent};
