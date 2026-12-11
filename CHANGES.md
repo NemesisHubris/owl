@@ -239,3 +239,4 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - New tool `todo__write` and command `/todos`: the model keeps a task list for work with several steps, shown above the prompt with a count (done, in progress, waiting) and updated as it goes. It needs no approval, works in plan mode, and subagents do not get it.
 - New command `/login`: sign in (or sign in again) from inside Owl, as `owl login` does. The sign-in link is shown in the conversation at once and the result when it is done.
 - `/plugins` takes `add`, `remove`, `update`, `enable` and `disable`, so plugins can be managed inside a session (the same work as `owl plugin`; a running session picks changes up with `/reload`).
+- New command `/terminal-setup`: names the terminal and checks whether shift+enter reaches Owl as shift+enter, and says what to change if not (it edits no files).

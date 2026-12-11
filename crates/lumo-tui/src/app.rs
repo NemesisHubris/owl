@@ -371,6 +371,8 @@ pub struct App {
     dashboard: Option<crate::dashboard::Dashboard>,
     /// The `/btw` side-question panel, while it is open.
     btw: Option<crate::btw::Btw>,
+    /// `/terminal-setup` is waiting for the next enter key, to say what the terminal sent.
+    key_probe: bool,
     /// The model's task list (`todo__write`), shown under the conversation.
     todos: Vec<lumo_core::todo::Item>,
     /// The goal being worked on (`/goal`), until a review says it is met.
@@ -613,6 +615,7 @@ impl App {
             btw: None,
             agent_view: None,
             agent_cursor: None,
+            key_probe: false,
             todos: Vec::new(),
             goal: None,
             goal_interrupted: Default::default(),
@@ -3206,6 +3209,13 @@ impl App {
             }
             TermEvent::Key(_) | TermEvent::Mouse(_) | TermEvent::Paste(_) => self.seen(),
             _ => {}
+        }
+        if self.key_probe
+            && let TermEvent::Key(k) = &ev
+            && k.kind != KeyEventKind::Release
+            && self.probe_key(k)
+        {
+            return;
         }
         // ctrl+v in a box that takes text (a list's search, a question, the side panel) pastes
         // the clipboard's text, like the terminal's own paste does.

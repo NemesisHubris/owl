@@ -1122,6 +1122,35 @@ mod tests {
         assert!(commit.iter().any(|l| l == "  sk-secret"), "{commit:?}");
     }
 
+    #[test]
+    fn terminal_setup_says_what_shift_enter_sent() {
+        use crossterm::event::{Event as Term, KeyCode, KeyEvent, KeyModifiers};
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let mut app = App::new(tx, None);
+        let type_in = |app: &mut App, text: &str| {
+            for c in text.chars() {
+                app.on_input(Term::Key(KeyEvent::from(KeyCode::Char(c))));
+            }
+            app.on_input(Term::Key(KeyEvent::from(KeyCode::Enter)));
+        };
+        type_in(&mut app, "/terminal-setup");
+        app.on_input(Term::Key(KeyEvent::new(
+            KeyCode::Enter,
+            KeyModifiers::SHIFT,
+        )));
+        let (commit, ..) = app.view(100, 30);
+        let said = plain_rows(&commit).join("\n");
+        assert!(said.contains("arrives as shift+enter"), "{said}");
+        type_in(&mut app, "/terminal-setup");
+        app.on_input(Term::Key(KeyEvent::from(KeyCode::Enter)));
+        let (commit, ..) = app.view(100, 30);
+        let said = plain_rows(&commit).join("\n");
+        assert!(
+            said.contains("sends shift+enter as a plain enter"),
+            "{said}"
+        );
+    }
+
     struct Slow;
 
     impl commands::Commands for Slow {

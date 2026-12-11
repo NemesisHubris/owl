@@ -337,6 +337,7 @@ impl App {
             "/info" | "/session-info" => self.run_command("/status"),
             "/settings" => self.run_command("/config"),
             "/skills" => self.pick_skills(),
+            "/terminal-setup" => self.terminal_setup(),
             "/plugins" if arg.is_empty() => self.pick_plugins(),
             "/plugins" => self.plugins_admin(arg),
             "/extensions" => self.pick_extensions(),
@@ -517,6 +518,43 @@ impl App {
                 rows,
             ),
         );
+    }
+
+    /// `/terminal-setup`: name the terminal, then wait for one enter key to see whether it tells
+    /// shift+enter from enter (a new line in the prompt needs that, or ctrl+j). Changes nothing.
+    fn terminal_setup(&mut self) {
+        self.key_probe = true;
+        self.note(format!(
+            "terminal: {} · press shift+enter now to see what it sends (esc to cancel)",
+            terminal_name()
+        ));
+    }
+
+    /// The key pressed while `/terminal-setup` waits. Whether it was taken: enter and esc are.
+    pub(super) fn probe_key(&mut self, k: &crossterm::event::KeyEvent) -> bool {
+        use crossterm::event::{KeyCode, KeyModifiers};
+        match k.code {
+            KeyCode::Esc => {
+                self.key_probe = false;
+                self.note("terminal check cancelled");
+                true
+            }
+            KeyCode::Enter => {
+                self.key_probe = false;
+                let shift = k.modifiers.contains(KeyModifiers::SHIFT);
+                self.note(if shift {
+                    "shift+enter arrives as shift+enter here: it starts a new line. Nothing to set up."
+                        .to_string()
+                } else {
+                    format!(
+                        "this terminal sends shift+enter as a plain enter, so it submits. Use ctrl+j for a new line. {}",
+                        terminal_fix(&terminal_name())
+                    )
+                });
+                true
+            }
+            _ => false,
+        }
     }
 
     /// `/plugins add|remove|update|enable|disable ...`: the front end does the work (see
@@ -2207,5 +2245,43 @@ fn clip_line(text: &str, max: usize) -> String {
         format!("{}…", line.chars().take(max - 1).collect::<String>())
     } else {
         line.to_string()
+    }
+}
+
+/// The terminal program, from the variables the common ones set.
+fn terminal_name() -> String {
+    let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+    // tmux sits between the terminal and Owl and changes what keys arrive, so it comes first.
+    if env("TMUX").is_some() {
+        return match env("TERM_PROGRAM") {
+            Some(p) => format!("{p}, inside tmux"),
+            None => "tmux".into(),
+        };
+    }
+    if env("KITTY_WINDOW_ID").is_some() {
+        "kitty".into()
+    } else if env("WEZTERM_EXECUTABLE").is_some() {
+        "WezTerm".into()
+    } else if env("GHOSTTY_RESOURCES_DIR").is_some() {
+        "Ghostty".into()
+    } else if env("ALACRITTY_LOG").is_some() || env("ALACRITTY_SOCKET").is_some() {
+        "Alacritty".into()
+    } else {
+        env("TERM_PROGRAM")
+            .or_else(|| env("TERM"))
+            .unwrap_or_else(|| "unknown".into())
+    }
+}
+
+/// What to do about a terminal that sends shift+enter as enter. Advice only: Owl edits no
+/// terminal or editor settings.
+fn terminal_fix(terminal: &str) -> String {
+    let t = terminal.to_ascii_lowercase();
+    if t.contains("tmux") {
+        "tmux hides the key: add `set -s extended-keys on` and `set -as terminal-features 'xterm*:extkeys'` to ~/.tmux.conf and restart tmux.".into()
+    } else if t.contains("apple_terminal") {
+        "In Apple's Terminal use ctrl+j for a new line, or a terminal that speaks the kitty keyboard protocol.".into()
+    } else {
+        "Terminals that speak the kitty keyboard protocol (such as kitty, Ghostty, foot and recent Alacritty) send it.".into()
     }
 }
