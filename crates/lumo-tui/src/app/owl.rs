@@ -11,6 +11,8 @@ use crate::picker::{Picker, Row};
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum PickerKind {
     Resume,
+    /// Sessions of another agent, to carry on here.
+    Foreign(lumo_core::foreign::Tool),
     Skills,
     Plugins,
     Extensions,
@@ -321,8 +323,9 @@ impl App {
     pub(super) fn owl_command(&mut self, name: &str, arg: &str) -> bool {
         match name {
             "/resume" | "/continue" | "/sessions" => self.resume_command(name, arg),
-            "/resume-claude" => self.resume_foreign(lumo_core::foreign::Tool::Claude, arg),
-            "/resume-codex" => self.resume_foreign(lumo_core::foreign::Tool::Codex, arg),
+            // Older names for `/resume claude` and `/resume codex`.
+            "/resume-claude" => self.resume_command("/resume", &format!("claude {arg}")),
+            "/resume-codex" => self.resume_command("/resume", &format!("codex {arg}")),
             "/new" => self.relaunch(None),
             "/edit-prompt" => self.request_edit(),
             "/loop" => self.loop_command(arg),
@@ -703,6 +706,7 @@ impl App {
                 }
                 self.relaunch(Some(id.to_string()));
             }
+            PickerKind::Foreign(tool) => self.resume_foreign(tool, id),
             PickerKind::History => {
                 let h = self.editor.history();
                 if let Some(text) = id
@@ -917,7 +921,15 @@ impl App {
         let arg = arg.trim();
         let (first, rest) = arg.split_once(char::is_whitespace).unwrap_or((arg, ""));
         if let Some(tool) = lumo_core::foreign::Tool::parse(first) {
-            return self.resume_foreign(tool, rest);
+            return self.resume_foreign(tool, rest.trim());
+        }
+        // Official Lumo Code keeps its sessions in the same folder as Owl, so they are already in
+        // the list.
+        if first.eq_ignore_ascii_case("lumo") {
+            self.note(
+                "official Lumo Code's sessions are in Owl's own list: same folder, same format",
+            );
+            return self.resume_command(name, rest.trim());
         }
         // `/continue` is "the last one", as `-c` is.
         let arg = if arg.is_empty() && name == "/continue" {
@@ -952,6 +964,41 @@ impl App {
         }
     }
 
+    fn pick_foreign(
+        &mut self,
+        tool: lumo_core::foreign::Tool,
+        found: &[lumo_core::foreign::Found],
+    ) {
+        let rows = found
+            .iter()
+            .map(|f| Row {
+                id: f.id.clone(),
+                label: sanitize(&f.first),
+                detail: sanitize(
+                    &f.id
+                        .chars()
+                        .rev()
+                        .take(6)
+                        .collect::<Vec<_>>()
+                        .into_iter()
+                        .rev()
+                        .collect::<String>(),
+                ),
+                tag: ago(f.modified),
+                ..Default::default()
+            })
+            .collect();
+        self.open_picker(
+            PickerKind::Foreign(tool),
+            Picker::new(
+                &format!("Carry on a {} session", tool.name()),
+                "carry on",
+                "no sessions",
+                rows,
+            ),
+        );
+    }
+
     /// Carry on work another agent started in this folder: read its session and hand the model
     /// a summary to continue from.
     fn resume_foreign(&mut self, tool: lumo_core::foreign::Tool, words: &str) {
@@ -974,10 +1021,11 @@ impl App {
             ));
         }
         let hits = foreign::matching(tool, &found, words);
-        let cmd = match tool {
-            foreign::Tool::Claude => "/resume claude",
-            foreign::Tool::Codex => "/resume codex",
-        };
+        let cmd = format!("/resume {}", tool.word());
+        // Alone, with several sessions to choose from, it opens a list.
+        if words.is_empty() && found.len() > 1 {
+            return self.pick_foreign(tool, &found);
+        }
         let pick = match hits.as_slice() {
             [one] => one.clone(),
             [] => {
@@ -1467,8 +1515,8 @@ impl App {
         self.commit(Kind::Other, lines);
     }
 
-    /// `/side [question]`: a read-only side chat branched from this one, optionally asking
-    /// `question` in it at once. `/side end` goes back to the main chat.
+    /// `/side [question]` is `/btw`. Only a side chat made before (they are saved like any
+    /// session) still answers to `/side end`, which goes back to its main chat.
     pub(super) fn side_command(&mut self, arg: &str) {
         if matches!(arg, "end" | "back" | "done" | "exit") {
             return match self.side.clone() {
@@ -1477,15 +1525,9 @@ impl App {
             };
         }
         if self.side.is_some() {
-            return self.error("already in a side chat; /side end goes back to the main chat");
+            return self.error("this is an older side chat; /side end goes back to the main chat");
         }
-        if self.running {
-            return self.error("a turn is running: press esc to stop it first");
-        }
-        if !arg.is_empty() && self.initial.is_none() {
-            self.initial = Some(arg.to_string());
-        }
-        self.send(Control::Side);
+        self.btw(arg);
     }
 
     /// Leave for a fresh Owl session, or one that resumes `id`; the program starts it again.

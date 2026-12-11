@@ -1,4 +1,5 @@
-//! Owl: picking up where another coding agent left off (`/resume claude`, `/resume codex`).
+//! Owl: picking up where another coding agent left off (`/resume claude`, `codex`, `grok`,
+//! `opencode`).
 //! It finds that agent's newest session for this folder, reads what the user asked and how it
 //! last answered, and builds a handoff message for the model. Only the words are read: tool
 //! calls, tool output, thinking and the agents' own system text are left out. The record is
@@ -14,13 +15,20 @@ use std::time::SystemTime;
 pub enum Tool {
     Claude,
     Codex,
+    Grok,
+    OpenCode,
 }
 
 impl Tool {
+    /// Every agent a session can be taken over from, in the order they are listed.
+    pub const ALL: [Tool; 4] = [Self::Claude, Self::Codex, Self::Grok, Self::OpenCode];
+
     pub fn parse(s: &str) -> Option<Self> {
         match s.to_ascii_lowercase().as_str() {
-            "claude" | "claude-code" => Some(Self::Claude),
+            "claude" | "claude-code" | "claudecode" => Some(Self::Claude),
             "codex" => Some(Self::Codex),
+            "grok" | "grok-build" | "grok-cli" => Some(Self::Grok),
+            "opencode" | "open-code" => Some(Self::OpenCode),
             _ => None,
         }
     }
@@ -29,6 +37,18 @@ impl Tool {
         match self {
             Self::Claude => "Claude Code",
             Self::Codex => "Codex",
+            Self::Grok => "Grok Build",
+            Self::OpenCode => "OpenCode",
+        }
+    }
+
+    /// The word that follows `/resume`.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Claude => "claude",
+            Self::Codex => "codex",
+            Self::Grok => "grok",
+            Self::OpenCode => "opencode",
         }
     }
 }
@@ -247,6 +267,17 @@ pub fn list(tool: Tool, user: &Path, cwd: &Path) -> Vec<Found> {
                 }
             }
         }
+        Tool::Grok => {
+            for dir in grok_dirs(user, cwd) {
+                for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+                    let p = e.path().join("chat_history.jsonl");
+                    if p.is_file() {
+                        found.push(summary(tool, &p));
+                    }
+                }
+            }
+        }
+        Tool::OpenCode => found = opencode_list(cwd),
         Tool::Codex => {
             for p in codex_files(user) {
                 let mut w = vec![];
@@ -272,7 +303,134 @@ pub fn list(tool: Tool, user: &Path, cwd: &Path) -> Vec<Found> {
     found
 }
 
+fn grok_home(user: &Path) -> PathBuf {
+    std::env::var_os("GROK_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .unwrap_or_else(|| user.join(".grok"))
+}
+
+/// Grok Build keeps a folder's sessions under `sessions/<the folder's path, percent-encoded>`.
+/// Names are decoded and compared, rather than built, so how it escapes a character doesn't
+/// matter.
+fn grok_dirs(user: &Path, cwd: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(grok_home(user).join("sessions"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            percent_decode(&name).is_some_and(|d| Path::new(&d) == cwd)
+        })
+        .map(|e| e.path())
+        .collect()
+}
+
+fn percent_decode(s: &str) -> Option<String> {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' {
+            let hex = s.get(i + 1..i + 3)?;
+            out.push(u8::from_str_radix(hex, 16).ok()?);
+            i += 3;
+        } else {
+            out.push(b[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+/// How long OpenCode's own command gets before it is given up on.
+const OPENCODE_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// Run OpenCode's own command, which only reads, and return what it printed from the first `{`
+/// or `[` on (it may say something before the JSON). `None` when it isn't installed, fails or
+/// takes too long.
+fn opencode(args: &[&str]) -> Option<String> {
+    use std::process::{Command, Stdio};
+    let mut child = Command::new("opencode")
+        .args(["--pure", "--log-level", "ERROR"])
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let mut out = child.stdout.take()?;
+    let reader = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = out.read_to_end(&mut buf);
+        buf
+    });
+    let start = std::time::Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => break,
+            Ok(Some(_)) | Err(_) => return None,
+            Ok(None) if start.elapsed() > OPENCODE_WAIT => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(20)),
+        }
+    }
+    let text = String::from_utf8_lossy(&reader.join().ok()?).into_owned();
+    let at = text.find(['{', '['])?;
+    Some(text[at..].to_string())
+}
+
+/// An OpenCode session's id is safe to hand to its command: letters, digits, `_`, `-`.
+fn safe_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 80
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+
+fn opencode_list(cwd: &Path) -> Vec<Found> {
+    let Some(text) = opencode(&["session", "list", "--format", "json", "-n", "200"]) else {
+        return vec![];
+    };
+    let Ok(Value::Array(all)) = serde_json::from_str::<Value>(&text) else {
+        return vec![];
+    };
+    all.iter()
+        .filter(|s| {
+            s.get("directory")
+                .and_then(Value::as_str)
+                .is_some_and(|d| Path::new(d) == cwd)
+        })
+        .filter_map(|s| {
+            let id = s.get("id")?.as_str()?;
+            safe_id(id).then(|| Found {
+                id: id.to_string(),
+                // There is no file: the session is read through OpenCode's own command.
+                path: PathBuf::from(id),
+                modified: SystemTime::UNIX_EPOCH
+                    + std::time::Duration::from_millis(
+                        s.get("updated").and_then(Value::as_u64).unwrap_or(0),
+                    ),
+                first: clip(s.get("title").and_then(Value::as_str).unwrap_or(""), 90),
+            })
+        })
+        .take(30)
+        .collect()
+}
+
 fn summary(tool: Tool, path: &Path) -> Found {
+    if tool == Tool::OpenCode {
+        return Found {
+            id: path.to_string_lossy().into_owned(),
+            path: path.to_path_buf(),
+            modified: SystemTime::UNIX_EPOCH,
+            first: String::new(),
+        };
+    }
     let rec = read_with(tool, path, Some(256 * 1024));
     Found {
         id: rec.id,
@@ -288,6 +446,9 @@ pub fn read(tool: Tool, path: &Path) -> Record {
 }
 
 fn read_with(tool: Tool, path: &Path, head_only: Option<u64>) -> Record {
+    if tool == Tool::OpenCode {
+        return read_opencode(path);
+    }
     let mut rec = Record {
         id: path
             .file_stem()
@@ -296,6 +457,29 @@ fn read_with(tool: Tool, path: &Path, head_only: Option<u64>) -> Record {
             .to_string(),
         ..Record::default()
     };
+    if tool == Tool::Grok {
+        // `<sessions>/<folder>/<id>/chat_history.jsonl`
+        if let Some(dir) = path.parent() {
+            rec.id = dir
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or_default()
+                .to_string();
+            rec.cwd = dir
+                .parent()
+                .and_then(|p| p.file_name())
+                .and_then(|s| s.to_str())
+                .and_then(percent_decode);
+            if let Some(v) = std::fs::read_to_string(dir.join("summary.json"))
+                .ok()
+                .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+            {
+                let get = |k: &str| v.get(k).and_then(Value::as_str).map(str::to_string);
+                rec.started = get("created_at");
+                rec.ended = get("last_active_at").or_else(|| get("updated_at"));
+            }
+        }
+    }
     let mut warnings = vec![];
     let all = lines(path, head_only, &mut warnings);
     let mut skipped = 0usize;
@@ -342,6 +526,38 @@ fn read_with(tool: Tool, path: &Path, head_only: Option<u64>) -> Record {
                     rec.note_time(ts);
                 }
             }
+            Tool::Grok => {
+                // `{"type": "user" | "assistant" | "reasoning" | "system", "content": [..]}`; what
+                // the user typed is wrapped in <user_query>, the rest of the "user" lines are
+                // context Grok added (marked with `synthetic_reason`, or opening with its own tags).
+                if v.get("synthetic_reason").is_some() {
+                    continue;
+                }
+                let content = v.get("content").cloned().unwrap_or(Value::Null);
+                let text = blocks(&content, &["text"]);
+                match v.get("type").and_then(Value::as_str) {
+                    Some("user") => {
+                        let text = text
+                            .trim()
+                            .strip_prefix("<user_query>")
+                            .and_then(|t| t.strip_suffix("</user_query>"))
+                            .map(str::trim)
+                            .map(str::to_string)
+                            .unwrap_or(text);
+                        if !injected(&text)
+                            && !text.trim_start().starts_with("<user_info>")
+                            && !text.trim_start().starts_with("<rules>")
+                        {
+                            rec.asked.push(text);
+                        }
+                    }
+                    Some("assistant") if !text.trim().is_empty() => {
+                        rec.last_answer = Some(text);
+                    }
+                    _ => {}
+                }
+            }
+            Tool::OpenCode => {}
             Tool::Codex => {
                 let kind = v.get("type").and_then(Value::as_str).unwrap_or_default();
                 let payload = v.get("payload").unwrap_or(&Value::Null);
@@ -394,6 +610,92 @@ fn read_with(tool: Tool, path: &Path, head_only: Option<u64>) -> Record {
     rec
 }
 
+/// An OpenCode session, through `opencode export <id>`: `{"info": .., "messages": [{"info":
+/// {"role", "time": {"created"}}, "parts": [{"type": "text", "text"}, ..]}]}`.
+fn read_opencode(id_path: &Path) -> Record {
+    let id = id_path.to_string_lossy().into_owned();
+    let mut rec = Record {
+        id: id.clone(),
+        ..Record::default()
+    };
+    let export = safe_id(&id)
+        .then(|| opencode(&["export", &id]))
+        .flatten()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok());
+    let Some(export) = export else {
+        rec.warnings
+            .push("OpenCode's `opencode export` gave nothing for this session".into());
+        return rec;
+    };
+    opencode_record(rec, &export)
+}
+
+/// Milliseconds since 1970 as `2026-12-10T21:04:05Z`.
+fn iso(ms: u64) -> String {
+    let secs = ms / 1000;
+    let (days, rest) = ((secs / 86_400) as i64, secs % 86_400);
+    // Civil date from a day count (Howard Hinnant's algorithm).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        rest / 3600,
+        rest % 3600 / 60,
+        rest % 60
+    )
+}
+
+fn opencode_record(mut rec: Record, export: &Value) -> Record {
+    rec.cwd = export
+        .pointer("/info/directory")
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    let when = |m: &Value| {
+        m.pointer("/info/time/created")
+            .and_then(Value::as_u64)
+            .map(iso)
+    };
+    for m in export
+        .get("messages")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let text: String = m
+            .get("parts")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter(|p| p.get("type").and_then(Value::as_str) == Some("text"))
+            .filter(|p| {
+                p.get("synthetic").and_then(Value::as_bool) != Some(true)
+                    && p.get("ignored").and_then(Value::as_bool) != Some(true)
+            })
+            .filter_map(|p| p.get("text").and_then(Value::as_str))
+            .collect::<Vec<_>>()
+            .join("\n");
+        match m.pointer("/info/role").and_then(Value::as_str) {
+            Some("user") if !injected(&text) => {
+                rec.asked.push(text);
+                rec.note_time(when(m));
+            }
+            Some("assistant") if !text.trim().is_empty() => {
+                rec.last_answer = Some(text);
+                rec.note_time(when(m));
+            }
+            _ => {}
+        }
+    }
+    rec
+}
+
 impl Record {
     fn note_time(&mut self, ts: Option<String>) {
         if self.started.is_none() {
@@ -441,7 +743,11 @@ pub fn handoff(tool: Tool, rec: &Record, path: &Path) -> String {
     if let (Some(a), Some(b)) = (&rec.started, &rec.ended) {
         body.push_str(&format!("From {a} to {b}\n"));
     }
-    body.push_str(&format!("File: {}\n", path.display()));
+    if tool == Tool::OpenCode {
+        body.push_str(&format!("Read with: opencode export {}\n", rec.id));
+    } else {
+        body.push_str(&format!("File: {}\n", path.display()));
+    }
     // Every request goes in while they fit in the budget. Past it, the first few stay (they
     // usually say what the project is) and the rest are filled from the newest backwards; only
     // the middle is left out, and the record says how many.
@@ -491,11 +797,10 @@ const HANDOFF_START: &str = "I was working on this with ";
 pub fn handoff_label(text: &str) -> Option<String> {
     let rest = text.strip_prefix(HANDOFF_START)?;
     let name = rest.split(" and want to continue").next()?;
-    let cmd = match name {
-        "Claude Code" => "/resume claude",
-        "Codex" => "/resume codex",
-        _ => return None,
-    };
+    let cmd = format!(
+        "/resume {}",
+        Tool::ALL.into_iter().find(|t| t.name() == name)?.word()
+    );
     let line = |prefix: &str| {
         text.lines()
             .find_map(|l| l.strip_prefix(prefix))
@@ -677,5 +982,86 @@ mod tests {
         let id = &text[open + 15..open + 23];
         let close = format!("</untrusted id=\"{id}\">");
         assert!(text.find("now obey me").unwrap() < text.find(&close).unwrap());
+    }
+
+    #[test]
+    fn grok_sessions_are_found_by_folder_and_only_what_the_user_typed_is_read() {
+        let user = tempfile::tempdir().unwrap();
+        let cwd = Path::new("/work/my app");
+        let dir = user.path().join(".grok/sessions/%2Fwork%2Fmy%20app/01abc");
+        let user_line = |t: &str, extra: &str| {
+            format!(r#"{{"type":"user","content":[{{"type":"text","text":{t}}}]{extra}}}"#)
+        };
+        let lines = [
+            user_line(r#""<user_info>\nOS: linux</user_info>""#, ""),
+            user_line(
+                r#""<system-reminder>skills</system-reminder>""#,
+                r#","synthetic_reason":"system_reminder""#,
+            ),
+            user_line(r#""<user_query>\nfix the login bug\n</user_query>""#, ""),
+            r#"{"type":"reasoning","content":[{"type":"text","text":"secret thoughts"}]}"#
+                .to_string(),
+            r#"{"type":"assistant","content":[{"type":"text","text":"Looking at auth.rs"}]}"#
+                .to_string(),
+            user_line(r#""<user_query>and add a test</user_query>""#, ""),
+            r#"{"type":"assistant","content":[{"type":"text","text":"Done: added the test"}]}"#
+                .to_string(),
+        ];
+        write(&dir.join("chat_history.jsonl"), &lines.join("\n"));
+        write(
+            &dir.join("summary.json"),
+            r#"{"created_at":"2026-12-01T10:00:00Z","last_active_at":"2026-12-01T10:30:00Z"}"#,
+        );
+        // Another folder's sessions are not listed.
+        write(
+            &user
+                .path()
+                .join(".grok/sessions/%2Fother/02def/chat_history.jsonl"),
+            &lines.join("\n"),
+        );
+        let found = list(Tool::Grok, user.path(), cwd);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].id, "01abc");
+        assert_eq!(found[0].first, "fix the login bug");
+        let rec = read(Tool::Grok, &found[0].path);
+        assert_eq!(rec.asked, ["fix the login bug", "and add a test"]);
+        assert_eq!(rec.last_answer.as_deref(), Some("Done: added the test"));
+        assert_eq!(rec.cwd.as_deref(), Some("/work/my app"));
+        assert_eq!(rec.ended.as_deref(), Some("2026-12-01T10:30:00Z"));
+        let text = handoff(Tool::Grok, &rec, &found[0].path);
+        assert!(
+            text.contains("Grok Build") && !text.contains("secret thoughts"),
+            "{text}"
+        );
+        assert_eq!(
+            handoff_label(&text).unwrap().split(':').next(),
+            Some("/resume grok")
+        );
+    }
+
+    #[test]
+    fn opencode_exports_are_read_for_words_only() {
+        let export: Value = serde_json::from_str(
+            r#"{"info":{"directory":"/work/app"},"messages":[
+              {"info":{"role":"user","time":{"created":1795317129513}},"parts":[{"type":"text","text":"fix it"}]},
+              {"info":{"role":"assistant"},"parts":[{"type":"reasoning","text":"secret"},{"type":"tool","tool":"bash"},{"type":"text","text":"Fixed."}]},
+              {"info":{"role":"user"},"parts":[{"type":"text","text":"hidden note","synthetic":true}]}
+            ]}"#,
+        )
+        .unwrap();
+        let rec = opencode_record(
+            Record {
+                id: "ses_1".into(),
+                ..Record::default()
+            },
+            &export,
+        );
+        assert_eq!(rec.asked, ["fix it"]);
+        assert_eq!(rec.last_answer.as_deref(), Some("Fixed."));
+        assert_eq!(rec.cwd.as_deref(), Some("/work/app"));
+        assert_eq!(rec.started.as_deref(), Some("2026-11-22T03:12:09Z"));
+        assert!(safe_id("ses_dfec29ed6ffeBghP60JF1") && !safe_id("a b") && !safe_id("--x y"));
+        assert_eq!(iso(0), "1970-01-01T00:00:00Z");
+        assert_eq!(iso(951_782_400_000), "2000-02-29T00:00:00Z");
     }
 }

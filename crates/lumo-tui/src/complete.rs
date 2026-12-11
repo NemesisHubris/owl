@@ -80,7 +80,11 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("/config", "[key=value]", "settings you can change here"),
     // Sessions.
     ("/new", "", "start a fresh session"),
-    ("/sessions", "", "pick an earlier session to continue"),
+    (
+        "/resume",
+        "",
+        "pick an earlier session; /resume claude, codex, grok or opencode carries on one from that tool",
+    ),
     (
         "/rename",
         "[name | -]",
@@ -127,16 +131,6 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
         "[claude | codex]",
         "copy skills, commands and MCP servers from another agent",
     ),
-    (
-        "/resume-claude",
-        "[words | id]",
-        "carry on your latest Claude Code session in this folder",
-    ),
-    (
-        "/resume-codex",
-        "[words | id]",
-        "carry on your latest Codex session in this folder",
-    ),
     ("/context", "", "what fills the context window"),
     (
         "/loop",
@@ -167,11 +161,6 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
         "/sandbox",
         "[on | off | network on | network off]",
         "run the model's commands in an OS sandbox: project writable, rest read-only, no network",
-    ),
-    (
-        "/side",
-        "[question | end]",
-        "ask on the side: a read-only branch that changes nothing; end goes back",
     ),
     (
         "/btw",
@@ -629,8 +618,11 @@ pub fn files(index: &FileIndex, query: &str) -> Vec<Item> {
 /// command's own row, which says so; the menu never lists them apart, so there is one row per
 /// thing. Owl addition.
 pub const ALIASES: &[(&str, &str)] = &[
-    ("/resume", "/sessions"),
-    ("/continue", "/sessions"),
+    ("/sessions", "/resume"),
+    ("/continue", "/resume"),
+    ("/resume-claude", "/resume"),
+    ("/resume-codex", "/resume"),
+    ("/side", "/btw"),
     ("/diff", "/review"),
     ("/branch", "/fork"),
     ("/cost", "/usage"),
