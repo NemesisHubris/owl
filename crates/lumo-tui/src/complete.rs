@@ -101,7 +101,11 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
         "[query]",
         "search files and contents, and annotate what you find (ctrl+f)",
     ),
-    ("/fork", "", "branch this conversation into a new session"),
+    (
+        "/fork",
+        "[name]",
+        "branch this conversation into a new session",
+    ),
     (
         "/add-dir",
         "[folder]",

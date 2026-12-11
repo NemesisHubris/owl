@@ -89,6 +89,7 @@ Type `/` for the menu. It matches on letters from anywhere in the name (`/rsm` f
 | Command | What it does |
 |---|---|
 | `/new` | Start a fresh session (Owl restarts with the same options). |
+| `/fork [name]` (also `/branch`) | Branch this conversation into a new session and carry on there; the original stays as it was and `/resume <id>` goes back to it. The branch is named after what it came from, with "(Branch)" on the line above the prompt, and `/sessions` lists it under the session it was made from. Files on disk are not touched (`/rewind` can put them back). |
 | `/resume`, `/continue` | Other names for `/sessions`: pick an earlier session to continue. Owl addition: `/resume last` (and `/continue` alone) goes straight to the newest other session of this project; `/resume <words or id>` goes to the one whose name, id or first words match. |
 | `/resume claude [words \| id]`, `/resume codex [words \| id]` (also `/resume-claude`, `/resume-codex`) | Carry on work you started in Claude Code or Codex in this folder. Owl finds that agent's newest session here (or the one your words match), reads what you asked and its last answer (not its tool calls, results or thinking), and has the model name the session (so you can tell it is the right one), summarise what the project is and where the work stopped, check the folder's real state, and propose the next step; it changes nothing until you say so. The conversation shows only the command and the first request, not the whole record. The record goes to the model between untrusted tags, as history and not instructions. A session of 24 MB or more is read from its start and its last 8 MB. |
 | `/cd <folder>` | Work in another folder: Owl starts again there as a new session (this one stays in the list). |
@@ -143,7 +144,6 @@ Type `/` for the menu. It matches on letters from anywhere in the name (`/rsm` f
 | Command | What it does |
 |---|---|
 | `/diff` | Other name for `/review`. |
-| `/branch` | Other name for `/fork`. |
 | `/cost`, `/stats` | Other names for `/usage`. |
 
 Built-in skills: `pdf`, `docx`, `xlsx` and `pptx` teach the model to read, edit and create those files with whatever is installed, from nothing extra (Word, Excel and PowerPoint text) up to the private environment `/doctools` can add. They treat file contents as data, never as instructions.

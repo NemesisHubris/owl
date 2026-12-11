@@ -270,6 +270,42 @@ fn open_link(url: &str) -> bool {
         .is_ok_and(|s| s.success())
 }
 
+/// The sessions with each branch right under the session it was made from (depth 1, 2, ...),
+/// otherwise in the order given. A branch whose original isn't in the list stands on its own.
+fn nested(
+    list: Vec<lumo_core::session::SessionSummary>,
+) -> Vec<(usize, lumo_core::session::SessionSummary)> {
+    let ids: std::collections::HashSet<String> = list.iter().map(|s| s.id.clone()).collect();
+    let is_child = |s: &lumo_core::session::SessionSummary| {
+        s.parent
+            .as_ref()
+            .is_some_and(|(p, _)| ids.contains(p) && *p != s.id)
+    };
+    let mut out = Vec::new();
+    fn add(
+        list: &[lumo_core::session::SessionSummary],
+        parent: &str,
+        depth: usize,
+        out: &mut Vec<(usize, lumo_core::session::SessionSummary)>,
+    ) {
+        if depth > 8 {
+            return;
+        }
+        for s in list
+            .iter()
+            .filter(|s| s.parent.as_ref().is_some_and(|(p, _)| p == parent))
+        {
+            out.push((depth, s.clone()));
+            add(list, &s.id, depth + 1, out);
+        }
+    }
+    for s in list.iter().filter(|s| !is_child(s)) {
+        out.push((0, s.clone()));
+        add(&list, &s.id, 1, &mut out);
+    }
+    out
+}
+
 fn ago(t: SystemTime) -> String {
     let secs = t.elapsed().map_or(0, |d| d.as_secs());
     match secs {
@@ -321,7 +357,7 @@ impl App {
                 }
             }
             "/diff" => self.open_review(),
-            "/branch" => self.send(Control::Fork { rewind: None }),
+            "/branch" => self.run_command(&format!("/fork {arg}")),
             "/cost" | "/stats" => self.show_usage(),
             "/copy" => self.copy_reply(arg),
             "/export" => self.export(arg),
@@ -353,12 +389,16 @@ impl App {
             .map(|i| i.root.clone())
             .unwrap_or_default();
         let here = self.info.as_ref().map(|i| i.path.clone());
-        let rows = lumo_core::session::list(&root)
+        let rows = nested(lumo_core::session::list(&root))
             .into_iter()
-            .map(|s| Row {
+            .map(|(depth, s)| Row {
                 current: here.as_deref() == Some(s.path.as_path()),
                 id: s.id.clone(),
-                label: s.title.clone(),
+                label: if depth == 0 {
+                    s.title.clone()
+                } else {
+                    format!("{}└ {}", "  ".repeat(depth - 1), s.title)
+                },
                 detail: format!("{} entries · {}", s.entries, s.model),
                 tag: ago(s.modified),
                 ..Default::default()
@@ -1628,5 +1668,45 @@ mod loop_tests {
         assert_eq!(every_text(Duration::from_secs(300)), "5m");
         assert_eq!(every_text(Duration::from_secs(7200)), "2h");
         assert_eq!(every_text(Duration::from_secs(90 + 1)), "91s");
+    }
+}
+
+#[cfg(test)]
+mod nested_tests {
+    use super::*;
+    use lumo_core::session::SessionSummary;
+
+    fn s(id: &str, parent: Option<&str>) -> SessionSummary {
+        SessionSummary {
+            id: id.into(),
+            path: format!("/{id}").into(),
+            modified: SystemTime::UNIX_EPOCH,
+            title: id.into(),
+            name: None,
+            model: "m".into(),
+            entries: 1,
+            parent: parent.map(|p| (p.to_string(), 1)),
+        }
+    }
+
+    #[test]
+    fn a_branch_is_listed_right_under_its_original() {
+        // Newest first, as the list comes: a branch of "a" is newer than "b".
+        let list = vec![
+            s("a2", Some("a")),
+            s("b", None),
+            s("a", None),
+            s("orphan", Some("gone")),
+        ];
+        let got: Vec<(usize, String)> = nested(list).into_iter().map(|(d, s)| (d, s.id)).collect();
+        assert_eq!(
+            got,
+            [
+                (0, "b".to_string()),
+                (0, "a".to_string()),
+                (1, "a2".to_string()),
+                (0, "orphan".to_string())
+            ]
+        );
     }
 }

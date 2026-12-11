@@ -1154,11 +1154,13 @@ impl Agent {
                         continue;
                     }
                     Some(Control::Fork { rewind }) => {
-                        if let Err(e) = self.fork(rewind) {
-                            self.emit(Event::Error {
+                        match self.fork(rewind) {
+                            Ok(()) if rewind.is_none() => self.name_branch(),
+                            Ok(()) => {}
+                            Err(e) => self.emit(Event::Error {
                                 kind: ErrorKind::Fork,
                                 message: format!("fork failed: {e:#}"),
-                            });
+                            }),
                         }
                         self.emit(Event::Idle);
                         continue;
@@ -1461,6 +1463,26 @@ impl Agent {
             summary: Some(summary),
         });
         Compaction::Done
+    }
+
+    /// Name a new branch after what it came from, so the prompt's rule and the session list
+    /// show which one it is: the session's name, or its first request, and "(Branch)".
+    fn name_branch(&mut self) {
+        let base = self.name.clone().or_else(|| {
+            let entries = self.session.read_all().ok()?;
+            let first = entries.iter().find(|e| e.kind == "user")?;
+            let line = first.body.get("text")?.as_str()?.lines().next()?.trim();
+            let short: String = line.chars().take(48).collect();
+            (!short.is_empty()).then_some(short)
+        });
+        if let Some(base) = base {
+            let named = if base.ends_with("(Branch)") {
+                base
+            } else {
+                format!("{base} (Branch)")
+            };
+            self.set_name(Some(named));
+        }
     }
 
     /// `/side`: branch the conversation into a read-only side chat. Nothing in it changes files

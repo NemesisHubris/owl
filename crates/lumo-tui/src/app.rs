@@ -2452,6 +2452,8 @@ impl App {
             }
             Event::Renamed { name } => {
                 match &name {
+                    // A branch names itself; the note about the branch already says so.
+                    Some(n) if n.ends_with("(Branch)") => {}
                     Some(n) => self.note(format!("session named “{}”", sanitize(n))),
                     None => self.note("session name cleared; it goes by its first prompt again"),
                 }
@@ -2660,8 +2662,9 @@ impl App {
                         &from[..8.min(from.len())]
                     ));
                 } else {
+                    let _ = at;
                     self.note(format!(
-                        "branched from {} at entry {at} · now in session {id} (the original is unchanged; files on disk are not rewound)",
+                        "Branched. You're now in the new session ({id}). The original is unchanged; /resume {} goes back to it. Files on disk are not rewound.",
                         &from[..8.min(from.len())]
                     ));
                 }
@@ -3846,7 +3849,15 @@ impl App {
                 }
             },
             "/verify" => self.verify(),
-            "/fork" => self.send(Control::Fork { rewind: None }),
+            "/fork" => {
+                self.send(Control::Fork { rewind: None });
+                // A name for the branch, if one was given: sent after it, so it names the new one.
+                if !arg.is_empty() {
+                    self.send(Control::Rename {
+                        name: Some(arg.to_string()),
+                    });
+                }
+            }
             "/side" => self.side_command(arg),
             "/effort" => self.effort_command(arg),
             "/statusline" => self.statusline_command(arg),
