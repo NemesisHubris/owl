@@ -1,5 +1,5 @@
-# Checks every push to main and every pull request: formatting, lints, tests, and the
-# dependency advisories listed in deny.toml. Nothing is published from here.
+# Checks every push to main and every pull request: formatting, lints, tests (on Linux, macOS
+# and Windows), and the dependency advisories listed in deny.toml. Nothing is published from here.
 name: ci
 
 on:
@@ -24,6 +24,20 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Lints
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Tests
+        run: cargo test --workspace --locked
+
+  # Owl is built and shipped for macOS and Windows too, so its tests run there as well.
+  other-systems:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
       - name: Tests
         run: cargo test --workspace --locked
 
