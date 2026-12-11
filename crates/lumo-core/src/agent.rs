@@ -838,6 +838,10 @@ impl Agent {
                 self.context_report();
                 Flow::Continue
             }
+            Some(Control::PrivacyReport) => {
+                self.privacy_report();
+                Flow::Continue
+            }
             Some(Control::SetTerse { terse }) => {
                 self.set_terse(terse);
                 Flow::Continue
@@ -1057,6 +1061,29 @@ impl Agent {
         });
     }
 
+    /// `/privacy report`: what the guard hid in this session, by kind, never the values.
+    fn privacy_report(&self) {
+        let provider = &self.cfg.provider;
+        let report = provider.privacy_report();
+        let state = if provider.privacy_guard() {
+            "on"
+        } else {
+            "off"
+        };
+        let message = if report.is_empty() {
+            format!("privacy guard {state}: nothing has been hidden in this session yet")
+        } else {
+            let total: usize = report.iter().map(|(_, n)| n).sum();
+            let kinds: Vec<String> = report.iter().map(|(k, n)| format!("{k} {n}")).collect();
+            format!(
+                "privacy guard {state}: {total} different value{} hidden from the model so far: {}",
+                if total == 1 { "" } else { "s" },
+                kinds.join(", ")
+            )
+        };
+        self.emit(Event::Notice { message });
+    }
+
     fn set_effort(&mut self, level: String) {
         let sent = self.cfg.provider.set_effort(&level);
         self.cfg.reasoning = level != "off";
@@ -1139,6 +1166,10 @@ impl Agent {
                     }
                     Some(Control::SetEffort { level }) => {
                         self.set_effort(level);
+                        continue;
+                    }
+                    Some(Control::PrivacyReport) => {
+                        self.privacy_report();
                         continue;
                     }
                     Some(Control::ContextReport) => {

@@ -4441,7 +4441,14 @@ impl App {
                     "" => self.send(Control::SetPrivacy { on: !now }),
                     "on" => self.send(Control::SetPrivacy { on: true }),
                     "off" => self.send(Control::SetPrivacy { on: false }),
-                    _ => self.error("use /privacy on, /privacy off, or /privacy to switch"),
+                    "report" => self.send(Control::PrivacyReport),
+                    a if a == "deny" || a.starts_with("deny ") => {
+                        let rest = a.strip_prefix("deny").unwrap_or("").trim().to_string();
+                        self.privacy_deny(&rest);
+                    }
+                    _ => self.error(
+                        "use /privacy on, off, report, deny list|add|remove <word>, or /privacy to switch",
+                    ),
                 }
             }
             "/terse" => {

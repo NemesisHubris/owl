@@ -41,6 +41,10 @@ though, run as you, with your permissions, which is why Lumo Code asks before ru
 
 ## Privacy guard
 
+Inside Owl, `/privacy report` counts what the guard has hidden so far in the session, by kind (never
+the values), and `/privacy deny add <word or phrase>` adds to the words that are always hidden
+(they apply from the next session).
+
 `lumo --privacy` (or `LUMO_PRIVACY=1`) masks personal data on your computer before a request
 goes to any model, even a U2L-encrypted one. Each value becomes a placeholder such as
 `<EMAIL_ADDRESS_1>`, the same one every time it appears in a session. When the model's reply or a

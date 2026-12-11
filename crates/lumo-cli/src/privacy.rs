@@ -374,6 +374,61 @@ fn set_user_key(key: &str, value: serde_json::Value) -> Result<()> {
         .with_context(|| path.display().to_string())
 }
 
+/// `/privacy deny list | add <term> | remove <term>`: the words that are always hidden, kept in
+/// the `deny` list of `~/.lumo/privacy.json`. A running session keeps the list it started with.
+pub fn deny_admin(arg: &str) -> Result<Vec<String>> {
+    let (action, term) = match arg.trim().split_once(char::is_whitespace) {
+        Some((a, t)) => (a, t.trim()),
+        None => (arg.trim(), ""),
+    };
+    let current: Vec<String> = match std::fs::read_to_string(user_file()) {
+        Ok(text) => serde_json::from_str::<serde_json::Value>(&text)
+            .ok()
+            .and_then(|v| v.get("deny").cloned())
+            .and_then(|d| serde_json::from_value(d).ok())
+            .unwrap_or_default(),
+        Err(_) => Vec::new(),
+    };
+    let save = |list: &[String]| set_user_key("deny", serde_json::json!(list));
+    match action {
+        "" | "list" => Ok(if current.is_empty() {
+            vec!["No always-hidden words. /privacy deny add <word or phrase> adds one.".into()]
+        } else {
+            let mut lines = vec![format!("Always hidden ({}):", current.len())];
+            lines.extend(current.iter().map(|t| format!("  {t}")));
+            lines
+        }),
+        "add" | "remove" if term.is_empty() => {
+            bail!("usage: /privacy deny {action} <word or phrase>")
+        }
+        "add" => {
+            if term.chars().count() > 200 || term.chars().any(char::is_control) {
+                bail!("a word or phrase of up to 200 characters, on one line");
+            }
+            if current.iter().any(|t| t == term) {
+                return Ok(vec![format!("`{term}` is already hidden.")]);
+            }
+            let mut list = current;
+            list.push(term.to_string());
+            save(&list)?;
+            Ok(vec![format!(
+                "Added `{term}`. It is hidden from the model in new sessions; /privacy report shows what is hidden."
+            )])
+        }
+        "remove" => {
+            let list: Vec<String> = current.iter().filter(|t| *t != term).cloned().collect();
+            if list.len() == current.len() {
+                bail!("`{term}` isn't in the list; /privacy deny list shows it");
+            }
+            save(&list)?;
+            Ok(vec![format!(
+                "Removed `{term}`. It applies to new sessions."
+            )])
+        }
+        _ => bail!("usage: /privacy deny list | add <word or phrase> | remove <word or phrase>"),
+    }
+}
+
 /// When the guard is turned on without the name-finding model set up, offer it once: patterns
 /// can't tell that `Ada Lovelace` is a person. Only asks on a terminal, and never again if told.
 /// Updates `cfg` if the model was downloaded.
@@ -531,6 +586,29 @@ mod tests {
             std::fs::write(root.path().join(".lumo/privacy.json"), text).unwrap();
         }
         test(root.path())
+    }
+
+    #[test]
+    fn the_always_hidden_words_are_listed_added_and_removed() {
+        with_files(None, None, |_| {
+            assert!(deny_admin("list").unwrap()[0].starts_with("No always-hidden"));
+            assert!(deny_admin("add Project Falcon").unwrap()[0].contains("Added"));
+            assert!(deny_admin("add Project Falcon").unwrap()[0].contains("already"));
+            deny_admin("add Acme").unwrap();
+            let listed = deny_admin("").unwrap();
+            assert_eq!(listed, ["Always hidden (2):", "  Project Falcon", "  Acme"]);
+            assert!(deny_admin("remove nothing").is_err());
+            deny_admin("remove Acme").unwrap();
+            assert_eq!(deny_admin("list").unwrap().len(), 2);
+            assert!(deny_admin("add").is_err());
+            assert!(deny_admin("add bad\u{7}term").is_err());
+            assert!(deny_admin("frobnicate").is_err());
+            let text = std::fs::read_to_string(user_file()).unwrap();
+            assert!(
+                text.contains("Project Falcon") && !text.contains("Acme"),
+                "{text}"
+            );
+        });
     }
 
     fn sent(root: &Path, text: &str) -> String {

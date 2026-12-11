@@ -182,6 +182,8 @@ pub enum Control {
     },
     /// Ask for a breakdown of the context window (`/context`).
     ContextReport,
+    /// What the privacy guard has hidden so far, by kind (`/privacy report`).
+    PrivacyReport,
     /// How hard the model thinks from now on: `off`, `minimal`, `low`, `medium`, `high`,
     /// `xhigh` or `max`.
     SetEffort {

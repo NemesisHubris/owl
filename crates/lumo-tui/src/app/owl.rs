@@ -591,6 +591,21 @@ impl App {
         }
     }
 
+    /// `/privacy deny ...`: the front end edits the always-hidden words (see `Commands::run`).
+    pub(super) fn privacy_deny(&mut self, arg: &str) {
+        // The front end's own command takes the words after "deny" as it gets them.
+        let arg = if arg.is_empty() { "list" } else { arg };
+        if let Some(running) = self.commands.as_ref().and_then(|c| c.run("/privacy", arg))
+            && let Some(done) = self.commands_done.clone()
+        {
+            tokio::spawn(async move {
+                let _ = done.send(running.await);
+            });
+        } else {
+            self.error("editing the always-hidden words isn't available here; use privacy.json");
+        }
+    }
+
     /// `/plugins add|remove|update|enable|disable ...`: the front end does the work (see
     /// `Commands::run`); its lines come back like any front-end command's.
     fn plugins_admin(&mut self, arg: &str) {

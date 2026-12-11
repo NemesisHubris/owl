@@ -488,6 +488,18 @@ impl Provider for PrivacyProvider {
         self.guard.ml
     }
 
+    fn privacy_report(&self) -> Vec<(String, usize)> {
+        let mut counts: Vec<(String, usize)> = self
+            .guard
+            .lock()
+            .counts
+            .iter()
+            .map(|(k, n)| ((*k).to_string(), *n))
+            .collect();
+        counts.sort();
+        counts
+    }
+
     fn effort(&self) -> Option<String> {
         self.inner.effort()
     }
@@ -882,6 +894,18 @@ mod tests {
         provider.set_privacy_guard(false);
         drain(provider.stream(ask("hello"))).await;
         assert_eq!(*seen.lock().unwrap(), "hello");
+    }
+
+    #[tokio::test]
+    async fn the_report_counts_hidden_values_by_kind_and_never_shows_them() {
+        let cfg = PrivacyConfig::default();
+        let seen = Arc::new(Mutex::new(String::new()));
+        let provider = PrivacyProvider::new(Arc::new(Spy(seen.clone())), &cfg, true);
+        assert!(provider.privacy_report().is_empty());
+        drain(provider.stream(ask("a@x-corp.io and b@x-corp.io, again a@x-corp.io"))).await;
+        let report = provider.privacy_report();
+        assert_eq!(report, vec![("EMAIL_ADDRESS".to_string(), 2)]);
+        assert!(!format!("{report:?}").contains("x-corp"));
     }
 
     #[tokio::test]

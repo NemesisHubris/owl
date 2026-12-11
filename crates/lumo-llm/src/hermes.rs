@@ -34,6 +34,10 @@ impl Provider for HermesProvider {
         self.inner.privacy_ml()
     }
 
+    fn privacy_report(&self) -> Vec<(String, usize)> {
+        self.inner.privacy_report()
+    }
+
     fn set_privacy_guard(&self, on: bool) -> bool {
         self.inner.set_privacy_guard(on)
     }

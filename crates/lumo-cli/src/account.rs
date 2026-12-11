@@ -918,6 +918,18 @@ impl Commands for UiCommands {
     fn run(&self, name: &str, arg: &str) -> Option<Running> {
         let running: Running = match name {
             "/whoami" => Box::pin(async { text(Ok(whoami_lines())) }),
+            // Also not in the menu: `/privacy deny ...` edits the always-hidden words.
+            "/privacy" => {
+                let arg = arg.to_string();
+                Box::pin(async move {
+                    let lines =
+                        tokio::task::spawn_blocking(move || crate::privacy::deny_admin(&arg))
+                            .await
+                            .map_err(|e| e.to_string())
+                            .and_then(|r| r.map_err(|e| format!("{e:#}")));
+                    lines.map(|l| l.into_iter().map(Out::Text).collect())
+                })
+            }
             // Not in the menu (the built-in `/plugins` is): its add, remove, update, enable and
             // disable forms are handed here.
             "/plugins" => {

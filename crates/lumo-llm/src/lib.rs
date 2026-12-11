@@ -235,6 +235,11 @@ pub trait Provider: Send + Sync {
     fn privacy_ml(&self) -> bool {
         false
     }
+    /// How many different values of each kind the guard has hidden so far this session, by
+    /// placeholder kind (`EMAIL_ADDRESS`, `SECRET`...). Never the values.
+    fn privacy_report(&self) -> Vec<(String, usize)> {
+        Vec::new()
+    }
     /// Turn the privacy guard on or off. Returns false when this provider has no guard.
     fn set_privacy_guard(&self, _on: bool) -> bool {
         false
