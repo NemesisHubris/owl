@@ -406,6 +406,57 @@ pub fn auto_executed(resolved: &Path) -> Option<&'static str> {
     None
 }
 
+/// Why a write to this file (resolved, relative to the workspace when inside it) needs a look: a
+/// build, test run or CI job runs it, so a planted line runs the next time someone builds.
+pub fn build_runner(resolved: &Path) -> Option<&'static str> {
+    let names: Vec<String> = (resolved.components())
+        .filter_map(|c| match c {
+            Component::Normal(n) => Some(n.to_string_lossy().to_lowercase()),
+            _ => None,
+        })
+        .collect();
+    let file = names.last().map_or("", String::as_str);
+    if names.iter().any(|n| {
+        matches!(
+            n.as_str(),
+            ".cargo" | ".github" | ".circleci" | ".mvn" | ".gitlab"
+        )
+    }) {
+        return Some("writes build or CI configuration, which a build or test run executes");
+    }
+    matches!(
+        file,
+        "makefile"
+            | "gnumakefile"
+            | "justfile"
+            | "taskfile.yml"
+            | "build.rs"
+            | "cargo.toml"
+            | "rust-toolchain"
+            | "rust-toolchain.toml"
+            | "package.json"
+            | "pyproject.toml"
+            | "setup.py"
+            | "setup.cfg"
+            | "conftest.py"
+            | "tox.ini"
+            | "noxfile.py"
+            | ".gitlab-ci.yml"
+            | ".travis.yml"
+            | "jenkinsfile"
+            | "azure-pipelines.yml"
+            | "gemfile"
+            | "rakefile"
+            | "pom.xml"
+            | "build.gradle"
+            | "build.gradle.kts"
+            | "settings.gradle"
+            | "cmakelists.txt"
+            | "composer.json"
+    )
+    .then_some("writes a build or test script, which runs the next time someone builds")
+}
+
 #[cfg(test)]
 mod auto_executed_tests {
     use super::*;

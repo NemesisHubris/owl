@@ -200,3 +200,4 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 
 - Commands the model runs no longer get environment variables whose names look like secrets (`crates/lumo-tools/src/secret_env.rs`); `shell.pass_env` and `shell.keep_secrets` in the user's config adjust it. 2026-12-10.
 - Privacy guard: also hides xAI, Groq, Perplexity, Replicate, Fireworks, Databricks, SendGrid, DigitalOcean and Shopify keys, and any value of an environment variable whose name looks like a secret (`EnvSecrets` in `recognize.rs`). 2026-12-10.
+- Permissions: a write into the settings folder is caught when its name is quoted, escaped, patterned (`~/.lum?`) or built from a variable; in auto-edit and auto modes, writes to build and CI files and to memory ask unless a rule names them (`build_runner` in `lumo-tools/src/path.rs`, `Rules::decide`). 2026-12-10.

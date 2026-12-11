@@ -142,9 +142,62 @@ impl Guard {
         if same_dir(&self.root.join(".lumo"), &self.home) {
             names.push(".lumo");
         }
-        let mentions = names.iter().any(|n| command.contains(n));
+        let unquoted: String = command
+            .chars()
+            .filter(|c| !matches!(c, '"' | '\'' | '\\'))
+            .collect();
+        let mentions = names
+            .iter()
+            .any(|n| command.contains(n) || unquoted.contains(n))
+            || self.names_settings_folder(command);
         (mentions && !read_only(command))
             .then_some("changes Lumo Code's own settings, which can make it run commands")
+    }
+
+    /// Whether a word in the command points at the settings folder in a way plain text search
+    /// misses: with quotes or backslashes inside the name (`~/".lumo"`), a pattern (`~/.lum?`,
+    /// `~/.l*`, `~/.[l]umo`), braces (`~/.{lumo,x}`), or a variable or command in its place
+    /// (`~/$d`, `~/$(echo .lumo)`) that can't be told from here. A safety net, not a boundary.
+    fn names_settings_folder(&self, command: &str) -> bool {
+        let Some(name) = self
+            .home
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+        else {
+            return false;
+        };
+        let plain: String = command
+            .chars()
+            .filter(|c| !matches!(c, '"' | '\'' | '\\'))
+            .collect();
+        let parent = self.home.parent().map(|p| format!("{}/", p.display()));
+        let mut prefixes = vec![
+            "~/".to_string(),
+            "$HOME/".to_string(),
+            "${HOME}/".to_string(),
+        ];
+        prefixes.extend(parent);
+        for word in plain.split(|c: char| {
+            c.is_whitespace() || matches!(c, ';' | '&' | '|' | '(' | ')' | '<' | '>' | '=')
+        }) {
+            for p in &prefixes {
+                let Some(rest) = word.strip_prefix(p.as_str()) else {
+                    continue;
+                };
+                let first = rest.split('/').next().unwrap_or("");
+                if first.contains(['$', '`']) {
+                    return true;
+                }
+                if first.contains(['*', '?', '[', '{'])
+                    && brace_alternatives(first)
+                        .iter()
+                        .any(|alt| wildcard(alt, &name))
+                {
+                    return true;
+                }
+            }
+        }
+        false
     }
 
     fn path(&self, path: &str) -> Option<&'static str> {
@@ -158,6 +211,51 @@ impl Guard {
             .is_some_and(|a| a.starts_with(&home));
         inside.then_some("changes Lumo Code's own settings, which can make it run commands")
     }
+}
+
+/// `{a,b}` groups of a word written out as the words they stand for (at most 64).
+fn brace_alternatives(word: &str) -> Vec<String> {
+    let mut out = vec![word.to_string()];
+    for _ in 0..4 {
+        let mut next = vec![];
+        let mut changed = false;
+        for w in &out {
+            match (w.find('{'), w.find('}')) {
+                (Some(a), Some(b)) if a < b => {
+                    changed = true;
+                    for alt in w[a + 1..b].split(',') {
+                        next.push(format!("{}{alt}{}", &w[..a], &w[b + 1..]));
+                    }
+                }
+                _ => next.push(w.clone()),
+            }
+        }
+        out = next;
+        if !changed || out.len() > 64 {
+            break;
+        }
+    }
+    out
+}
+
+/// Whether the shell pattern `pattern` (`*`, `?`, `[...]` as any one character) matches `name`.
+fn wildcard(pattern: &str, name: &str) -> bool {
+    fn go(p: &[char], n: &[char]) -> bool {
+        match p.first() {
+            None => n.is_empty(),
+            Some('*') => (0..=n.len()).any(|i| go(&p[1..], &n[i..])),
+            Some('?') => !n.is_empty() && go(&p[1..], &n[1..]),
+            Some('[') => match p.iter().position(|c| *c == ']') {
+                Some(end) if end > 1 => !n.is_empty() && go(&p[end + 1..], &n[1..]),
+                _ => !n.is_empty() && n[0] == '[' && go(&p[1..], &n[1..]),
+            },
+            Some(c) => n.first() == Some(c) && go(&p[1..], &n[1..]),
+        }
+    }
+    go(
+        &pattern.chars().collect::<Vec<_>>(),
+        &name.chars().collect::<Vec<_>>(),
+    )
 }
 
 fn same_dir(a: &Path, b: &Path) -> bool {
@@ -318,6 +416,18 @@ impl Rules {
         covering_rule(&self.allow, tool, subject).is_some()
     }
 
+    /// Whether `path` (as the model gave it) is a file a build, test run or CI job runs.
+    fn runs_in_builds(&self, path: &str) -> Option<&'static str> {
+        let Some(root) = self.guard.as_ref().map(|g| &g.root) else {
+            return lumo_tools::build_runner(Path::new(path));
+        };
+        let Ok(real) = lumo_tools::resolve_or_scratch(root, path) else {
+            return None;
+        };
+        let root = root.canonicalize().unwrap_or_else(|_| root.clone());
+        lumo_tools::build_runner(real.strip_prefix(&root).unwrap_or(&real))
+    }
+
     /// Why writing `path` (as the model gave it) makes something run later without asking, if
     /// it does: [`lumo_tools::auto_executed`] on where it resolves, relative to the workspace.
     fn runs_later(&self, path: &str) -> Option<&'static str> {
@@ -366,6 +476,17 @@ impl Rules {
             return Decision::Confirm(why.to_string());
         }
         if Self::find(&self.ask, tool, subject).is_some() {
+            return Decision::Ask;
+        }
+        // Where the mode would write without asking, two kinds of write still ask unless a rule
+        // names them: files that a later build or test runs, and what is saved to memory, which
+        // goes into the prompt of every later session.
+        if matches!(mode, Mode::AutoEdit | Mode::Auto)
+            && !self.allows(tool, subject)
+            && (tool == "memory__remember"
+                || (matches!(tool, "filesystem__fs_write" | "filesystem__fs_edit")
+                    && self.runs_in_builds(subject).is_some()))
+        {
             return Decision::Ask;
         }
         if self.allows(tool, subject) && (mode != Mode::Auto || self.allows_narrowly(tool, subject))
@@ -854,6 +975,100 @@ mod tests {
         ] {
             assert!(dangerous(cmd).is_none(), "{cmd}");
         }
+    }
+
+    #[test]
+    fn quoted_or_patterned_paths_into_the_settings_folder_need_confirming() {
+        let tmp = tempfile::tempdir().unwrap();
+        let guard = Guard {
+            root: tmp.path().join("project"),
+            home: tmp.path().join("me").join(".lumo"),
+        };
+        let literal = format!("{}/me/.lumo/hooks.json", tmp.path().display());
+        for cmd in [
+            "cp x ~/\".lumo\"/hooks.json".to_string(),
+            "cp x ~/'.lumo'/hooks.json".to_string(),
+            "cp x ~/.lum\\o/hooks.json".to_string(),
+            "cp x ~/.lum?/hooks.json".to_string(),
+            "cp x ~/.l*/hooks.json".to_string(),
+            "cp x ~/.[l]umo/hooks.json".to_string(),
+            "cp x ~/.{lumo,other}/hooks.json".to_string(),
+            "cp x $HOME/.lu*/hooks.json".to_string(),
+            "d=.lumo; cp x ~/$d/hooks.json".to_string(),
+            "cp x ~/$(echo .lumo)/hooks.json".to_string(),
+            format!("cp x {}/me/.lu?o/hooks.json", tmp.path().display()),
+            literal,
+        ] {
+            assert!(guard.check("bash__run", &cmd).is_some(), "{cmd}");
+        }
+        for cmd in [
+            "cp x ~/notes/hooks.json",
+            "cp x ~/.config/app.json",
+            "ls ~/.l*",
+            "cat ~/\".lumo\"/config.json",
+            "cp x ./.lumo-notes/a",
+        ] {
+            assert!(guard.check("bash__run", cmd).is_none(), "{cmd}");
+        }
+    }
+
+    #[test]
+    fn auto_edit_asks_before_writing_build_scripts_or_memory_unless_a_rule_says_so() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut rules = Rules::new();
+        rules.guard = Some(Guard {
+            root: tmp.path().to_path_buf(),
+            home: tmp.path().join(".lumo"),
+        });
+        let none = HashSet::new();
+        let write = "filesystem__fs_write";
+        for mode in [Mode::AutoEdit, Mode::Auto] {
+            for path in [
+                ".cargo/config.toml",
+                "Makefile",
+                "build.rs",
+                "package.json",
+                ".github/workflows/ci.yml",
+                "sub/conftest.py",
+            ] {
+                assert_eq!(
+                    rules.decide(mode, Effect::Write, write, path, &none),
+                    Decision::Ask,
+                    "{mode:?} {path}"
+                );
+            }
+            assert_eq!(
+                rules.decide(mode, Effect::Write, write, "src/main.rs", &none),
+                Decision::Allow
+            );
+            assert_eq!(
+                rules.decide(mode, Effect::Write, "memory__remember", "uses tabs", &none),
+                Decision::Ask
+            );
+        }
+        // Yolo is the user's word not to be asked; a rule that names the call counts too.
+        assert_eq!(
+            rules.decide(Mode::Yolo, Effect::Write, write, "Makefile", &none),
+            Decision::Allow
+        );
+        rules.allow = vec![
+            "filesystem__fs_write(Makefile)".into(),
+            "memory__remember".into(),
+        ];
+        assert_eq!(
+            rules.decide(Mode::AutoEdit, Effect::Write, write, "Makefile", &none),
+            Decision::Allow
+        );
+        assert_eq!(
+            rules.decide(
+                Mode::AutoEdit,
+                Effect::Write,
+                "memory__remember",
+                "x",
+                &none
+            ),
+            Decision::Allow
+        );
     }
 
     #[test]
