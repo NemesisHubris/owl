@@ -148,7 +148,54 @@ pub async fn choose(home: &Path, full_screen: bool, notice: Option<&str>) -> Res
 /// the setup of another coding agent along. Each can be changed later in `/config` and `/import`.
 async fn extras(home: &Path, ui: &mut impl Ui, picked: &Picked) -> Result<()> {
     helper_models(home, ui, picked)?;
+    safety(home, ui)?;
     import_setup(home, ui)
+}
+
+/// How much Owl may do without asking, and whether commands it starts run in the sandbox.
+fn safety(home: &Path, ui: &mut impl Ui) -> Result<()> {
+    let options = [
+        (
+            "Ask before changes (recommended)",
+            "Owl asks before it edits a file or runs a command. Reading is free.",
+        ),
+        (
+            "Edit files freely, ask before commands",
+            "Faster for everyday work; commands still need your yes.",
+        ),
+        (
+            "Read only",
+            "Owl may look and plan, and changes nothing until you switch mode.",
+        ),
+    ];
+    let text = "You can change this any time with shift+tab, or in /config.";
+    let mode =
+        ["ask", "auto-edit", "plan"][ui.choose("How careful should Owl be?", text, &options, 0)?];
+    lumo_tools::config::edit(home, |c| {
+        if mode == "ask" {
+            c.remove("mode");
+        } else {
+            c.insert("mode".into(), mode.into());
+        }
+    })
+    .map_err(anyhow::Error::msg)?;
+    if let Ok(how) = lumo_tools::sandbox::available() {
+        let options = [
+            (
+                "Not now",
+                "Commands run as you, with your permission prompts as the only guard.",
+            ),
+            (
+                "Turn the sandbox on",
+                "Commands Owl starts can only write inside the project and have no network. /sandbox or /config turns it off.",
+            ),
+        ];
+        let text = format!("This computer can sandbox commands ({how}).");
+        if ui.choose("Run commands in a sandbox?", &text, &options, 0)? == 1 {
+            lumo_tools::sandbox::set(Some(true), None).map_err(anyhow::Error::msg)?;
+        }
+    }
+    Ok(())
 }
 
 /// The model for subagents and for the auto-mode reviewer. With Lumo, its small model does both;
@@ -1072,6 +1119,18 @@ mod tests {
             let saved = config(home, "config.json");
             assert_eq!(saved["subagent_model"], "claude-haiku-4-5");
             assert_eq!(saved["auto_model"], "claude-haiku-4-5");
+        });
+    }
+
+    #[test]
+    fn the_careful_choice_is_saved_and_ask_leaves_the_default() {
+        with_home(|home| {
+            let mut ui = Script::new(&["2", "1"]);
+            safety(home, &mut ui).unwrap();
+            assert_eq!(config(home, "config.json")["mode"], "auto-edit");
+            let mut ui = Script::new(&["1", "1"]);
+            safety(home, &mut ui).unwrap();
+            assert!(config(home, "config.json").get("mode").is_none());
         });
     }
 }

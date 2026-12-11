@@ -5,10 +5,12 @@ Owl keeps your own settings in one file: `$LUMO_HOME/config.json` (`~/.lumo/conf
 | Key | Values | What it does | Easier way to set it |
 |---|---|---|---|
 | `provider`, `model` | provider name, model name | The default provider and model for a new session. | `/model` |
-| `subagent_model` | model name | The model the `agent__explore` subagent uses. | `--subagent-model` |
-| `auto_model` | model name | The model that reviews actions in auto mode. | `--auto-model` |
+| `subagent_model` | model name | The model the `agent__explore` subagent uses. | the `/config` panel, or `--subagent-model` |
+| `auto_model` | model name | The model that reviews actions in auto mode. | the `/config` panel, or `--auto-model` |
+| `mode` | `"auto-edit"` or `"plan"` (`"ask"` is the default; `"yolo"` is never read from here) | The permission mode a new session starts in. `--mode` wins. | the `/config` panel |
+| `effort` | `off`, `low`, `medium`, `high`, `xhigh`, `max` | How hard the model thinks, for new sessions. | `/effort` |
 | `compact_at` | a share between 10% and 95% such as `"70%"`, or a token count such as `"100k"`; `""` for the default | When the conversation is summarised on its own. | `/autocompact` |
-| `mouse_selection` | `"smart"` (default) or `"classic"` | How dragging with the mouse selects text. | edit the file |
+| `mouse_selection` | `"smart"` (default) or `"classic"` | How dragging with the mouse selects text. | the `/config` panel |
 | `statusLine` | a command string, or `{"type": "command", "command": "…"}` | A command whose first output line replaces the status line. | `/statusline` |
 | `editorMode` | `"vim"` | Vim keys in the prompt. | `/vim`, or the `/config` panel |
 | `git` | `{"co_author": true}` | End commits Owl makes with a `Co-authored-by` line. Off by default. | `/sign`, or the `/config` panel |

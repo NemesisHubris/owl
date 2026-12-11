@@ -36,7 +36,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum, parser::ValueSource};
 use lumo_core::{AgentConfig, Mode, Session, session};
 use lumo_llm::{MockProvider, MockScript, Provider, ProviderConfig, load_providers};
 
@@ -143,6 +143,10 @@ struct Cli {
     /// you can restore, as anything the agent reads could steer it into running something harmful).
     #[arg(long, default_value = "ask", value_parser = parse_mode)]
     mode: Mode,
+
+    /// Whether `--mode` was left out, so the saved default mode (`mode` in config.json) applies.
+    #[arg(skip)]
+    mode_unset: bool,
 
     /// Same as `--mode yolo`: never ask. Only in a project you can restore. (Owl: the names
     /// Claude Code and Codex use, `--dangerously-skip-permissions` and
@@ -814,6 +818,7 @@ fn apply_preferences(cli: &mut Cli, home: &std::path::Path) -> Result<()> {
         auto_model: Option<String>,
         compact_at: Option<String>,
         effort: Option<String>,
+        mode: Option<String>,
     }
     let path = home.join("config.json");
     let prefs: Preferences = match std::fs::read(&path) {
@@ -832,6 +837,17 @@ fn apply_preferences(cli: &mut Cli, home: &std::path::Path) -> Result<()> {
     cli.subagent_model = cli.subagent_model.take().or(prefs.subagent_model);
     cli.auto_model = cli.auto_model.take().or(prefs.auto_model);
     cli.mouse_selection = prefs.mouse_selection;
+    // The saved default mode applies only when nothing on the command line chose one. `yolo` is
+    // never taken from a file: it has to be asked for each time.
+    if cli.mode_unset
+        && !cli.yolo
+        && cli.permission_mode.is_none()
+        && !cli.full_auto
+        && let Some(m) = prefs.mode.as_deref().and_then(|m| parse_mode(m).ok())
+        && m != Mode::Yolo
+    {
+        cli.mode = m;
+    }
     if cli.effort.is_none() {
         cli.effort = prefs.effort.and_then(|e| parse_effort(&e).ok());
     }
@@ -1088,7 +1104,9 @@ fn main() -> std::process::ExitCode {
 }
 
 fn lumo_main() -> Result<()> {
-    let mut cli = Cli::parse();
+    let matches = Cli::command().get_matches();
+    let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
+    cli.mode_unset = matches.value_source("mode") == Some(ValueSource::DefaultValue);
     // Owl: the shortcuts other agents use for the permission mode, the strongest last.
     if let Some(m) = cli.permission_mode {
         cli.mode = m;
@@ -2349,6 +2367,24 @@ fn pick_session(root: &std::path::Path) -> Result<PathBuf> {
 #[cfg(test)]
 mod preference_tests {
     use super::*;
+
+    #[test]
+    fn the_saved_mode_applies_only_when_none_was_asked_for_and_never_yolo() {
+        let home = lumo_tools::testing::test_home();
+        std::fs::write(home.path().join("config.json"), r#"{"mode":"plan"}"#).unwrap();
+        let mut cli = Cli::parse_from(["owl"]);
+        cli.mode_unset = true;
+        apply_preferences(&mut cli, home.path()).unwrap();
+        assert_eq!(cli.mode, Mode::Plan);
+        let mut cli = Cli::parse_from(["owl", "--mode", "auto-edit"]);
+        apply_preferences(&mut cli, home.path()).unwrap();
+        assert_eq!(cli.mode, Mode::AutoEdit, "an explicit --mode wins");
+        std::fs::write(home.path().join("config.json"), r#"{"mode":"yolo"}"#).unwrap();
+        let mut cli = Cli::parse_from(["owl"]);
+        cli.mode_unset = true;
+        apply_preferences(&mut cli, home.path()).unwrap();
+        assert_eq!(cli.mode, Mode::Ask, "yolo is never read from the file");
+    }
 
     #[test]
     fn mouse_selection_defaults_to_smart_without_a_config_file() {

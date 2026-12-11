@@ -680,6 +680,20 @@ impl App {
         });
 
         // ---- Safety
+        {
+            let modes = strs(&["ask", "auto-edit", "plan"]);
+            let now = saved("mode").unwrap_or_else(|| "ask".into());
+            rows.push(Setting {
+                group: "Safety",
+                config: Some("mode"),
+                label: "Starting mode",
+                hint: "The permission mode new sessions start in. shift+tab changes the mode of the session you are in. Never saves yolo: that has to be asked for each time.",
+                at: at(&modes, &now),
+                values: modes,
+                when: "new sessions",
+                ..Default::default()
+            });
+        }
         rows.push(Setting {
             group: "Safety",
             command: "mode",
