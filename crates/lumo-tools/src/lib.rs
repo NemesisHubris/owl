@@ -14,6 +14,7 @@ mod path;
 pub mod sandbox;
 pub mod scratch;
 mod search;
+mod secret_env;
 mod shell;
 mod skills;
 #[cfg(any(test, feature = "test-support"))]

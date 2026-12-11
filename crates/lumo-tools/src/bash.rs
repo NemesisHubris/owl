@@ -387,6 +387,10 @@ async fn run(
         .env("PAGER", "cat")
         .env("GIT_PAGER", "cat")
         .kill_on_drop(true);
+    // Owl: variables that look like secrets stay out of the command's environment.
+    for name in crate::secret_env::hidden() {
+        cmd.env_remove(name);
+    }
     // Owl: the session's private scratch folder, for every command alike.
     if let Some(tmp) = crate::scratch::dir() {
         cmd.env("TMPDIR", tmp).env("OWL_SCRATCH", tmp);

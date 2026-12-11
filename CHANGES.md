@@ -197,3 +197,5 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - /rewind marks messages from before a compaction, offers "Branch from the summary instead", and every fork note says roughly how many tokens the branch starts with (`Event::Forked.tokens`, `RewindPoint.before_compaction`). 2026-12-10.
 
 - `/btw <question>`: side questions in a panel beside a running task (`Control::Btw`, `Event::BtwText/BtwDone/BtwError`, `crates/lumo-tui/src/btw.rs`); the request reuses the main prompt prefix, allows no tool calls and records nothing. 2026-12-10.
+
+- Commands the model runs no longer get environment variables whose names look like secrets (`crates/lumo-tools/src/secret_env.rs`); `shell.pass_env` and `shell.keep_secrets` in the user's config adjust it. 2026-12-10.
