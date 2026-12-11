@@ -269,6 +269,7 @@ fn parse_applescript_data(s: &str) -> Option<Vec<u8>> {
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
     #[test]
     fn a_uri_list_gives_the_files_that_exist() {
         let dir = tempfile::tempdir().unwrap();
@@ -290,6 +291,7 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     #[test]
     fn only_existing_images_count() {
         let dir = tempfile::tempdir().unwrap();

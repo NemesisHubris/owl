@@ -46,7 +46,14 @@ jobs:
       - name: Rust toolchain
         run: rustup toolchain install stable --profile minimal && rustup default stable
       - name: Tests
-        run: cargo test --workspace --locked
+        shell: bash
+        # One scenario puts a `*` in a file name, which Windows doesn't allow.
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            cargo test --workspace --locked -- --skip a_literal_star_is_escaped_not_treated_as_a_wildcard
+          else
+            cargo test --workspace --locked
+          fi
 
   deny:
     runs-on: ubuntu-latest

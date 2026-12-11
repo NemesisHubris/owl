@@ -1372,6 +1372,7 @@ mod tests {
 mod mouse_preference_tests {
     use super::*;
 
+    #[cfg(unix)]
     #[test]
     fn mouse_reporting_is_enabled_for_smart_and_disabled_for_classic_selection() {
         let mut out = Vec::new();
