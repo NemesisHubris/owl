@@ -1218,6 +1218,23 @@ impl App {
             record.asked.len(),
             ago(pick.modified)
         ));
+        // A short look at what goes to the model, before it goes: the last requests and the
+        // last answer, cut short. The whole text is longer than this.
+        let mut preview = vec![Line::styled("sent to the model:", theme::bold())];
+        let skip = record.asked.len().saturating_sub(3);
+        for q in record.asked.iter().skip(skip) {
+            preview.push(Line::from(vec![
+                Span::styled("  you asked  ", theme::muted()),
+                Span::raw(clip_line(&sanitize(q), 90)),
+            ]));
+        }
+        if let Some(a) = &record.last_answer {
+            preview.push(Line::from(vec![
+                Span::styled("  last reply ", theme::muted()),
+                Span::raw(clip_line(&sanitize(a), 90)),
+            ]));
+        }
+        self.commit(Kind::Other, preview);
         let text = foreign::handoff(tool, &record, &pick.path);
         self.send(Control::send(text));
     }
@@ -2024,5 +2041,15 @@ mod nested_tests {
                 (0, "orphan".to_string())
             ]
         );
+    }
+}
+
+/// The first line of `text`, cut to `max` characters.
+fn clip_line(text: &str, max: usize) -> String {
+    let line = text.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
+    if line.chars().count() > max {
+        format!("{}…", line.chars().take(max - 1).collect::<String>())
+    } else {
+        line.to_string()
     }
 }
