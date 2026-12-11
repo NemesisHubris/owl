@@ -185,3 +185,5 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - `/resume claude|codex`: the handoff carries every request the user made (up to about 28,000 characters); past that it keeps the first three and the newest ones and says how many in the middle were left out, instead of only the last 14.
 
 - The working line names what the agent is doing from the tool calls in flight ("Reading src/auth.rs", "Running cargo test", "... and 2 more") instead of a rotating owl phrase, and goes back to the phrase when no call is running. It uses no extra model call (`App::activity`).
+
+- `docs/CONFIG.md`: new page listing every key Owl reads from `config.json`, what it does and which command writes it. README links to it.

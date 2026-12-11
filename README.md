@@ -195,6 +195,8 @@ Owl never sends usage reports and never updates itself: to update, install the n
 
 ## More documentation
 
+Every setting Owl reads from `config.json`, with the command that writes it, is in [docs/CONFIG.md](docs/CONFIG.md).
+
 The help articles in [docs/kb](docs/kb/README.md) are Lumo Code's, kept as written: where they say `lumo`, Owl's program is `owl`, and
 where they describe Proton's installer or `lumo update`, those do not apply to Owl.
 

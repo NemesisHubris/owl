@@ -1,0 +1,23 @@
+# Owl's settings file
+
+Owl keeps your own settings in one file: `$LUMO_HOME/config.json` (`~/.lumo/config.json` unless you moved it). It is plain JSON. A project cannot set any of these: only this file in your own home is read, so a repository can't change how Owl behaves by shipping its own copy. The settings panel (`/config`) and the commands below write to it for you and keep every key they don't know about. If the file isn't valid JSON, Owl says so and leaves it alone.
+
+| Key | Values | What it does | Easier way to set it |
+|---|---|---|---|
+| `provider`, `model` | provider name, model name | The default provider and model for a new session. | `/model` |
+| `subagent_model` | model name | The model the `agent__explore` subagent uses. | `--subagent-model` |
+| `auto_model` | model name | The model that reviews actions in auto mode. | `--auto-model` |
+| `compact_at` | a share between 10% and 95% such as `"70%"`, or a token count such as `"100k"`; `""` for the default | When the conversation is summarised on its own. | `/autocompact` |
+| `mouse_selection` | `"smart"` (default) or `"classic"` | How dragging with the mouse selects text. | edit the file |
+| `statusLine` | a command string, or `{"type": "command", "command": "…"}` | A command whose first output line replaces the status line. | `/statusline` |
+| `editorMode` | `"vim"` | Vim keys in the prompt. | `/vim`, or the `/config` panel |
+| `git` | `{"co_author": true}` | End commits Owl makes with a `Co-authored-by` line. Off by default. | `/sign`, or the `/config` panel |
+| `sandbox` | `true`, or `{"enabled": true, "network": false, "writable": ["~/scratch"]}` | Run the commands the model starts inside the operating system's sandbox. `writable` lists extra folders it may write to. | `/sandbox`, or the `/config` panel |
+| `trust` | `{"all_folders": true}` | Treat every folder as trusted, so a project's `AGENTS.md`, memory and skills are always read. | `/trust` for one folder |
+| `memory` | `{"builtin": false}` | Turn the built-in memory off. | edit the file |
+| `plugins` | one entry per plugin | Which plugins are enabled and where they come from. | `owl plugin …` |
+| `telemetry` | `false` | Nothing is sent. (Owl never sends usage data, so this changes nothing in Owl.) | – |
+
+Other files in the same folder: `providers.json` (your own providers), `mcp.json` (MCP servers), `permissions.json` (what is allowed and blocked), `AGENTS.md` (instructions for every project), `memory.md`, and the `skills/` and `prompts/` folders.
+
+Environment variables win over the file where both exist (`LUMO_HOME`, `LUMO_SUBAGENT_MODEL`, `LUMO_AUTO_MODEL`, `OWL_SANDBOX`).
