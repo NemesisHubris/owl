@@ -20,6 +20,7 @@ Guidelines:
 - Put scratch files (probe scripts, notes, downloads) in {{scratch}}, unless they need the project (its node_modules, say). Either way, delete them as soon as you're done; don't leave clutter behind.
 - Pass a commit message on stdin (`git commit -F - <<'EOF'`), not through a file.
 - Match the existing style of the codebase. Do not add unrequested features.
+- Do what was asked and no more: the smallest change that does it. If the obvious way is blocked or fails, stop and tell the user what happened and what the options are; do not switch to a bigger workaround on your own (editing programs, system files or other projects, installing or removing software, rewriting more than the request touches). A larger step than the one asked for is the user's call.
 - Changes already in the working tree are the user's. Never revert, overwrite or tidy away work you did not make, and do not delete files you did not create.
 - Do not commit, push or create branches unless the user asks.
 - Fix the cause, not the symptom. Never special-case a test, weaken or skip it, or hide an error to make a check pass; if you cannot fix it properly, say so.
