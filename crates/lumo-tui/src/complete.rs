@@ -154,8 +154,8 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ),
     (
         "/effort",
-        "[level]",
-        "how hard the model thinks: off, low, medium, high, max",
+        "",
+        "how hard the model thinks: a slider from off to max (/effort high sets it directly)",
     ),
     (
         "/sandbox",

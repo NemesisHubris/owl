@@ -125,6 +125,9 @@ pub async fn choose(home: &Path, full_screen: bool, notice: Option<&str>) -> Res
             ui.notice(n);
         }
         let picked = setup(home, &mut ui).await;
+        if let Ok(p) = &picked {
+            extras(home, &mut ui, p).await?;
+        }
         drop(ui);
         if let Ok(p) = &picked {
             eprintln!("{}", done_message(p));
@@ -135,9 +138,96 @@ pub async fn choose(home: &Path, full_screen: bool, notice: Option<&str>) -> Res
             eprintln!("{}\n", fill(n));
         }
         let picked = setup(home, &mut Lines).await?;
+        extras(home, &mut Lines, &picked).await?;
         eprintln!("\n{}\n", fill(&done_message(&picked)));
         Ok(picked)
     }
+}
+
+/// The rest of setting up, after a provider is chosen: which models the helpers use, and bringing
+/// the setup of another coding agent along. Each can be changed later in `/config` and `/import`.
+async fn extras(home: &Path, ui: &mut impl Ui, picked: &Picked) -> Result<()> {
+    helper_models(home, ui, picked)?;
+    import_setup(home, ui)
+}
+
+/// The model for subagents and for the auto-mode reviewer. With Lumo, its small model does both;
+/// with another provider the user may name a cheaper one.
+fn helper_models(home: &Path, ui: &mut impl Ui, picked: &Picked) -> Result<()> {
+    let set = |model: &str| -> Result<()> {
+        lumo_tools::config::edit(home, |c| {
+            for key in ["subagent_model", "auto_model"] {
+                c.entry(key).or_insert_with(|| model.into());
+            }
+        })
+        .map_err(anyhow::Error::msg)
+    };
+    if picked.provider == "lumo" {
+        return set("lumo-lite");
+    }
+    let Some(main) = &picked.model else {
+        return Ok(());
+    };
+    let options = [
+        (
+            "Same as the main model",
+            "Simple. Helpers cost as much as your own questions.",
+        ),
+        (
+            "Choose a cheaper model for them",
+            "Helpers only search and read, and the auto-mode reviewer checks actions: a smaller model is usually enough.",
+        ),
+    ];
+    let text = "Owl starts helper agents to search and read for you, and in auto mode a second \
+                model checks each action. They can use a smaller, cheaper model than the one \
+                you talk to. /config changes this later.";
+    if ui.choose("Which model should the helpers use?", text, &options, 0)? == 1 {
+        let model = ui.ask(
+            "Helper model",
+            "The name of a model your provider offers.",
+            "Model",
+            false,
+            main,
+        )?;
+        let model = model.trim();
+        if !model.is_empty() {
+            set(model)?;
+        }
+    }
+    Ok(())
+}
+
+/// Offer to copy skills, commands, instructions and MCP servers from Claude Code or Codex, when
+/// they are installed and have something Owl does not.
+fn import_setup(home: &Path, ui: &mut impl Ui) -> Result<()> {
+    use lumo_core::import::{Source, apply, plan};
+    let Some(user) = std::env::var_os("HOME").map(std::path::PathBuf::from) else {
+        return Ok(());
+    };
+    for source in [Source::Claude, Source::Codex] {
+        let found = plan(source, &user, home);
+        let n = found.new_items();
+        if n == 0 {
+            continue;
+        }
+        let yes = format!("Yes, copy {n} item{}", if n == 1 { "" } else { "s" });
+        let options = [
+            (
+                yes.as_str(),
+                "Copies, never moves. Nothing of yours is changed or removed.",
+            ),
+            ("Not now", "`/import` does it later."),
+        ];
+        let title = format!("Bring your {} setup?", source.name());
+        let text = format!(
+            "{} is installed here. Owl can copy its skills, commands, instructions and MCP servers.",
+            source.name()
+        );
+        if ui.choose(&title, &text, &options, 0)? == 0 {
+            apply(&found, home);
+        }
+    }
+    Ok(())
 }
 
 fn done_message(picked: &Picked) -> String {
@@ -947,5 +1037,41 @@ mod tests {
         assert_eq!(number("2", 2, 0), Some(1));
         assert_eq!(number("3", 2, 0), None);
         assert_eq!(number("zero", 2, 0), None);
+    }
+
+    #[test]
+    fn lumo_sets_its_small_model_for_helpers_without_overriding_a_choice() {
+        with_home(|home| {
+            let mut ui = Script::new(&[]);
+            helper_models(home, &mut ui, &lumo()).unwrap();
+            let saved = config(home, "config.json");
+            assert_eq!(saved["subagent_model"], "lumo-lite");
+            assert_eq!(saved["auto_model"], "lumo-lite");
+            lumo_tools::config::edit(home, |c| {
+                c.insert("subagent_model".into(), "lumo-max".into());
+            })
+            .unwrap();
+            helper_models(home, &mut ui, &lumo()).unwrap();
+            assert_eq!(config(home, "config.json")["subagent_model"], "lumo-max");
+            assert!(ui.asked.is_empty(), "no question for Lumo");
+        });
+    }
+
+    #[test]
+    fn another_provider_may_name_a_cheaper_helper_model() {
+        with_home(|home| {
+            let picked = Picked {
+                provider: "anthropic".into(),
+                model: Some("claude-sonnet-4-5".into()),
+            };
+            let mut same = Script::new(&["1"]);
+            helper_models(home, &mut same, &picked).unwrap();
+            assert!(!home.join("config.json").exists());
+            let mut cheaper = Script::new(&["2", "claude-haiku-4-5"]);
+            helper_models(home, &mut cheaper, &picked).unwrap();
+            let saved = config(home, "config.json");
+            assert_eq!(saved["subagent_model"], "claude-haiku-4-5");
+            assert_eq!(saved["auto_model"], "claude-haiku-4-5");
+        });
     }
 }

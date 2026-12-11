@@ -1553,13 +1553,8 @@ impl App {
         const LEVELS: [&str; 7] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
         let level = arg.to_ascii_lowercase();
         if level.is_empty() {
-            return self.note(match &self.effort {
-                Some(l) => format!("thinking: {l} (/effort {} sets it)", LEVELS.join(" | ")),
-                None => format!(
-                    "thinking: not set, so nothing about it is sent (/effort {} sets it)",
-                    LEVELS.join(" | ")
-                ),
-            });
+            self.effort_panel = Some(crate::effort::Effort::new(self.effort.as_deref()));
+            return;
         }
         let level = if level == "none" { "off".into() } else { level };
         if !LEVELS.contains(&level.as_str()) {

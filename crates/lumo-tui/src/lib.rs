@@ -10,6 +10,7 @@ mod complete;
 pub mod connectors;
 mod dashboard;
 mod editor;
+mod effort;
 mod fullscreen;
 mod herdr;
 mod highlight;

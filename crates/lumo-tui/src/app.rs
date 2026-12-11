@@ -362,6 +362,8 @@ pub struct App {
     /// Owl's list overlay (`/resume`, `/skills`, ...), and what choosing a row does.
     picker: Option<(owl::PickerKind, crate::picker::Picker)>,
     settings: Option<crate::settings::Settings>,
+    /// `/effort`'s slider.
+    effort_panel: Option<crate::effort::Effort>,
     /// The `/rewind` panel, while it is open.
     rewind: Option<crate::rewind::Rewind>,
     /// The sessions running from this terminal, when the program keeps several (`/dashboard`).
@@ -583,6 +585,7 @@ impl App {
             servers_tx: None,
             picker: None,
             settings: None,
+            effort_panel: None,
             rewind: None,
             orch: None,
             dashboard: None,
@@ -3050,6 +3053,24 @@ impl App {
             }
             return;
         }
+        if let Some(e) = &mut self.effort_panel {
+            if let TermEvent::Key(k) = ev {
+                match e.on_key(k) {
+                    crate::effort::Outcome::Stay => {}
+                    crate::effort::Outcome::Cancel => self.effort_panel = None,
+                    crate::effort::Outcome::Apply { level, keep } => {
+                        self.effort_panel = None;
+                        self.send(Control::SetEffort {
+                            level: level.to_string(),
+                        });
+                        if keep {
+                            self.save_setting("effort", level);
+                        }
+                    }
+                }
+            }
+            return;
+        }
         if let Some(st) = &mut self.settings {
             if let TermEvent::Key(k) = ev {
                 match st.on_key(k) {
@@ -5252,6 +5273,9 @@ impl App {
         }
         if let Some(st) = &self.settings {
             return Some(st.render(width, h).0);
+        }
+        if let Some(e) = &self.effort_panel {
+            return Some(e.render(width));
         }
         self.picker.as_ref().map(|(_, p)| p.render(width, h).0)
     }
