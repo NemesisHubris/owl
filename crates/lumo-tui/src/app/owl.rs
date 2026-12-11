@@ -1940,7 +1940,7 @@ impl App {
         }
     }
 
-    /// `/sandbox [on | off | network on | network off | status]`: run the commands the model
+    /// `/sandbox [on | off | network on | off | allow <host> | deny <host> | status]`: run the commands the model
     /// starts inside the operating system's sandbox (see `lumo_tools::sandbox`).
     pub(super) fn sandbox_command(&mut self, arg: &str) {
         use lumo_tools::sandbox;
@@ -1956,11 +1956,14 @@ impl App {
                 }
             },
             ["off"] => sandbox::set(Some(false), None),
-            ["network", "on"] => sandbox::set(None, Some(true)),
-            ["network", "off"] => sandbox::set(None, Some(false)),
+            ["network", "on"] => sandbox::set(None, Some(sandbox::Network::On)),
+            ["network", "off"] => sandbox::set(None, Some(sandbox::Network::Off)),
+            ["network", "allow", host] => sandbox::edit_hosts(host, true),
+            ["network", "deny", host] => sandbox::edit_hosts(host, false),
             _ => {
-                return self
-                    .error("usage: /sandbox [on | off | network on | network off | status]");
+                return self.error(
+                    "usage: /sandbox [on | off | network on | network off | network allow <host> | network deny <host> | status]",
+                );
             }
         };
         match result {
@@ -2001,13 +2004,27 @@ impl App {
         ));
         lines.push(row(
             "network",
-            if s.network {
-                "allowed (/sandbox network off)"
-            } else {
-                "off for commands (/sandbox network on)"
-            }
-            .into(),
+            match &s.network {
+                sandbox::Network::On => "allowed to every host (/sandbox network off)".into(),
+                sandbox::Network::Off => {
+                    "off for commands (/sandbox network on, or allow <host>)".into()
+                }
+                sandbox::Network::Hosts(h) if h.is_empty() => {
+                    "none: the list is empty (/sandbox network allow <host>)".into()
+                }
+                sandbox::Network::Hosts(h) => format!("only {} (web only)", h.join(", ")),
+            },
         ));
+        #[cfg(unix)]
+        if !lumo_tools::netproxy::denied().is_empty() {
+            lines.push(row(
+                "refused",
+                format!(
+                    "{} (this session)",
+                    lumo_tools::netproxy::denied().join(", ")
+                ),
+            ));
+        }
         lines.push(row(
             "writes",
             "only the project folder and the session's scratch folder".into(),

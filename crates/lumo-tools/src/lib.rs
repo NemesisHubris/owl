@@ -10,7 +10,10 @@ pub mod config;
 mod extension;
 mod fs;
 mod hidden;
+mod hostlist;
 pub mod memory;
+#[cfg(unix)]
+pub mod netproxy;
 mod notebook;
 mod office;
 mod path;

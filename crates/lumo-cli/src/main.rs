@@ -732,6 +732,14 @@ enum Command {
         #[command(subcommand)]
         action: ScheduleAction,
     },
+    /// Used by the sandbox when it allows only some hosts: runs a command with a local port that
+    /// reaches Owl's filtering proxy. Not for typing.
+    #[command(hide = true)]
+    SandboxBridge {
+        socket: PathBuf,
+        #[arg(required = true, last = true)]
+        command: Vec<String>,
+    },
     /// Push to the UI of the session this runs in (from a plugin, hook or tool, where
     /// $LUMO_SOCKET is set): toasts, status, band and pane contents, messages for the agent.
     Ui {
@@ -1376,6 +1384,22 @@ fn lumo_main() -> Result<()> {
                     },
                 }
             });
+        }
+        Some(Command::SandboxBridge { socket, command }) => {
+            #[cfg(unix)]
+            {
+                let code = runtime()?.block_on(lumo_tools::netproxy::bridge(
+                    socket,
+                    &command[0],
+                    &command[1..],
+                ));
+                std::process::exit(code);
+            }
+            #[cfg(not(unix))]
+            {
+                let _ = (socket, command);
+                bail!("the sandbox's network bridge is for Linux");
+            }
         }
         Some(Command::Schedule { action }) => {
             return match action {

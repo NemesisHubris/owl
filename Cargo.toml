@@ -64,7 +64,7 @@ two-face = { version = "0.5", default-features = false, features = ["syntect-fan
 tempfile = "3"
 zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
 tokenizers = { version = "0.23.2", default-features = false, features = ["onig"] }
-tokio = { version = "1.47", features = ["rt-multi-thread", "macros", "sync", "time", "process", "io-util", "fs", "signal"] }
+tokio = { version = "1.47", features = ["rt-multi-thread", "macros", "sync", "time", "process", "io-util", "fs", "signal", "net"] }
 tokio-util = "0.7.16"
 tree-sitter = "0.25"
 tree-sitter-go = "0.25"

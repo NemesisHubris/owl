@@ -8,7 +8,7 @@
 //! - `.git`, `.owl`, `.lumo`, `.claude` and `.mcp.json` in the project stay read-only, so a command
 //!   can't plant a hook or change what Owl itself loads;
 //! - the places that hold secrets (`~/.ssh`, `~/.gnupg`, `~/.aws`, Owl's own home, ...) are empty;
-//! - there is no network, unless `network` is turned on;
+//! - there is no network, unless `network` is turned on, or lists hosts (see below);
 //! - nothing can see or signal processes outside it (Linux).
 //!
 //! It fails closed: when the sandbox is on and can't start (no bubblewrap, a kernel that forbids
@@ -23,10 +23,14 @@
 //! "sandbox": { "enabled": true, "network": false, "writable": ["~/.cargo", "~/.cache/pip"] }
 //! ```
 //!
+//! `"network"` is `false` (none), `true` (all), or a list of hosts, `["github.com", "*.crates.io"]`:
+//! then commands reach those names, over HTTP and HTTPS only, through a filtering proxy run by
+//! Owl (`netproxy.rs`; Linux only for now). Programs that don't use the `HTTP_PROXY` variables
+//! can't connect at all.
+//!
 //! What it does not do: file tools (`fs__write`, ...) run inside Owl, not in the sandbox; they
-//! have their own path checks. There is no per-host network allowlist: the network is all on or
-//! all off. Hooks, MCP servers, extensions and mods are commands the user set up and are not
-//! sandboxed.
+//! have their own path checks. Hooks, MCP servers, extensions and mods are commands the user set
+//! up and are not sandboxed.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -59,11 +63,20 @@ const HIDDEN_IN_HOME: &[&str] = &[
     ".config/chromium",
 ];
 
+/// What a sandboxed command may reach on the network.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum Network {
+    #[default]
+    Off,
+    On,
+    /// Only these names (`example.com`, `*.example.com`), by HTTP and HTTPS through the proxy.
+    Hosts(Vec<String>),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Settings {
     pub enabled: bool,
-    /// Commands may use the network.
-    pub network: bool,
+    pub network: Network,
     /// Extra folders commands may write to (`~` is the home folder).
     pub writable: Vec<PathBuf>,
 }
@@ -93,9 +106,21 @@ fn settings_in(home: &Path) -> Settings {
         };
     }
     let flag = |k: &str| s.get(k).and_then(Value::as_bool).unwrap_or(false);
+    let network = match s.get("network") {
+        Some(Value::Bool(true)) => Network::On,
+        // Anything in the list that isn't a plain name is dropped: fewer hosts, never more.
+        Some(Value::Array(list)) => Network::Hosts(
+            list.iter()
+                .filter_map(Value::as_str)
+                .map(str::to_ascii_lowercase)
+                .filter(|h| crate::hostlist::valid_pattern(h))
+                .collect(),
+        ),
+        _ => Network::Off,
+    };
     Settings {
         enabled: flag("enabled"),
-        network: flag("network"),
+        network,
         writable: s
             .get("writable")
             .and_then(Value::as_array)
@@ -116,11 +141,42 @@ fn expand_home(p: &str) -> PathBuf {
 }
 
 /// Turn the sandbox on or off, and/or allow or refuse the network, keeping the rest of the config.
-pub fn set(enabled: Option<bool>, network: Option<bool>) -> Result<(), String> {
+pub fn set(enabled: Option<bool>, network: Option<Network>) -> Result<(), String> {
     set_in(&crate::lumo_home(), enabled, network)
 }
 
-fn set_in(home: &Path, enabled: Option<bool>, network: Option<bool>) -> Result<(), String> {
+/// Add (`allow`) or take away a host in the network list. Adding to "off" or "all" starts a list
+/// of just that host; taking the last one away leaves a list that allows nothing.
+pub fn edit_hosts(host: &str, allow: bool) -> Result<(), String> {
+    edit_hosts_in(&crate::lumo_home(), host, allow)
+}
+
+fn edit_hosts_in(home: &Path, host: &str, allow: bool) -> Result<(), String> {
+    let host = host.to_ascii_lowercase();
+    if !crate::hostlist::valid_pattern(&host) {
+        return Err(format!(
+            "`{host}` isn't a host name: use for example github.com, or *.crates.io for the names under one"
+        ));
+    }
+    let mut hosts = match settings_in(home).network {
+        Network::Hosts(h) => h,
+        _ => Vec::new(),
+    };
+    if allow {
+        if !hosts.contains(&host) {
+            hosts.push(host);
+        }
+    } else {
+        let before = hosts.len();
+        hosts.retain(|h| *h != host);
+        if hosts.len() == before {
+            return Err(format!("`{host}` isn't on the list"));
+        }
+    }
+    set_in(home, None, Some(Network::Hosts(hosts)))
+}
+
+fn set_in(home: &Path, enabled: Option<bool>, network: Option<Network>) -> Result<(), String> {
     crate::config::edit(home, |config| {
         let entry = config
             .entry("sandbox")
@@ -133,8 +189,12 @@ fn set_in(home: &Path, enabled: Option<bool>, network: Option<bool>) -> Result<(
         if let Some(on) = enabled {
             entry["enabled"] = Value::Bool(on);
         }
-        if let Some(on) = network {
-            entry["network"] = Value::Bool(on);
+        if let Some(n) = network {
+            entry["network"] = match n {
+                Network::Off => Value::Bool(false),
+                Network::On => Value::Bool(true),
+                Network::Hosts(h) => serde_json::json!(h),
+            };
         }
     })
 }
@@ -241,7 +301,7 @@ pub fn confine(
         scratch,
         home: home.as_deref(),
         lumo_home: &lumo_home,
-        network: s.network,
+        network: s.network == Network::On,
         writable: &writable,
     };
     let std_cmd = cmd.as_std();
@@ -252,6 +312,29 @@ pub fn confine(
     } else {
         ("/usr/bin/sandbox-exec", seatbelt_args(&plan)?)
     };
+    if let Network::Hosts(_) = s.network {
+        // The command runs under `owl sandbox-bridge`, which reaches the proxy on its behalf.
+        #[cfg(target_os = "linux")]
+        {
+            let scratch = scratch.ok_or(
+                "a list of hosts needs the session's scratch folder, which couldn't be made",
+            )?;
+            let socket = crate::netproxy::ensure(scratch)?;
+            let me = std::env::current_exe().map_err(|e| {
+                format!("can't find the owl program for the sandbox's network bridge: {e}")
+            })?;
+            wrapped.extend([
+                me.into_os_string(),
+                "sandbox-bridge".into(),
+                socket.into_os_string(),
+                "--".into(),
+            ]);
+        }
+        #[cfg(not(target_os = "linux"))]
+        return Err(
+            "a list of hosts works on Linux only for now; use /sandbox network on or off".into(),
+        );
+    }
     wrapped.push(program);
     wrapped.extend(args);
     let mut out = tokio::process::Command::new(launcher);
@@ -413,13 +496,16 @@ mod tests {
         std::fs::remove_file(home.path().join("config.json")).unwrap();
         set_in(home.path(), Some(true), None).unwrap();
         let s = settings_in(home.path());
-        assert!(s.enabled && !s.network, "the network stays off");
-        set_in(home.path(), None, Some(true)).unwrap();
+        assert!(
+            s.enabled && s.network == Network::Off,
+            "the network stays off"
+        );
+        set_in(home.path(), None, Some(Network::On)).unwrap();
         assert_eq!(
             settings_in(home.path()),
             Settings {
                 enabled: true,
-                network: true,
+                network: Network::On,
                 writable: vec![]
             }
         );
@@ -439,11 +525,47 @@ mod tests {
         assert!(kept.contains("\"model\""), "other settings stay: {kept}");
         std::fs::write(home.path().join("config.json"), r#"{"sandbox":true}"#).unwrap();
         assert!(settings_in(home.path()).enabled, "a bare true works");
-        set_in(home.path(), None, Some(true)).unwrap();
+        set_in(home.path(), None, Some(Network::On)).unwrap();
         assert!(
             settings_in(home.path()).enabled,
             "and becomes the object form"
         );
+    }
+
+    #[test]
+    fn the_network_can_be_a_list_of_hosts_and_a_bad_entry_is_dropped() {
+        let home = tempfile::tempdir().unwrap();
+        std::fs::write(
+            home.path().join("config.json"),
+            r#"{"sandbox":{"enabled":true,"network":["GitHub.com","*.crates.io","127.0.0.1","http://x.com",7,"localhost"]}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            settings_in(home.path()).network,
+            Network::Hosts(vec!["github.com".into(), "*.crates.io".into()])
+        );
+        edit_hosts_in(home.path(), "docs.rs", true).unwrap();
+        edit_hosts_in(home.path(), "github.com", false).unwrap();
+        assert_eq!(
+            settings_in(home.path()).network,
+            Network::Hosts(vec!["*.crates.io".into(), "docs.rs".into()])
+        );
+        assert!(edit_hosts_in(home.path(), "nowhere.org", false).is_err());
+        assert!(edit_hosts_in(home.path(), "10.0.0.1", true).is_err());
+        assert!(edit_hosts_in(home.path(), "a b.com", true).is_err());
+        // Taking the last away leaves a list that allows nothing, not the whole network.
+        edit_hosts_in(home.path(), "docs.rs", false).unwrap();
+        edit_hosts_in(home.path(), "*.crates.io", false).unwrap();
+        assert_eq!(settings_in(home.path()).network, Network::Hosts(vec![]));
+        // Adding from "off" starts a list of one.
+        set_in(home.path(), None, Some(Network::Off)).unwrap();
+        edit_hosts_in(home.path(), "github.com", true).unwrap();
+        assert_eq!(
+            settings_in(home.path()).network,
+            Network::Hosts(vec!["github.com".into()])
+        );
+        set_in(home.path(), None, Some(Network::On)).unwrap();
+        assert_eq!(settings_in(home.path()).network, Network::On);
     }
 
     #[test]
