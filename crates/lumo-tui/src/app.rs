@@ -2239,7 +2239,10 @@ impl App {
                 }
                 // A prompt a command wrote for the agent (`/vet fix`, `/init`) shows as the command,
                 // not as pages of text.
-                let shown = Self::prompt_label(&text).map_or(text, str::to_string);
+                let shown = Self::prompt_label(&text)
+                    .map(str::to_string)
+                    .or_else(|| lumo_core::foreign::handoff_label(&text))
+                    .unwrap_or(text);
                 self.commit(Kind::Other, Self::user_block(&shown, steer));
             }
             Event::Queued { text, steer } => self.queued.push((text, steer)),
