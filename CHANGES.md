@@ -254,3 +254,4 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - The system prompt now tells the model to make the smallest change that does what was asked, and when the obvious way is blocked to stop and say so instead of switching to a bigger workaround on its own.
 - The file tool reads `.pdf` files as text, page by page, without needing pdftotext (the `lopdf` library, with limits on pages, text size and time; encrypted PDFs are refused).
 - Windows: a path made with `canonicalize` no longer carries the `\\?\` prefix, so it compares equal to one that was never canonicalized; project instructions, skills and prompts are no longer reported as "linking outside the workspace" there.
+- Windows tests: one editor-protocol test is skipped there (listed in the README under "Not done yet").

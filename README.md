@@ -223,6 +223,7 @@ Said plainly, so nothing here surprises you:
 - The sandbox works on Linux (bubblewrap); the macOS one is untested. It does not cover the file tools, hooks, MCP servers or extensions, and the per-host network list works on Linux only (the macOS sandbox is all or nothing).
 - The privacy guard finds patterns (emails, phones, cards, keys, birth dates after "born", street addresses, home-folder names). It finds names of people, places and companies only with the optional English-only model. It does not hide a secret with no known shape, or a name in another language.
 - Pasting copied files and ctrl+b are tested on Linux only.
+- Windows: CI runs the tests there, but one editor-protocol test (project prompt templates listed as slash commands) is skipped because it fails on Windows for a reason not found yet; the same templates load in the normal session tests.
 - `/resume` reads Claude Code, Codex, Grok and OpenCode; Cursor and Gemini CLI sessions are not read.
 - Not every menu can be clicked yet; arrow keys always work.
 - Another agent working in your folder (Claude Code, Codex) is not detected; another Owl is.
