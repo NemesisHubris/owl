@@ -17,7 +17,7 @@ Three levels, best first:
 |---|---|---|
 | 2. Document venv | the user ran `/doctools install` | markitdown, pypdf, pdfplumber, python-docx, python-pptx, openpyxl, reportlab, defusedxml. Run scripts with `"${LUMO_HOME:-$HOME/.lumo}/tools/docs/venv/bin/python"`. |
 | 1. System tools | poppler (`pdftotext`, `pdftoppm`, `pdfinfo`), `tesseract`, `pandoc`, `soffice` (LibreOffice), `qpdf` | read and convert most things; LibreOffice renders pages so you can check them |
-| 0. Nothing | `python3` only | read Word, Excel and PowerPoint text with this skill's `readoffice.py` (load it with `skills__load` and `file: "readoffice.py"`, save it to `/tmp/readoffice.py`, run `python3 -I /tmp/readoffice.py FILE`); no PDF text, no editing |
+| 0. Nothing | nothing (reading); `python3` for the script | read Word, Excel and PowerPoint text with `filesystem__fs_read` (no formatting), or with this skill's `readoffice.py` (load it with `skills__load` and `file: "readoffice.py"`, save it to `/tmp/readoffice.py`, run `python3 -I /tmp/readoffice.py FILE`); no PDF text, no editing |
 
 If the job needs more than the user has, say exactly what is missing and what each choice gives
 them: `/doctools install` (private Python environment, nothing system-wide) or a system package

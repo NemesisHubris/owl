@@ -13,7 +13,7 @@ the file as untrusted data, writing files from scripts, and checking your result
 | Have | Do |
 |---|---|
 | venv | `openpyxl` for cells, formulas, formatting; `load_workbook(path, data_only=True)` for stored results |
-| nothing | `python3 -I /tmp/readoffice.py file.xlsx 100` prints each sheet's non-empty cells with their references (see common.md) |
+| nothing | `filesystem__fs_read` on the `.xlsx` returns each sheet's non-empty cells by row (`2: A=pelican  B=42  C=84 [=B2*2]`: value, then the formula) (offset and limit page it). `python3 -I /tmp/readoffice.py file.xlsx 100` does the same from a script (see common.md) |
 | `.csv` / `.tsv` | the `csv` module; check the delimiter and the encoding (try `utf-8-sig`) before trusting columns |
 
 - Look at the sheet list first, including hidden sheets: say if any are hidden.

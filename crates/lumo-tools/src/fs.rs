@@ -188,7 +188,13 @@ fn read(args: &Value, ctx: &ToolContext) -> Result<ToolOutput, String> {
     if meta.len() > MAX_READ_BYTES {
         return Err(format!("file is {} bytes; too large to read", meta.len()));
     }
-    let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+    let mut bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+    // A Word, Excel or PowerPoint file reads as its text.
+    if let Some(office) = crate::office::text(&path.to_string_lossy(), &bytes) {
+        bytes = office
+            .map_err(|e| format!("{}: {e}", relative(&ctx.root, &path)))?
+            .into_bytes();
+    }
     if is_binary(&bytes) {
         return Err(format!(
             "{} looks like a binary file",

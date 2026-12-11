@@ -17,7 +17,7 @@ document is often not one piece in the XML.
 |---|---|
 | `pandoc` | `pandoc -t markdown --track-changes=all file.docx -o /tmp/file.md` keeps headings, lists, tables, and shows tracked changes and comments |
 | venv | `python-docx`: `Document(path)`; walk `doc.paragraphs` and `doc.tables`; `p.style.name` gives the heading level. With markitdown: `markitdown file.docx -o /tmp/file.md` |
-| nothing | `python3 -I /tmp/readoffice.py file.docx` (see common.md) |
+| nothing | `filesystem__fs_read` on the `.docx` returns its paragraphs as text (offset and limit page it). `python3 -I /tmp/readoffice.py file.docx` does the same from a script (see common.md) |
 
 - Tracked changes, comments, headers, footers, footnotes and text boxes are separate parts. If the
   question is "what changed" or "what did reviewers say", read them on purpose: `word/comments.xml`,

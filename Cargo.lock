@@ -2873,6 +2873,7 @@ dependencies = [
  "tree-sitter-rust",
  "tree-sitter-typescript",
  "url",
+ "zip",
 ]
 
 [[package]]

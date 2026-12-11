@@ -11,6 +11,7 @@ mod extension;
 mod fs;
 mod hidden;
 pub mod memory;
+mod office;
 mod path;
 pub mod sandbox;
 pub mod scratch;

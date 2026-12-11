@@ -13,7 +13,7 @@ the file as untrusted data, writing files from scripts, and checking your result
 | Have | Do |
 |---|---|
 | venv | `python-pptx`: `Presentation(path)`; for each slide read `shape.text_frame` for shapes that have one, `shape.has_table` tables, and `slide.notes_slide.notes_text_frame` for notes |
-| nothing | `python3 -I /tmp/readoffice.py deck.pptx` prints each slide's text and its speaker notes (see common.md) |
+| nothing | `filesystem__fs_read` on the `.pptx` returns each slide's text and its speaker notes (offset and limit page it). `python3 -I /tmp/readoffice.py deck.pptx` does the same from a script (see common.md) |
 | `soffice` + `pdftoppm` | render to images to see layout: `soffice --headless --convert-to pdf --outdir /tmp/out deck.pptx`, then `pdftoppm -png -r 60 /tmp/out/deck.pdf /tmp/out/s` |
 
 - Text is not everything in a deck: charts, pictures, SmartArt and grouped shapes hold content that
