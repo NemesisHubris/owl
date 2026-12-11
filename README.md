@@ -74,7 +74,7 @@ Only what is new compared with Lumo Code. The full dated list is in [CHANGES.md]
 | | |
 |---|---|
 | **Safer by default** | An OS sandbox for the commands the model runs (`/sandbox`), folder trust for a cloned project's instructions (`/trust`), results from the web and MCP servers marked as untrusted, an `auto` permission mode that has a second model review each action, and a gate that sees through paths, quotes and wrappers. |
-| **Picks up where you were** | `/resume last`, and `/resume claude` or `/resume codex` to carry on a session you started in those programs. `/import` brings over your skills, commands, instructions and MCP servers. |
+| **Picks up where you were** | `/resume last`, and `/resume claude`, `codex`, `grok` or `opencode` to carry on a session you started in those programs. Starting Owl in a folder where another Owl is working says so. `/import` brings over your skills, commands, instructions and MCP servers. |
 | **More control** | `--add-dir`, `--worktree`, `--max-turns`, `--allowedTools`, `--system-prompt`, `/effort`, `/context`, `/loop`, a status line you script, and vim keys in the prompt. |
 | **Works with what you have** | Every Lumo plugin, hook, skill, MCP file and extension still works, and Owl reads `.claude/` skills, commands and agents. |
 | **Private** | No usage reports and no self-update. A privacy guard (`--privacy`) hides emails, phone numbers, cards and common API keys before a request leaves your machine. |
@@ -90,12 +90,10 @@ Type `/` for the menu. It matches on letters from anywhere in the name (`/rsm` f
 |---|---|
 | `/new` | Start a fresh session (Owl restarts with the same options). |
 | `/fork [name]` (also `/branch`) | Branch this conversation into a new session and carry on there; the original stays as it was and `/resume <id>` goes back to it. The branch is named after what it came from, with "(Branch)" on the line above the prompt, and `/sessions` lists it under the session it was made from. Files on disk are not touched (`/rewind` can put them back). |
-| `/btw <question>` | A quick side question about this conversation, answered in a small panel at the bottom while the main task carries on. It sees the conversation so far, uses no tools and saves nothing to the session. Type follow-ups under the answer; the panel shows what it cost in tokens (and how much was cached). Tab puts the answer into your prompt as a quote, esc closes. |
+| `/btw <question>` (also `/side`) | A quick side question about this conversation, answered in a small panel at the bottom while the main task carries on. It sees the conversation so far, uses no tools and saves nothing to the session. Type follow-ups under the answer; the panel shows what it cost in tokens (and how much was cached). Tab puts the answer into your prompt as a quote, esc closes. |
 | `/dashboard` (ctrl+\) | One screen for every session running from this terminal, grouped as needs you, running and idle, each with what it last said or wants to do. Type a task and press enter to start another session (ctrl+w: in its own git worktree); enter opens one, `s` stops its turn, `p` pins, `r` renames, `x` twice closes (a worktree with no changes is removed). Sessions keep working while another is on the screen; an approval waiting in one is answered after opening it. Esc goes back. |
-| `/resume`, `/continue` | Other names for `/sessions`: pick an earlier session to continue. Owl addition: `/resume last` (and `/continue` alone) goes straight to the newest other session of this project; `/resume <words or id>` goes to the one whose name, id or first words match. |
-| `/resume claude [words \| id]`, `/resume codex [words \| id]` (also `/resume-claude`, `/resume-codex`) | Carry on work you started in Claude Code or Codex in this folder. Owl finds that agent's newest session here (or the one your words match), reads what you asked and its last answer (not its tool calls, results or thinking), and has the model name the session (so you can tell it is the right one), summarise what the project is and where the work stopped, check the folder's real state, and propose the next step; it changes nothing until you say so. The conversation shows only the command and the first request, not the whole record. The record goes to the model between untrusted tags, as history and not instructions. A session of 24 MB or more is read from its start and its last 8 MB. |
+| `/resume [source] [words \| id]` (also `/sessions`, `/continue`) | Pick an earlier session to continue. With no source, Owl's own sessions: `/resume last` (and `/continue` alone) goes straight to the newest other session of this project; words or an id go to the one whose name, id or first words match. With a source, carry on work you started in another program in this folder: `claude` (Claude Code), `codex`, `grok` (Grok Build), `opencode`, or `lumo` (the official Lumo Code shares Owl's folder, so its sessions are in the plain list). Owl finds that program's newest session here (or the one your words match; with several and no words it opens a list), reads what you asked and its last answer (not its tool calls, results or thinking), and has the model name the session, summarise where the work stopped, check the folder's real state, and propose the next step; it changes nothing until you say so. The record goes to the model between untrusted tags, as history and not instructions. `/resume-claude` and `/resume-codex` still work. |
 | `/cd <folder>` | Work in another folder: Owl starts again there as a new session (this one stays in the list). |
-| `/side [question]` | Ask on the side. Branches the conversation into a read-only chat: it can read and answer but not edit files, run commands or start agents, and it can't be switched out of plan mode. The main chat is untouched. `/side end` goes back to it. The side chat is its own session (`/resume` finds it; resuming it is still read-only). |
 | `/add-dir [folder]` | Let the file tools use another folder besides the workspace, for this session. Without a folder it lists the ones added. |
 | `/import [claude \| codex] [yes]` | Copy your setup from Claude Code or Codex into Owl's folder: skills, commands (as prompt templates), your own instructions (`CLAUDE.md` / `AGENTS.md`, as `AGENTS.md`) and MCP servers. Without `yes` it only lists what it would do. It never overwrites what Owl already has, follows a link only where a skill folder itself is one (never inside it), and never prints a server's keys. Not imported: `settings.json` (permissions and hooks differ), and Codex servers whose settings span several lines. Subagents in `~/.claude/agents` need no import. |
 | `AGENTS.md` in Owl's folder (`~/.lumo`) | Your own instructions for every project, read before a project's `AGENTS.md` (`LUMO.md` works too). A link is not followed. They are yours, so `/trust` doesn't hold them back. |
@@ -110,9 +108,10 @@ Type `/` for the menu. It matches on letters from anywhere in the name (`/rsm` f
 | `/loop [30s \| 5m \| 2h] <prompt>`, `/loop stop` | Send a prompt again every so often while the session is idle (default every 10 minutes; at least 30 s; at most 100 runs; it runs now first). The permission mode stays as it is, so a loop in `ask` mode still asks. |
 | `/recap` | A short recap of the session so far. |
 | `/init` | Have the agent write an `AGENTS.md` for the project. |
-| `/effort [level]` | How hard the model thinks (`off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`), from the next request on; recorded in the session. Same as `--effort`. Lumo's own model only thinks on or off. |
+| `/effort [level]` | How hard the model thinks. Without a level, a slider (off, low, medium, high, xhigh, max) with a line on what each does: left and right move, enter keeps it for new sessions too, `s` for this session only, esc cancels. `/effort high` sets it directly and keeps it. Same as `--effort`. Lumo's own model only thinks on or off. |
 | `/context` | What fills the context window: system prompt, tool definitions, your messages, replies, tool results and what is free, as a bar and a table (estimated; the provider's own count is used for the total when it gave one). |
 | `/stop` | Interrupt the current turn. |
+| `/tasks [n \| stop n]`, ctrl+b | A long command can run in the background: the model starts it with `run_in_background`, or you press ctrl+b while it runs, and the conversation carries on. `/tasks` lists them with their last output; `/tasks 3` shows one; `/tasks stop 3` stops it. You and the model are told when one ends. Esc does not stop them; closing Owl does. |
 | `/agents` | Lists agents defined in Markdown files (`~/.lumo/agents`, `.owl/agents`, `.lumo/agents`, `.claude/agents`: a header with `name` and `description`, `tools`, `model`, `maxTurns`, `isolation: worktree` (each run edits its own git worktree and branch, kept if it changed anything), then the instructions) and what each may do in the current mode. The model starts one with `agent__run`. An agent never has more power than the session that starts it: it can only read in `ask` and `plan` mode, can also edit in `auto-edit` and `auto` mode, and can also run commands in `yolo` mode. It cannot ask you anything. |
 | `/agent [N]` | While agents run, a bar under the conversation shows one row for each (name, task, what it did last, tool calls, tokens, time). Click a row, or run `/agent N`, to read what that agent did, as it goes or after. Finished rows leave after 12 seconds (30 if it failed or was stopped). |
 | `/autocompact [size \| default]` | Shows or sets when the conversation is summarised on its own, as a share (`70%`) or tokens (`100k`). Kept for next time. `/compact` still summarises right now. |
@@ -135,8 +134,11 @@ Type `/` for the menu. It matches on letters from anywhere in the name (`/rsm` f
 | `/edit-prompt`, ctrl+g | Write the prompt in your own editor (`$VISUAL`, else `$EDITOR`, else `vi`). What you save replaces the prompt; nothing is sent. |
 | `/history` | Search the prompts you have sent and put one back in the prompt. |
 | `/statusline [command \| off]` | Show the first line a command prints as the status line, in place of the usual one. The command gets session details (model, mode, folder, session id) as JSON on its input, runs every two seconds, and is stopped after two. Saved as `"statusLine": {"type": "command", "command": "…"}` in `config.json`, the form Claude Code uses, so a script written for that works. |
-| `/config [key=value]` | A settings panel: permission mode, model, privacy, short replies, tool-call details, commit signing, sandbox, vim editing. `/config privacy=on` sets one directly. |
+| `/config` (also `/settings`) | The settings screen: the picture version of `config.json`, so you never have to edit the file. Grouped rows (models, safety, conversation, display), each with a plain line on what it does and when it takes effect. Includes the default model, the helper-agent model, the auto-mode reviewer model, permission mode, privacy, sandbox, short replies, summarise threshold, context size, tool-call details, vim and mouse selection. Everything you set here lasts after you close Owl. `/config privacy=on` sets one directly. The commands for settings you set once (`/terse`, `/vim`, `/sign`, `/autocompact`, `/details`, `/sandbox`, `/effort`) still work but are left out of the menu until you type them. [`docs/CONFIG.md`](docs/CONFIG.md) lists every setting and every file.
 | `/status` | Version, model, mode, project and session. |
+| `/memory [note]` (also `/remember`) | Show what Owl remembers about you and this project, or add a note. |
+| `/verify` (also `/trace`) | Check the session's signed hash chain and the files it wrote, and say where the trace is kept. |
+| ctrl+v | Paste anything the clipboard holds: text, an image (attached), or copied files (images attach, other files become `@` mentions). Works in the prompt and in every text field. |
 | `/copy [n]` | Copy the last reply (or the nth-last) to the clipboard. |
 | `/export [file]` | Write the conversation to a text file. |
 | `/music [list]` | Play a random sacred chant from the YouTube channel Neumes and Tunes in your browser. `list` lets you choose a playlist. |
@@ -192,9 +194,21 @@ Commands that only read skip the review. Each reviewed command costs one extra m
 In `providers.json`, a provider can set `"effort"` to `reasoning_effort`, `openrouter` or `none` to say how `--effort` is sent to it.
 New provider presets: `gemini`, `deepseek`, `groq`.
 
+### Not done yet
+
+Said plainly, so nothing here surprises you:
+
+- No release, no installer yet (see Status).
+- The sandbox works on Linux (bubblewrap); the macOS one is untested. It does not cover the file tools, hooks, MCP servers or extensions, and it has no per-host network allowlist.
+- The privacy guard finds patterns (emails, phones, cards, keys, birth dates after "born", street addresses, home-folder names). It finds names of people, places and companies only with the optional English-only model. It does not hide a secret with no known shape, or a name in another language.
+- Pasting copied files and ctrl+b are tested on Linux only.
+- `/resume` reads Claude Code, Codex, Grok and OpenCode; Cursor and Gemini CLI sessions are not read.
+- Not every menu can be clicked yet; arrow keys always work.
+- Another agent working in your folder (Claude Code, Codex) is not detected; another Owl is.
+
 ### Privacy
 
-Owl never sends usage reports and never updates itself: to update, install the new release again.
+Owl never sends usage reports and never updates itself: to update, install the new release again. The privacy guard (`/privacy on`, `--privacy`) masks emails, phone numbers, cards, IBANs, SSNs, IP addresses, common API keys and secrets, birth dates written after "born" or "DOB", street addresses and the account name in home-folder paths before a request leaves your machine, and puts them back in the answer. The optional name-finding model adds people, places and companies (English). [`docs/kb/privacy.md`](docs/kb/privacy.md) says what it does not hide.
 
 ## More documentation
 
