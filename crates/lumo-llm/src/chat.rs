@@ -436,6 +436,13 @@ impl ChatCompletions {
             .map_err(|e| LlmError::Network(e.to_string()))?;
         let status = resp.status();
         if !status.is_success() {
+            // Owl: how long the service asked to wait, in seconds, for a message that says so.
+            let wait = resp
+                .headers()
+                .get(reqwest::header::RETRY_AFTER)
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| v.trim().parse::<u64>().ok())
+                .filter(|s| *s > 0);
             let body = resp.text().await.unwrap_or_default();
             let body = error_message(&body).unwrap_or(body);
             // A model that has no thinking setting answers the field with a 400 (OpenAI does for
@@ -461,7 +468,10 @@ impl ChatCompletions {
                 return Box::pin(self.run(request, tx)).await;
             }
             return Err(if status.as_u16() == 429 {
-                LlmError::RateLimited(body)
+                LlmError::RateLimited(match wait {
+                    Some(s) => format!("{body} (the service asks to wait {})", wait_text(s)),
+                    None => body,
+                })
             } else {
                 LlmError::Http {
                     status: status.as_u16(),
@@ -735,6 +745,15 @@ impl StreamState {
             reason,
             tool_calls: calls,
         }
+    }
+}
+
+/// A wait in seconds, in words: `45 seconds`, `5 minutes`, `2 hours`.
+fn wait_text(secs: u64) -> String {
+    match secs {
+        0..=119 => format!("{secs} seconds"),
+        120..=7199 => format!("{} minutes", secs.div_ceil(60)),
+        _ => format!("{} hours", secs.div_ceil(3600)),
     }
 }
 
@@ -1144,5 +1163,17 @@ mod tests {
                 .to_string()
                 .contains("thought")
         );
+    }
+}
+
+#[cfg(test)]
+mod wait_tests {
+    use super::wait_text;
+
+    #[test]
+    fn a_wait_is_said_in_the_biggest_sensible_unit() {
+        assert_eq!(wait_text(45), "45 seconds");
+        assert_eq!(wait_text(300), "5 minutes");
+        assert_eq!(wait_text(7200), "2 hours");
     }
 }
