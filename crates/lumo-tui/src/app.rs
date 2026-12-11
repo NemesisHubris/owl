@@ -4280,6 +4280,7 @@ impl App {
                 self.splash_notes.clear();
             }
             "/exit" | "/quit" => self.exit = Some(crate::Exit::Quit),
+            "/memory" if !arg.is_empty() => self.remember(arg),
             "/memory" => self.show_memory(),
             "/remember" if arg.is_empty() => self.error("usage: /remember <note>"),
             "/remember" => self.remember(arg),
@@ -5660,6 +5661,10 @@ impl App {
                         Span::styled(format!("  {label}"), theme::muted()),
                     ]));
                 }
+                lines.push(Line::styled(
+                    format!("  trace: {}", info.path.display()),
+                    theme::muted(),
+                ));
                 self.commit(Kind::Other, lines);
             }
             Err(e) => self.error(&e.to_string()),

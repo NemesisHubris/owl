@@ -193,14 +193,12 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
         "",
         "verify the signed hash chain and written files",
     ),
-    ("/trace", "", "show where this session's trace is stored"),
     // What Lumo knows and can use.
     (
         "/memory",
-        "",
-        "show what Lumo remembers about you and this project",
+        "[note]",
+        "show what Lumo remembers about you and this project, or add a note to remember",
     ),
-    ("/remember", "<note>", "add a note to this project's memory"),
     ("/skills", "", "skills and prompt templates Lumo can use"),
     ("/hooks", "", "the hooks that run on events"),
     ("/extensions", "", "extensions and the tools they add"),
@@ -213,7 +211,7 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     (
         "/mcp",
         "[add] [name]",
-        "MCP servers: connect Slack, Atlassian, Proton Mail, GitHub… or your own",
+        "MCP servers: see what is connected, add your own by URL or command",
     ),
     (
         "/details",
@@ -661,6 +659,8 @@ pub const ALIASES: &[(&str, &str)] = &[
     ("/info", "/status"),
     ("/session-info", "/status"),
     ("/settings", "/config"),
+    ("/remember", "/memory"),
+    ("/trace", "/verify"),
 ];
 
 /// Commands, in `ordered` order, that start with `prefix`. All of them: the menu windows them to
