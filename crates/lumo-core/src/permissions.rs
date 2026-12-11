@@ -475,6 +475,10 @@ impl Rules {
         {
             return Decision::Confirm(why.to_string());
         }
+        // The user's settings: asked about each time, with no "always allow".
+        if mode != Mode::Yolo && tool == "config__set" {
+            return Decision::Confirm("this changes your Owl settings".to_string());
+        }
         if Self::find(&self.ask, tool, subject).is_some() {
             return Decision::Ask;
         }
@@ -1044,6 +1048,18 @@ mod tests {
             assert_eq!(
                 rules.decide(mode, Effect::Write, "memory__remember", "uses tabs", &none),
                 Decision::Ask
+            );
+            // A change to the user's settings is asked about in every mode but yolo.
+            assert_eq!(
+                rules.decide(
+                    mode,
+                    Effect::Execute,
+                    "config__set",
+                    "set effort to low",
+                    &none
+                ),
+                Decision::Confirm("this changes your Owl settings".to_string()),
+                "{mode:?}"
             );
         }
         // Yolo is the user's word not to be asked; a rule that names the call counts too.

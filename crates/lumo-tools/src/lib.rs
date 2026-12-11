@@ -367,6 +367,7 @@ impl Registry {
         r.register(Arc::new(BashOutput { outputs }));
         r.register(Arc::new(background::TaskOutput));
         r.register(Arc::new(background::TaskStop));
+        r.register(Arc::new(config::ConfigSet));
         r.register(Arc::new(WebFetch::default()));
         r
     }

@@ -148,11 +148,12 @@ pub struct SessionEnded {
 
 /// Lumo Code's own tools, whose names are fixed in the code and so safe to report as they are.
 /// A test in lumo-cli checks every built-in tool is here.
-pub const BUILTIN_TOOLS: [&str; 20] = [
+pub const BUILTIN_TOOLS: [&str; 21] = [
     "agent__explore",
     "bash__output",
     "bash__task_output",
     "bash__task_stop",
+    "config__set",
     "bash__run",
     "filesystem__fs_edit",
     "filesystem__fs_read",
