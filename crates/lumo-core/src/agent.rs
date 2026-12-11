@@ -817,6 +817,27 @@ impl Agent {
                 self.steers.push_back(Input { text, images });
                 Flow::Continue
             }
+            Some(Control::Unqueue) => {
+                // Only text: a message with images stays where it is.
+                let take = |q: &mut VecDeque<Input>| {
+                    q.back()
+                        .is_some_and(|i| i.images.is_empty())
+                        .then(|| q.pop_back())
+                        .flatten()
+                };
+                if let Some(i) = take(&mut self.followups) {
+                    self.emit(Event::Unqueued {
+                        text: i.text,
+                        steer: false,
+                    });
+                } else if let Some(i) = take(&mut self.steers) {
+                    self.emit(Event::Unqueued {
+                        text: i.text,
+                        steer: true,
+                    });
+                }
+                Flow::Continue
+            }
             Some(Control::Send { text, images } | Control::Queue { text, images }) => {
                 self.emit(Event::Queued {
                     text: text.clone(),
@@ -1196,7 +1217,7 @@ impl Agent {
                         continue;
                     }
                     // Nothing is running between turns, so there is nothing to move.
-                    Some(Control::Background) => continue,
+                    Some(Control::Background | Control::Unqueue) => continue,
                     Some(Control::RewindList) => {
                         self.rewind_list();
                         continue;
@@ -4546,6 +4567,75 @@ mod tests {
             assert!(output.content.contains(said), "{}", output.content);
             assert_eq!(changed, mode_after);
         }
+    }
+
+    #[tokio::test]
+    async fn a_waiting_message_can_be_taken_back_newest_first() {
+        let _home = lumo_tools::testing::test_home();
+        let root = tempfile::tempdir().unwrap();
+        let mut h = spawn(
+            AgentConfig {
+                rate_limit_retries: 0,
+                root: root.path().to_path_buf(),
+                provider: Arc::new(MockProvider::instant()),
+                model: "mock".into(),
+                registry: Registry::builtin(),
+                mode: Mode::Ask,
+                system_prompt: "sys".into(),
+                reasoning: false,
+                server_tools: vec![],
+                hooks: Default::default(),
+                permissions: crate::Rules::new(),
+                harness: "lumo".into(),
+                terse: false,
+                reload: None,
+                budget: None,
+            },
+            None,
+        )
+        .unwrap();
+        collect_until_idle(&mut h).await;
+        // A turn waiting for approval is a running turn.
+        h.controls
+            .send(Control::send(r#"!tool bash__run {"command":"echo hi"}"#))
+            .unwrap();
+        loop {
+            if matches!(h.events.recv().await.unwrap(), Event::ToolPending { .. }) {
+                break;
+            }
+        }
+        for text in ["first", "second"] {
+            h.controls
+                .send(Control::Queue {
+                    text: text.into(),
+                    images: vec![],
+                })
+                .unwrap();
+        }
+        h.controls
+            .send(Control::Steer {
+                text: "steer".into(),
+                images: vec![],
+            })
+            .unwrap();
+        h.controls.send(Control::Unqueue).unwrap();
+        h.controls.send(Control::Unqueue).unwrap();
+        h.controls.send(Control::Unqueue).unwrap();
+        let mut back = Vec::new();
+        while back.len() < 3 {
+            if let Event::Unqueued { text, steer } = h.events.recv().await.unwrap() {
+                back.push((text, steer));
+            }
+        }
+        // Queued messages first (newest first), then the steer.
+        assert_eq!(
+            back,
+            [
+                ("second".to_string(), false),
+                ("first".to_string(), false),
+                ("steer".to_string(), true)
+            ]
+        );
     }
 
     #[tokio::test]

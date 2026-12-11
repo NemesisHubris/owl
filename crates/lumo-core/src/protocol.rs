@@ -124,6 +124,9 @@ pub enum Control {
     },
     /// Move the command that is running to the background (ctrl+b); the turn goes on.
     Background,
+    /// Take back the newest message typed while a turn runs (a queued one, else a steer) that
+    /// hasn't been taken yet; answered with [`Event::Unqueued`]. Owl addition.
+    Unqueue,
     Interrupt,
     /// Shell mode (`!command`): run a command the user typed, without asking, and send its
     /// output with their next message. Only between turns.
@@ -403,6 +406,13 @@ pub enum Event {
     /// A message typed while a turn runs: a steer joins the current turn before its next model
     /// call, otherwise it runs as its own turn once this one ends.
     Queued {
+        text: String,
+        #[serde(default)]
+        steer: bool,
+    },
+    /// A message typed while a turn runs was taken back ([`Control::Unqueue`]); its text is
+    /// returned for the user to edit. Owl addition.
+    Unqueued {
         text: String,
         #[serde(default)]
         steer: bool,

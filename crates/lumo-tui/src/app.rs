@@ -2603,6 +2603,20 @@ impl App {
                 self.commit(Kind::Other, Self::user_block(&shown, steer));
             }
             Event::Queued { text, steer } => self.queued.push((text, steer)),
+            Event::Unqueued { text, steer } => {
+                if let Some(i) = self
+                    .queued
+                    .iter()
+                    .rposition(|(q, s)| *q == text && *s == steer)
+                {
+                    self.queued.remove(i);
+                }
+                if self.editor.is_empty() {
+                    self.editor.insert_str(&text);
+                } else {
+                    self.note(format!("took back: {text}"));
+                }
+            }
             Event::AssistantStart => {
                 self.reply.clear();
                 self.streaming.clear();
@@ -4129,6 +4143,16 @@ impl App {
                     && self.backspace_placeholder() => {}
             // alt+↑ ↓ is history wherever the cursor sits, and works with the menu open; plain
             // ↑ ↓ move between the prompt's rows as drawn first, and only then recall.
+            // Owl: ↑ on an empty prompt while working takes back the newest waiting message.
+            KeyCode::Up
+                if !alt
+                    && !ctrl
+                    && self.running
+                    && self.editor.is_empty()
+                    && !self.queued.is_empty() =>
+            {
+                self.send(Control::Unqueue);
+            }
             KeyCode::Up if alt => self.editor.history_prev(),
             KeyCode::Down if alt => self.editor.history_next(),
             KeyCode::Up
@@ -4382,6 +4406,10 @@ impl App {
                     (
                         "alt+enter",
                         "while working: queue a follow-up for after this turn",
+                    ),
+                    (
+                        "↑ (empty prompt, working)",
+                        "take back the newest waiting message to edit it",
                     ),
                     ("shift+enter, ctrl+j, \\⏎", "new line"),
                     (

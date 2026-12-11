@@ -1152,6 +1152,25 @@ fn pending_messages_say_whether_they_steer_or_queue() {
 }
 
 #[test]
+fn up_on_an_empty_prompt_takes_back_the_newest_waiting_message() {
+    let mut t = Term::new(80, 20);
+    t.event(Event::AssistantStart);
+    t.event(Event::Queued {
+        text: "then update the README".into(),
+        steer: false,
+    });
+    t.key(KeyCode::Up, KeyModifiers::NONE);
+    assert!(matches!(t.controls.try_recv(), Ok(Control::Unqueue)));
+    t.event(Event::Unqueued {
+        text: "then update the README".into(),
+        steer: false,
+    });
+    let screen = t.text();
+    assert!(!screen.contains("↳ queued"), "{screen}");
+    assert!(screen.contains("then update the README"), "{screen}");
+}
+
+#[test]
 fn a_resumed_session_shows_each_run_of_tool_calls_as_one_line() {
     let mut t = Term::new(100, 20);
     let tool = |name: &str, title: &str, files: &[&str]| Event::HistoryTool {

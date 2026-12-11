@@ -271,3 +271,4 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - The approval box has a `t` key, "no, and say why": what is typed (enter sends, esc goes back) is sent to the model with the refusal (`app.rs`).
 - `?` on an empty prompt opens the help screen (listed in its keys); two of Proton's approval-box snapshots now show the new `t` key (`snapshots/*.snap`).
 - Plan mode ends with a choice: new tool `plan__exit` (engine-handled like `user__ask`, offered only where someone can answer, never to subagents). When the plan is ready the user picks to start with auto-edit, start with asking before each change, or keep planning; a yes switches the mode (`ask.rs`, `agent.rs`, `setup.rs`).
+- ↑ on an empty prompt while Owl works takes back the newest message waiting to be sent (queued ones first, then steering ones) and puts it in the prompt to edit. New `Control::Unqueue` and `Event::Unqueued`; a message with images stays where it is.
