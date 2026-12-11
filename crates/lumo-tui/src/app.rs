@@ -2620,20 +2620,25 @@ impl App {
                 } else {
                     "cleared old tool results".to_string()
                 };
-                let mut spans = vec![
-                    Span::styled("✻ ", theme::accent()),
-                    Span::styled("Compacted", theme::bold()),
+                // A rule across the screen marks the point: what is above it, the model now sees
+                // only as the summary.
+                let title = format!(
+                    " ✻ conversation compacted · ~{} → ~{} tokens ",
+                    tokens(tokens_before),
+                    tokens(tokens_after)
+                );
+                let width = self.size.map_or(80, |(w, _)| w);
+                let side = width.saturating_sub(title.chars().count()) / 2;
+                let divider = Line::from(vec![
+                    Span::styled("─".repeat(side), theme::muted()),
+                    Span::styled(title.clone(), theme::accent().add_modifier(Modifier::BOLD)),
                     Span::styled(
-                        format!(
-                            " · {what} · ~{} → ~{} tokens · {why}",
-                            tokens(tokens_before),
-                            tokens(tokens_after)
-                        ),
+                        "─".repeat(width.saturating_sub(side + title.chars().count())),
                         theme::muted(),
                     ),
-                ];
-                let line = Line::from(spans.clone());
-                let mut full = vec![line.clone()];
+                ]);
+                let mut spans = vec![Span::styled(format!("  {what} · {why}"), theme::muted())];
+                let mut full = vec![divider.clone(), Line::from(spans.clone())];
                 if let Some(s) = summary {
                     spans.push(Span::styled(" · ctrl+o shows the summary", theme::muted()));
                     full.extend(
@@ -2642,7 +2647,7 @@ impl App {
                             .map(|l| Line::styled(format!("  {l}"), theme::muted())),
                     );
                 }
-                self.commit_as(Kind::Other, vec![Line::from(spans)], full);
+                self.commit_as(Kind::Other, vec![divider, Line::from(spans)], full);
             }
             Event::Trace {
                 entries,
@@ -6047,7 +6052,18 @@ impl App {
                 Span::styled(format!("{spin} "), theme::accent()),
                 Span::styled(
                     if self.compacting {
-                        "Tidying up the conversation".to_string()
+                        // A short bar sweeps along while the summary is written.
+                        let frame = self
+                            .turn_started
+                            .map_or(0, |t| (t.elapsed().as_millis() / 90) as usize);
+                        let at = frame % 18;
+                        let bar: String = (0..12)
+                            .map(|i| {
+                                let d = (i + 18 - at) % 18;
+                                if d < 3 { '▰' } else { '▱' }
+                            })
+                            .collect();
+                        format!("Tidying up the conversation {bar}")
                     } else {
                         self.activity()
                             .unwrap_or_else(|| self.working_phrase().to_string())
