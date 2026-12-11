@@ -32,6 +32,7 @@ pub mod session;
 pub mod shell;
 pub mod subagent;
 pub mod trust;
+pub mod untrusted;
 pub mod vet;
 pub mod worktree;
 

@@ -2582,6 +2582,14 @@ impl Agent {
         if out.is_error {
             out.content = error_for_model(&out.content);
         }
+        // Owl: what came from outside is marked off from Lumo Code's own notes that follow it.
+        if !out.is_error && !interrupted {
+            let fetched = view.name == "bash__run" && crate::exposure::fetches(&view.title);
+            if tool.external() || fetched || out.untrusted.is_some() {
+                let from = out.untrusted.clone().unwrap_or_else(|| view.name.clone());
+                out.content = crate::untrusted::wrap(&out.content, &from);
+            }
+        }
         if !interrupted {
             if let Some(n) = self
                 .repeats
@@ -2648,9 +2656,12 @@ impl Agent {
         }
         out.content
             .push_str(&key_notes(&repaired, &decoded, &unknown, out.is_error));
+        // The screen shows the content without the tags the model got.
+        let mut shown = out.clone();
+        shown.content = crate::untrusted::unwrap(&shown.content);
         self.emit(Event::ToolFinished {
             call: view.clone(),
-            output: out.clone(),
+            output: shown,
             duration_ms: ms,
         });
         self.tool_result(&view, &out, ms);
@@ -5423,6 +5434,29 @@ mod tests {
             1,
             "the page's own is defused: {}",
             output.content
+        );
+        // The screen gets the page as it is; the model (and the trace it is replayed from) gets
+        // it between tags with a random id, with Lumo Code's note after the block, not inside.
+        assert!(!output.content.contains("<untrusted"), "{}", output.content);
+        h.controls.send(Control::Shutdown).unwrap();
+        while h.events.recv().await.is_some() {}
+        h.task.await.unwrap();
+        let path = crate::session::list(root.path())[0].path.clone();
+        let (_, entries) = Session::open(&path).unwrap();
+        let sent = entries
+            .iter()
+            .find(|e| e.kind == "tool_result")
+            .and_then(|e| e.body["content"].as_str().map(String::from))
+            .unwrap();
+        assert!(sent.starts_with("<untrusted id=\""), "{sent}");
+        let close = sent.find("</untrusted id=\"").unwrap();
+        assert!(sent[close..].contains("[Lumo Code note"), "{sent}");
+        assert!(!sent[..close].contains("[Lumo Code note"), "{sent}");
+        assert_eq!(
+            crate::untrusted::unwrap(&sent)
+                .matches("<untrusted")
+                .count(),
+            0
         );
     }
 

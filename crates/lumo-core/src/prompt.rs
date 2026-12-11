@@ -121,7 +121,12 @@ pub fn render(
         ("{{context}}", &context),
         (
             "{{notes}}",
-            &format!("{}{}", crate::notes::PROMPT, crate::pasted::PROMPT),
+            &format!(
+                "{}{}{}",
+                crate::notes::PROMPT,
+                crate::pasted::PROMPT,
+                crate::untrusted::PROMPT
+            ),
         ),
     ] {
         if p.contains(key) {
