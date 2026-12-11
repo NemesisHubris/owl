@@ -11,6 +11,7 @@ mod extension;
 mod fs;
 mod hidden;
 pub mod memory;
+mod notebook;
 mod office;
 mod path;
 pub mod sandbox;
@@ -53,6 +54,7 @@ pub use hidden::{
     strip_smuggled,
 };
 pub use memory::Remember;
+pub use notebook::NotebookEdit;
 pub use path::{
     add_dir, auto_executed, build_runner, extra_dirs, read_inside, resolve, resolve_or_scratch,
     resolve_write, scratch_dirs, write_nofollow,
@@ -361,6 +363,7 @@ impl Registry {
         r.register(Arc::new(FsSearch));
         r.register(Arc::new(FsWrite));
         r.register(Arc::new(FsEdit));
+        r.register(Arc::new(notebook::NotebookEdit));
         let outputs = Arc::new(OutputStore::default());
         r.register(Arc::new(BashRun {
             outputs: Some(outputs.clone()),

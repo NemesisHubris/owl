@@ -64,7 +64,9 @@ pub fn surface() -> Color {
 pub fn tool_color(name: &str) -> Color {
     match name {
         "filesystem__fs_read" => rgb(0x89b4fa),
-        "filesystem__fs_write" | "filesystem__fs_edit" => rgb(0xfab387),
+        "filesystem__fs_write" | "filesystem__fs_edit" | "filesystem__notebook_edit" => {
+            rgb(0xfab387)
+        }
         "filesystem__fs_search" => rgb(0xcba6f7),
         "bash__run" | "user__shell" => rgb(0xf9e2af),
         "web__fetch" => rgb(0x94e2d5),
@@ -149,6 +151,7 @@ pub fn tool_label(name: &str) -> Cow<'static, str> {
         "agent__explore" => "Explore".into(),
         "user__ask" => "Asked".into(),
         "todo__write" => "Tasks".into(),
+        "filesystem__notebook_edit" => "Notebook".into(),
         // An MCP server's tool, `mcp-<server>__<tool>`: "grafana·list_rules".
         other if other.starts_with("mcp-") && other.contains("__") => {
             other["mcp-".len()..].replacen("__", "·", 1).into()

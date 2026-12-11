@@ -121,7 +121,9 @@ impl Guard {
     pub fn check(&self, tool: &str, subject: &str) -> Option<&'static str> {
         match tool {
             "bash__run" => self.command(subject),
-            "filesystem__fs_write" | "filesystem__fs_edit" => self.path(subject),
+            "filesystem__fs_write" | "filesystem__fs_edit" | "filesystem__notebook_edit" => {
+                self.path(subject)
+            }
             _ => None,
         }
     }

@@ -189,6 +189,12 @@ fn read(args: &Value, ctx: &ToolContext) -> Result<ToolOutput, String> {
         return Err(format!("file is {} bytes; too large to read", meta.len()));
     }
     let mut bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+    // A notebook reads as its cells.
+    if let Some(nb) = crate::notebook::text(&path.to_string_lossy(), &bytes) {
+        bytes = nb
+            .map_err(|e| format!("{}: {e}", relative(&ctx.root, &path)))?
+            .into_bytes();
+    }
     // A Word, Excel or PowerPoint file reads as its text.
     if let Some(office) = crate::office::text(&path.to_string_lossy(), &bytes) {
         bytes = office
@@ -264,7 +270,7 @@ pub struct FsWrite;
 /// messages there, and every such write needs approving; git takes the message on stdin.
 /// Why a write or edit of `path` won't run: it leaves the workspace and scratch directories
 /// (following symlinks, dangling ones included), or it's in `.git/`. Checked before asking.
-fn refuse_path(args: &Value, ctx: &ToolContext) -> Option<String> {
+pub(crate) fn refuse_path(args: &Value, ctx: &ToolContext) -> Option<String> {
     let path = match resolve_write(&ctx.root, str_arg(args, "path").ok()?) {
         Ok(p) => p,
         Err(e) => return Some(e),

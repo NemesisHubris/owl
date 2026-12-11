@@ -264,6 +264,7 @@ fn aliases(entry: &str) -> &'static [&'static str] {
         "read" | "notebookread" => &["filesystem__fs_read"],
         "grep" | "glob" | "ls" | "search" => &["filesystem__fs_search"],
         "edit" | "multiedit" => &["filesystem__fs_edit"],
+        "notebookedit" => &["filesystem__notebook_edit"],
         "write" => &["filesystem__fs_write"],
         "bash" | "powershell" => &[
             "bash__run",
@@ -300,6 +301,7 @@ pub fn rule_from_claude(rule: &str) -> Vec<String> {
         "read" | "notebookread" => vec!["filesystem__fs_read".into()],
         "grep" | "glob" | "ls" | "search" => vec!["filesystem__fs_search".into()],
         "edit" | "multiedit" => vec!["filesystem__fs_edit".into()],
+        "notebookedit" => vec!["filesystem__notebook_edit".into()],
         "write" => vec!["filesystem__fs_write".into()],
         "webfetch" => vec!["web__fetch".into()],
         "skill" => vec!["skills__load".into()],
