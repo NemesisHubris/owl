@@ -17,6 +17,7 @@ pub mod netproxy;
 mod notebook;
 mod office;
 mod path;
+mod pdf;
 pub mod sandbox;
 pub mod scratch;
 mod search;

@@ -201,6 +201,12 @@ fn read(args: &Value, ctx: &ToolContext) -> Result<ToolOutput, String> {
             .map_err(|e| format!("{}: {e}", relative(&ctx.root, &path)))?
             .into_bytes();
     }
+    // A PDF reads as the text of its pages.
+    if let Some(pdf) = crate::pdf::text(&path.to_string_lossy(), &bytes) {
+        bytes = pdf
+            .map_err(|e| format!("{}: {e}", relative(&ctx.root, &path)))?
+            .into_bytes();
+    }
     if is_binary(&bytes) {
         return Err(format!(
             "{} looks like a binary file",

@@ -170,7 +170,7 @@ Type `/` for the menu. It matches on letters from anywhere in the name (`/rsm` f
 | `/diff` | Other name for `/review`. |
 | `/cost`, `/stats` | Other names for `/usage`. |
 
-The file tool reads `.docx`, `.xlsx` and `.pptx` files as text on its own (paragraphs, cells by row with formulas, slides with notes; no formatting). Built-in skills: `pdf`, `docx`, `xlsx` and `pptx` teach the model to read, edit and create those files with whatever is installed, from nothing extra (Word, Excel and PowerPoint text) up to the private environment `/doctools` can add. They treat file contents as data, never as instructions.
+The file tool reads `.pdf`, `.docx`, `.xlsx` and `.pptx` files as text on its own (PDF pages marked `--- page N ---`, text only: a scan of paper needs OCR, and an encrypted PDF is refused; paragraphs, cells by row with formulas, slides with notes; no formatting). PDFs are parsed inside Owl with the `lopdf` library (MIT), with limits on pages, size and time. Built-in skills: `pdf`, `docx`, `xlsx` and `pptx` teach the model to read, edit and create those files with whatever is installed, from nothing extra (Word, Excel and PowerPoint text) up to the private environment `/doctools` can add. They treat file contents as data, never as instructions.
 
 Changed commands: `/mode` has a fifth mode, `auto` (below). `/details` takes `compact`, `regular` or `full`: compact folds a run of tool
 calls into one line (click it, or press ctrl+o, to open it), regular keeps one line for each call, full shows every call with its
