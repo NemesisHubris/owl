@@ -58,6 +58,8 @@ pub enum Area {
     Memory,
     Mcp,
     Trust,
+    /// The programs and system features Owl relies on (git, the sandbox).
+    Setup,
     Other,
 }
 
@@ -70,6 +72,7 @@ impl Area {
             Area::Memory => "Memory",
             Area::Mcp => "MCP servers",
             Area::Trust => "Trust",
+            Area::Setup => "Setup",
             Area::Other => "Other",
         }
     }
@@ -167,7 +170,51 @@ pub fn vet(root: &Path, cx: &Context, commands: &[String]) -> Report {
     let now = SystemTime::now();
     let since = now - Duration::from_secs(WINDOW_DAYS * 24 * 3600);
     let usage = usage(root, since);
-    vet_with(root, &crate::lumo_home(), cx, commands, &usage, since)
+    let mut r = vet_with(root, &crate::lumo_home(), cx, commands, &usage, since);
+    setup(&mut r);
+    r.findings.sort_by_key(|f| (f.area, f.level));
+    r
+}
+
+/// The programs and system features Owl relies on: git, and the sandbox when it is turned on.
+fn setup(r: &mut Report) {
+    let mut checks = Vec::new();
+    let git = std::process::Command::new("git")
+        .arg("--version")
+        .output()
+        .is_ok_and(|o| o.status.success());
+    checks.push(if git { "git found" } else { "git missing" });
+    if !git {
+        r.findings.push(Finding {
+            level: Level::Warning,
+            area: Area::Setup,
+            message: "git isn't installed or isn't on the PATH".into(),
+            fix: "install git: plugins from a git address, worktrees for agents and the git helpers need it".into(),
+            path: None,
+        });
+    }
+    if lumo_tools::sandbox::settings().enabled {
+        match lumo_tools::sandbox::available() {
+            Ok(how) => checks.push(if how == "seatbelt" {
+                "sandbox on (seatbelt)"
+            } else {
+                "sandbox on (bubblewrap)"
+            }),
+            Err(why) => {
+                checks.push("sandbox on, can't start");
+                r.findings.push(Finding {
+                    level: Level::Problem,
+                    area: Area::Setup,
+                    message: format!("the sandbox is on but can't start: {why}"),
+                    fix: "install what it names, or turn it off with /sandbox off; until then no command runs".into(),
+                    path: None,
+                });
+            }
+        }
+    } else {
+        checks.push("sandbox off");
+    }
+    r.checked.push((Area::Setup, checks.join(" · ")));
 }
 
 fn vet_with(
