@@ -103,6 +103,11 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ),
     ("/fork", "", "branch this conversation into a new session"),
     (
+        "/sandbox",
+        "[on | off | network on | network off]",
+        "run the model's commands in an OS sandbox: project writable, rest read-only, no network",
+    ),
+    (
         "/side",
         "[question | end]",
         "ask on the side: a read-only branch that changes nothing; end goes back",

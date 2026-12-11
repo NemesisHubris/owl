@@ -131,3 +131,8 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 ## 2026-12-10: `OWL_CODE=1`
 
 - Hooks, MCP servers, extensions, the bash tool and mods now get `OWL_CODE=1` next to `LUMO_CODE=1` (which stays, so plugins written for Lumo Code keep working).
+
+## 2026-12-10: the OS sandbox
+
+- `lumo-tools/src/sandbox.rs` (new), used by `bash__run`: with `"sandbox": {"enabled": true}` in `$LUMO_HOME/config.json` (or `/sandbox on`), every command the model runs starts inside bubblewrap (Linux) or Seatbelt (`sandbox-exec`, macOS; written but not tested on a Mac). The disk is read-only except the project folder and the session's scratch folder (and any `writable` folders the user lists); `.git`, `.owl`, `.lumo`, `.claude` and `.mcp.json` in the project stay read-only; `~/.ssh`, `~/.gnupg`, `~/.aws`, Owl's own home and other secret folders are empty; there is no network unless `network` is on; processes outside can't be seen (Linux). It fails closed: if the sandbox can't start, the command is not run. Settings are read from the user's config only, never from the project, on every command, so agents started by the session inherit them. `/sandbox [on | off | network on | network off | status]` and a row in `/settings`; the status line shows "sandbox".
+- Not covered: the file tools (they have their own path checks), hooks, MCP servers, extensions and mods; there is no per-host network allowlist (all on or all off).

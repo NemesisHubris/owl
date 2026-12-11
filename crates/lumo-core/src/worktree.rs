@@ -58,7 +58,7 @@ impl Outcome {
                     tree.branch
                 );
                 if !changes.is_empty() {
-                    s.push_str("\n");
+                    s.push('\n');
                     s.push_str(changes);
                 }
                 s.push_str(&format!(

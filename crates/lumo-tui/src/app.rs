@@ -261,6 +261,8 @@ pub struct App {
     agents: Vec<AgentRow>,
     /// In a side chat (`/side`): the session it branched from.
     side: Option<String>,
+    /// Commands the model runs are inside the OS sandbox (`/sandbox`).
+    sandbox: bool,
     pending: Option<(ToolCallView, Option<Detail>)>,
     /// The model's questions, while they wait for answers.
     asking: Option<crate::ask::Asking>,
@@ -503,6 +505,7 @@ impl App {
             active: Vec::new(),
             agents: Vec::new(),
             side: None,
+            sandbox: lumo_tools::sandbox::settings().enabled,
             pending: None,
             asking: None,
             asked: None,
@@ -3658,6 +3661,7 @@ impl App {
             "/verify" => self.verify(),
             "/fork" => self.send(Control::Fork { rewind: None }),
             "/side" => self.side_command(arg),
+            "/sandbox" => self.sandbox_command(arg),
             "/rewind" => match if arg.is_empty() {
                 Ok(1)
             } else {
@@ -5265,6 +5269,10 @@ impl App {
             sep(),
             Span::styled(self.mode.as_str().to_string(), mode_style),
         ];
+        if self.sandbox {
+            left.push(sep());
+            left.push(Span::styled("sandbox", Style::default().fg(theme::ok())));
+        }
         if self.side.is_some() {
             left.push(sep());
             left.push(Span::styled("side chat", theme::accent()));

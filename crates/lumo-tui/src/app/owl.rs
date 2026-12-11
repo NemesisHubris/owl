@@ -580,6 +580,15 @@ impl App {
             start: 0,
             notes: vec![],
         });
+        rows.push(Setting {
+            command: "sandbox",
+            label: "Sandbox",
+            hint: "run the model's commands with the disk read-only (except the project) and no network",
+            values: flip(),
+            at: onoff(lumo_tools::sandbox::settings().enabled),
+            start: 0,
+            notes: vec![],
+        });
         self.settings = Some(Settings::new(rows));
     }
 
@@ -673,6 +682,96 @@ impl App {
                 }
             }
         }
+    }
+
+    /// `/sandbox [on | off | network on | network off | status]`: run the commands the model
+    /// starts inside the operating system's sandbox (see `lumo_tools::sandbox`).
+    pub(super) fn sandbox_command(&mut self, arg: &str) {
+        use lumo_tools::sandbox;
+        let words: Vec<&str> = arg.split_whitespace().collect();
+        let result = match words.as_slice() {
+            [] | ["status"] => return self.sandbox_status(),
+            ["on"] => match sandbox::available() {
+                Ok(_) => sandbox::set(Some(true), None),
+                Err(why) => {
+                    return self.error(&format!(
+                        "the sandbox stays off: {why}. Turning it on without it working would run commands unprotected."
+                    ));
+                }
+            },
+            ["off"] => sandbox::set(Some(false), None),
+            ["network", "on"] => sandbox::set(None, Some(true)),
+            ["network", "off"] => sandbox::set(None, Some(false)),
+            _ => {
+                return self
+                    .error("usage: /sandbox [on | off | network on | network off | status]");
+            }
+        };
+        match result {
+            Ok(()) => {
+                self.sandbox = sandbox::settings().enabled;
+                self.sandbox_status();
+            }
+            Err(e) => self.error(&format!("can't change /sandbox: {e}")),
+        }
+    }
+
+    fn sandbox_status(&mut self) {
+        use lumo_tools::sandbox;
+        let s = sandbox::settings();
+        let how = sandbox::available();
+        let mut lines = vec![Line::styled("Sandbox", theme::bold())];
+        let row = |k: &str, v: String| {
+            Line::from(vec![
+                Span::styled(format!("  {k:<13}"), theme::muted()),
+                Span::raw(sanitize(&v)),
+            ])
+        };
+        lines.push(row(
+            "commands",
+            if s.enabled {
+                "run inside the sandbox"
+            } else {
+                "run as you: no sandbox (/sandbox on)"
+            }
+            .into(),
+        ));
+        lines.push(row(
+            "system",
+            match &how {
+                Ok(name) => format!("{name} works here"),
+                Err(why) => format!("not usable: {why}"),
+            },
+        ));
+        lines.push(row(
+            "network",
+            if s.network {
+                "allowed (/sandbox network off)"
+            } else {
+                "off for commands (/sandbox network on)"
+            }
+            .into(),
+        ));
+        lines.push(row(
+            "writes",
+            "only the project folder and the session's scratch folder".into(),
+        ));
+        for extra in &s.writable {
+            lines.push(row("", format!("and {}", extra.display())));
+        }
+        lines.push(row(
+            "read-only",
+            "everything else, plus .git .owl .lumo .claude .mcp.json inside the project".into(),
+        ));
+        lines.push(row(
+            "hidden",
+            "~/.ssh, ~/.gnupg, ~/.aws, Owl's own folder and other secrets".into(),
+        ));
+        lines.push(row(
+            "not covered",
+            "the file tools (own path checks), hooks, MCP servers, extensions, mods".into(),
+        ));
+        self.commit(Kind::Other, lines);
     }
 
     /// `/side [question]`: a read-only side chat branched from this one, optionally asking

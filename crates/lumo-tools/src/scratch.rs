@@ -218,7 +218,7 @@ mod tests {
         let dead = child.id();
         child.wait().unwrap();
         let old = parent.join(format!("s{dead}-abc"));
-        let live = parent.join(format!("s{}-abc", std::process::id() + 0));
+        let live = parent.join(format!("s{}-abc", std::process::id()));
         let other = parent.join("notes");
         for d in [&old, &live, &other] {
             std::fs::create_dir(d).unwrap();

@@ -93,6 +93,7 @@ Type `/` for the menu. It matches on letters from anywhere in the name (`/rsm` f
 | `/hooks` | List the hooks that run on events. |
 | `/diff` | Other name for `/review`. |
 | `/branch` | Other name for `/fork`. |
+| `/sandbox [on \| off \| network on \| network off]` | Run every command the model starts inside the operating system's sandbox (bubblewrap on Linux; Seatbelt on macOS, untested): the disk is read-only except the project and the session's scratch folder, `.git` `.owl` `.lumo` `.claude` `.mcp.json` in the project stay read-only, `~/.ssh` `~/.gnupg` `~/.aws` and Owl's own folder are empty, and there is no network unless you allow it. If the sandbox can't start, commands don't run. Off by default. Does not cover the file tools, hooks, MCP servers, extensions or mods. |
 | `/side [question]` | Ask on the side. Branches the conversation into a read-only chat: it can read and answer but not edit files, run commands or start agents, and it can't be switched out of plan mode. The main chat is untouched. `/side end` goes back to it. The side chat is its own session (`/resume` finds it; resuming it is still read-only). |
 | `/cost`, `/stats` | Other names for `/usage`. |
 | `/permissions [mode]` | Other name for `/mode`. |

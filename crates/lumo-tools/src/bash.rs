@@ -372,7 +372,12 @@ async fn run(
     if signed.is_some() && !crate::co_author::git_supports_trailer().await {
         signed = None;
     }
-    let mut cmd = shell_command(signed.as_deref().unwrap_or(command));
+    // Owl: inside the OS sandbox when the user turned it on; if it can't start, nothing runs.
+    let mut cmd = crate::sandbox::confine(
+        shell_command(signed.as_deref().unwrap_or(command)),
+        &ctx.root,
+        &cwd,
+    )?;
     cmd.current_dir(&cwd)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

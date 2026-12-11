@@ -11,6 +11,7 @@ mod fs;
 mod hidden;
 pub mod memory;
 mod path;
+pub mod sandbox;
 pub mod scratch;
 mod search;
 mod shell;
