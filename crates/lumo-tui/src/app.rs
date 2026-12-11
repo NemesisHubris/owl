@@ -364,6 +364,8 @@ pub struct App {
     /// The sessions running from this terminal, when the program keeps several (`/dashboard`).
     orch: Option<Arc<dyn crate::orchestrator::Orchestrator>>,
     dashboard: Option<crate::dashboard::Dashboard>,
+    /// The `/btw` side-question panel, while it is open.
+    btw: Option<crate::btw::Btw>,
     /// A session picked in the dashboard, for the main loop to put on the screen.
     pub(crate) switch_to: Option<String>,
     /// Notes are held back while the settings panel applies what you chose.
@@ -579,6 +581,7 @@ impl App {
             rewind: None,
             orch: None,
             dashboard: None,
+            btw: None,
             switch_to: None,
             quiet: false,
             command_counts: Vec::new(),
@@ -1170,6 +1173,7 @@ impl App {
 
     pub fn animating(&self) -> bool {
         self.dashboard.is_some()
+            || self.btw.as_ref().is_some_and(|b| b.working())
             || self.running
             || (self.pending.is_some() && !self.approval_keys_live())
             || self.ctrl_c_at.is_some()
@@ -1179,6 +1183,36 @@ impl App {
     }
 
     /// `/dashboard`: every session running from this terminal. Owl addition.
+    /// `/btw <question>`: a side question in a panel, or a follow-up if the panel is open.
+    pub(crate) fn btw(&mut self, question: &str) {
+        let question = question.trim();
+        if question.is_empty() {
+            return self.note(
+                "usage: /btw <question>: a quick question about this conversation, answered in a panel while the main task carries on",
+            );
+        }
+        let out = match self.btw.as_mut() {
+            Some(b) => b.follow_up(question),
+            None => {
+                let (b, out) = crate::btw::Btw::asking(question);
+                self.btw = Some(b);
+                out
+            }
+        };
+        if let crate::btw::Outcome::Ask {
+            id,
+            question,
+            thread,
+        } = out
+        {
+            self.send(Control::Btw {
+                id,
+                question,
+                thread,
+            });
+        }
+    }
+
     pub(crate) fn open_dashboard(&mut self) {
         let Some(orch) = self.orch.clone() else {
             return self
@@ -2745,6 +2779,26 @@ impl App {
                     self.error(&format!("couldn't put back {}: {why}", sanitize(&path)));
                 }
             }
+            Event::BtwText { id, delta } => {
+                if let Some(b) = self.btw.as_mut() {
+                    b.text(id, &delta);
+                }
+            }
+            Event::BtwDone {
+                id,
+                input,
+                output,
+                cached,
+            } => {
+                if let Some(b) = self.btw.as_mut() {
+                    b.done(id, input, output, cached);
+                }
+            }
+            Event::BtwError { id, message } => {
+                if let Some(b) = self.btw.as_mut() {
+                    b.failed(id, message);
+                }
+            }
             Event::Cleared => {
                 self.clear_screen = true;
                 self.splash = None;
@@ -2880,6 +2934,35 @@ impl App {
         }
         if self.dashboard.is_some() {
             self.on_dashboard_input(ev);
+            return;
+        }
+        if let Some(b) = self.btw.as_mut() {
+            let outcome = match &ev {
+                TermEvent::Key(k) => b.on_key(*k),
+                TermEvent::Paste(t) => {
+                    b.paste(t);
+                    crate::btw::Outcome::Stay
+                }
+                _ => crate::btw::Outcome::Stay,
+            };
+            match outcome {
+                crate::btw::Outcome::Stay => {}
+                crate::btw::Outcome::Close => self.btw = None,
+                crate::btw::Outcome::Ask {
+                    id,
+                    question,
+                    thread,
+                } => self.send(Control::Btw {
+                    id,
+                    question,
+                    thread,
+                }),
+                crate::btw::Outcome::Use(text) => {
+                    self.btw = None;
+                    let quoted: String = text.lines().map(|l| format!("> {l}\n")).collect();
+                    self.editor.insert_str(&quoted);
+                }
+            }
             return;
         }
         if let TermEvent::Key(k) = &ev
@@ -5057,6 +5140,17 @@ impl App {
     /// of the terminal tall. Owl addition.
     pub fn panel_rows(&self, width: usize, height: usize) -> Option<Vec<Line<'static>>> {
         let h = (height * 3 / 5).clamp(10, 24);
+        if let Some(b) = &self.btw {
+            let waiting = if self.pending.is_some() {
+                Some("approve or deny a tool call")
+            } else if self.asking.is_some() {
+                Some("answer its question")
+            } else {
+                None
+            };
+            let tick = (self.started.elapsed().as_millis() / 80) as usize;
+            return Some(b.render(width, h, waiting, tick));
+        }
         if let Some(rw) = &self.rewind {
             return Some(rw.render(width, h).0);
         }

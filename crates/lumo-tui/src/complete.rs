@@ -174,6 +174,11 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
         "ask on the side: a read-only branch that changes nothing; end goes back",
     ),
     (
+        "/btw",
+        "<question>",
+        "a quick side question in a panel; the main task carries on",
+    ),
+    (
         "/dashboard",
         "",
         "all running sessions at once: what each is doing; start more (ctrl+\\)",

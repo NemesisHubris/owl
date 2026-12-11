@@ -372,6 +372,7 @@ impl App {
                 false,
             ),
             "/dashboard" => self.open_dashboard(),
+            "/btw" => self.btw(arg),
             "/recap" => self.submit_text(RECAP_PROMPT.to_string(), false),
             "/config" => self.config(arg),
             _ => return false,

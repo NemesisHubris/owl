@@ -195,3 +195,5 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - `/dashboard` (ctrl+\): several sessions run in one program (`crates/lumo-cli/src/hub.rs`, `crates/lumo-tui/src/orchestrator.rs`, `dashboard.rs`); the dashboard lists them by status, starts new ones (optionally in a git worktree), opens, stops, pins, renames and closes them. 2026-12-10.
 - Compaction shows a full-width divider with the token change at its point, and a sweeping bar on the working line while the summary is written (`app.rs`). 2026-12-10.
 - /rewind marks messages from before a compaction, offers "Branch from the summary instead", and every fork note says roughly how many tokens the branch starts with (`Event::Forked.tokens`, `RewindPoint.before_compaction`). 2026-12-10.
+
+- `/btw <question>`: side questions in a panel beside a running task (`Control::Btw`, `Event::BtwText/BtwDone/BtwError`, `crates/lumo-tui/src/btw.rs`); the request reuses the main prompt prefix, allows no tool calls and records nothing. 2026-12-10.

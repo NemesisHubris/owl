@@ -3,6 +3,7 @@
 
 mod app;
 mod ask;
+mod btw;
 mod clipboard;
 pub mod commands;
 mod complete;

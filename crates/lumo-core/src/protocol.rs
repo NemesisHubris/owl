@@ -169,6 +169,15 @@ pub enum Control {
         turn: usize,
         from: bool,
     },
+    /// A side question (`/btw`): answered from the conversation so far, with no tools, and
+    /// nothing is recorded. It runs beside whatever the agent is doing. `thread` holds the side
+    /// questions already asked and their answers, so a follow-up has them.
+    Btw {
+        id: u64,
+        question: String,
+        #[serde(default)]
+        thread: Vec<(String, String)>,
+    },
     /// Ask for a breakdown of the context window (`/context`).
     ContextReport,
     /// How hard the model thinks from now on: `off`, `minimal`, `low`, `medium`, `high`,
@@ -530,6 +539,23 @@ pub enum Event {
         /// Rough size of what the model starts with in the new session.
         #[serde(default)]
         tokens: u64,
+    },
+    /// Part of the answer to side question `id`.
+    BtwText {
+        id: u64,
+        delta: String,
+    },
+    /// Side question `id` is answered; what it cost, in tokens, and how much of the prompt the
+    /// server already had cached.
+    BtwDone {
+        id: u64,
+        input: u64,
+        output: u64,
+        cached: u64,
+    },
+    BtwError {
+        id: u64,
+        message: String,
     },
     /// The user messages that can be rewound to, oldest first.
     RewindPoints {

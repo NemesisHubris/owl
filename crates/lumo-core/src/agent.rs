@@ -491,6 +491,32 @@ fn enable_used(registry: &Registry, messages: &[ChatMessage]) {
 
 /// The conversation as sent: with short replies on, the reply-style instruction is added to the
 /// system prompt (the recorded prompt stays as it was).
+/// How many of `messages` form a conversation the model can be sent again as it is: not ending
+/// in a call with no result yet.
+fn settled(messages: &[ChatMessage]) -> usize {
+    let mut end = messages.len();
+    loop {
+        match messages[..end].last() {
+            Some(ChatMessage::Assistant { tool_calls, .. }) if !tool_calls.is_empty() => end -= 1,
+            Some(ChatMessage::Tool { .. }) => {
+                let from = messages[..end]
+                    .iter()
+                    .rposition(|m| matches!(m, ChatMessage::Assistant { .. }))
+                    .unwrap_or(0);
+                let asked = match &messages[from] {
+                    ChatMessage::Assistant { tool_calls, .. } => tool_calls.len(),
+                    _ => 0,
+                };
+                if end - from > asked {
+                    return end;
+                }
+                end = from;
+            }
+            _ => return end,
+        }
+    }
+}
+
 fn outgoing(messages: &[ChatMessage], terse: bool, side: bool) -> Vec<ChatMessage> {
     let mut messages = messages.to_vec();
     if let Some(ChatMessage::System { content }) = messages.first_mut() {
@@ -822,6 +848,14 @@ impl Agent {
                 self.rewind_list();
                 Flow::Continue
             }
+            Some(Control::Btw {
+                id,
+                question,
+                thread,
+            }) => {
+                self.start_btw(id, question, thread);
+                Flow::Continue
+            }
             Some(
                 Control::Fork { .. }
                 | Control::Side
@@ -1125,6 +1159,14 @@ impl Agent {
                         self.rewind_list();
                         continue;
                     }
+                    Some(Control::Btw {
+                        id,
+                        question,
+                        thread,
+                    }) => {
+                        self.start_btw(id, question, thread);
+                        continue;
+                    }
                     Some(Control::Rewind {
                         turn,
                         code,
@@ -1298,6 +1340,73 @@ impl Agent {
         });
         self.emit_trace();
         Ok(())
+    }
+
+    /// `/btw`: answer a side question from the conversation as it stands, on its own task so the
+    /// main turn goes on. The request starts with what the main one sends, so the server's cache
+    /// of it is reused; it asks for no tool calls, and nothing is recorded or added.
+    fn start_btw(&self, id: u64, question: String, thread: Vec<(String, String)>) {
+        let settled = settled(&self.messages);
+        let mut messages = outgoing(&self.messages[..settled], self.terse, self.side.is_some());
+        let ask = |q: &str, first: bool| {
+            ChatMessage::user(if first {
+                format!(
+                    "Side question. Answer it briefly from the conversation above. Do not call tools, and do not carry on with the task; nothing you say here is kept in the conversation.\n\n{q}"
+                )
+            } else {
+                q.to_string()
+            })
+        };
+        let mut first = true;
+        for (q, a) in &thread {
+            messages.push(ask(q, first));
+            messages.push(ChatMessage::Assistant {
+                content: a.clone(),
+                tool_calls: vec![],
+            });
+            first = false;
+        }
+        messages.push(ask(&question, first));
+        let req = ChatRequest {
+            model: self.model.clone(),
+            messages,
+            tools: self.tool_specs(),
+            server_tools: vec![],
+            reasoning: false,
+            no_tool_calls: true,
+        };
+        let mut rx = self.cfg.provider.stream(req);
+        let events = self.events.clone();
+        tokio::spawn(async move {
+            let (mut input, mut output, mut cached) = (0, 0, 0);
+            while let Some(ev) = rx.recv().await {
+                match ev {
+                    Ok(StreamEvent::Text(delta)) => {
+                        let _ = events.send(Event::BtwText { id, delta });
+                    }
+                    Ok(StreamEvent::Usage(u)) => {
+                        input = u.prompt_tokens.unwrap_or(input);
+                        output = u.completion_tokens.unwrap_or(output);
+                        cached = u.cached_tokens().unwrap_or(cached);
+                    }
+                    Ok(StreamEvent::Finish { .. }) => break,
+                    Ok(_) => {}
+                    Err(e) => {
+                        let _ = events.send(Event::BtwError {
+                            id,
+                            message: e.to_string(),
+                        });
+                        return;
+                    }
+                }
+            }
+            let _ = events.send(Event::BtwDone {
+                id,
+                input,
+                output,
+                cached,
+            });
+        });
     }
 
     /// `/rewind`: the user messages that can be gone back to, newest 40, with what each would undo.
@@ -3910,6 +4019,71 @@ mod tests {
             reload: None,
             budget: None,
         }
+    }
+
+    #[tokio::test]
+    async fn a_side_question_is_answered_and_leaves_the_session_alone() {
+        let _home = lumo_tools::testing::test_home();
+        let root = tempfile::tempdir().unwrap();
+        let mut h = spawn(rewind_config(root.path()), None).unwrap();
+        collect_until_idle(&mut h).await;
+        h.controls.send(Control::send("first task")).unwrap();
+        collect_until_idle(&mut h).await;
+        h.controls
+            .send(Control::Btw {
+                id: 7,
+                question: "what did I ask?".into(),
+                thread: vec![("earlier".into(), "an answer".into())],
+            })
+            .unwrap();
+        let mut text = String::new();
+        loop {
+            match h.events.recv().await.expect("an event") {
+                Event::BtwText { id: 7, delta } => text.push_str(&delta),
+                Event::BtwDone { id: 7, .. } => break,
+                Event::BtwError { message, .. } => panic!("{message}"),
+                _ => {}
+            }
+        }
+        assert!(text.contains("what did I ask?"), "{text}");
+        // Nothing was added to the conversation: a rewind list still shows one message.
+        h.controls.send(Control::RewindList).unwrap();
+        loop {
+            if let Event::RewindPoints { points } = h.events.recv().await.expect("an event") {
+                assert_eq!(points.len(), 1);
+                break;
+            }
+        }
+    }
+
+    #[test]
+    fn a_conversation_is_sent_again_only_up_to_its_last_finished_call() {
+        let call = |id: &str| lumo_llm::ToolCall {
+            id: id.into(),
+            name: "t".into(),
+            arguments: "{}".into(),
+        };
+        let msgs = vec![
+            ChatMessage::user("go"),
+            ChatMessage::Assistant {
+                content: String::new(),
+                tool_calls: vec![call("a"), call("b")],
+            },
+            ChatMessage::Tool {
+                tool_call_id: "a".into(),
+                content: "ok".into(),
+            },
+        ];
+        assert_eq!(settled(&msgs), 1, "one of two results is missing");
+        let mut done = msgs.clone();
+        done.push(ChatMessage::Tool {
+            tool_call_id: "b".into(),
+            content: "ok".into(),
+        });
+        assert_eq!(settled(&done), 4);
+        assert_eq!(settled(&msgs[..2]), 1, "a call with no result yet");
+        assert_eq!(settled(&msgs[..1]), 1);
+        assert_eq!(settled(&[]), 0);
     }
 
     #[tokio::test]
