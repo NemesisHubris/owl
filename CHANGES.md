@@ -161,3 +161,7 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 ## 2026-12-10: /effort and /cd
 
 - `/effort [level]` sets the thinking level in a session (`Control::SetEffort`, `Event::EffortChanged`, `Provider::effort`/`set_effort`; the level is shared by clones of the provider and recorded as an "effort" entry). `/cd <folder>` ends the session and starts Owl again in that folder (`Exit::Cd`; `--worktree` and `-C` are not carried over).
+
+## 2026-12-10: /statusline and /vim
+
+- `/statusline` (`lumo-tui/src/statusline.rs`): a user command's first output line replaces the status line; config key `statusLine`, as Claude Code's. `/vim` (`lumo-tui/src/vim.rs`): a normal/insert mode layer over the prompt editor; config key `editorMode`.

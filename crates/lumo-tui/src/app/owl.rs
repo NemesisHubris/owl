@@ -717,6 +717,83 @@ impl App {
         }
     }
 
+    /// Run the `/statusline` command again, giving it what it can show.
+    pub(crate) fn refresh_statusline(&self) {
+        let root = self.info.as_ref().map(|i| i.root.display().to_string());
+        self.statusline.refresh(serde_json::json!({
+            "session_id": self.info.as_ref().map(|i| i.id.clone()),
+            "cwd": root,
+            "workspace": { "current_dir": root, "project_dir": root },
+            "model": { "id": self.model, "display_name": self.model },
+            "mode": self.mode.as_str(),
+            "permission_mode": self.mode.as_str(),
+            "version": env!("CARGO_PKG_VERSION"),
+        }));
+    }
+
+    /// `/statusline [command | off]`: show a command's output as the status line.
+    pub(super) fn statusline_command(&mut self, arg: &str) {
+        match arg {
+            "" => self.note(match self.statusline.command() {
+                Some(c) => format!("status line: runs `{c}` every two seconds (/statusline off puts the usual one back)"),
+                None => "status line: the usual one. /statusline <command> shows the first line the command prints; it gets session details as JSON on its input".to_string(),
+            }),
+            "off" | "none" | "default" => match self.statusline.set(None) {
+                Ok(()) => self.note("status line: the usual one"),
+                Err(e) => self.error(&format!("couldn't save it: {e}")),
+            },
+            command => match self.statusline.set(Some(command.to_string())) {
+                Ok(()) => {
+                    self.refresh_statusline();
+                    self.note(format!("status line: runs `{command}`; saved in config.json as statusLine"));
+                }
+                Err(e) => self.error(&format!("couldn't save it: {e}")),
+            },
+        }
+    }
+
+    /// Whether `"editor": "vim"` is set in the user's config (what `/vim` writes).
+    pub(super) fn load_vim() -> crate::vim::Vim {
+        let mut v = crate::vim::Vim::default();
+        let on = std::fs::read_to_string(lumo_tools::lumo_home().join("config.json"))
+            .ok()
+            .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+            .is_some_and(|c| {
+                c.get("editorMode").and_then(|m| m.as_str()) == Some("vim")
+                    || c.get("vim").and_then(|m| m.as_bool()) == Some(true)
+            });
+        v.enable(on);
+        v
+    }
+
+    /// `/vim [on | off]`: vim-style editing in the prompt; without an argument, switches it.
+    pub(super) fn vim_command(&mut self, arg: &str) {
+        let on = match arg {
+            "" => !self.vim.on,
+            "on" | "vim" => true,
+            "off" | "normal" | "emacs" => false,
+            _ => return self.error("usage: /vim [on | off]"),
+        };
+        let saved = lumo_tools::config::edit(&lumo_tools::lumo_home(), |c| {
+            if on {
+                c.insert("editorMode".into(), serde_json::json!("vim"));
+            } else {
+                c.remove("editorMode");
+                c.remove("vim");
+            }
+        });
+        self.vim.enable(on);
+        let mut say = if on {
+            "vim editing on: esc leaves insert mode (i a o I A O to go back), hjkl w b e 0 $ gg G, x dd cc yy p u and d/c/y with a motion. /vim switches it off.".to_string()
+        } else {
+            "vim editing off".to_string()
+        };
+        if let Err(e) = saved {
+            say.push_str(&format!(" (couldn't save the choice: {e})"));
+        }
+        self.note(say);
+    }
+
     /// `/effort [off | minimal | low | medium | high | xhigh | max]`: how hard the model
     /// thinks, from the next request on.
     pub(super) fn effort_command(&mut self, arg: &str) {

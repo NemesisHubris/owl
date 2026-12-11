@@ -117,6 +117,12 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
         "[folder]",
         "work in another folder: starts Owl again there as a new session",
     ),
+    ("/vim", "[on | off]", "vim-style editing in the prompt"),
+    (
+        "/statusline",
+        "[command | off]",
+        "show a command's output as the status line",
+    ),
     (
         "/effort",
         "[level]",

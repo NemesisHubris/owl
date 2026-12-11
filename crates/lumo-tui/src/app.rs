@@ -261,6 +261,10 @@ pub struct App {
     agents: Vec<AgentRow>,
     /// In a side chat (`/side`): the session it branched from.
     side: Option<String>,
+    /// `/vim`: vim-style editing in the prompt.
+    pub(crate) vim: crate::vim::Vim,
+    /// `/statusline`: a command whose output is shown in place of the usual status line.
+    pub(crate) statusline: crate::statusline::StatusLine,
     /// The thinking level set with `/effort` this session.
     effort: Option<String>,
     /// Commands the model runs are inside the OS sandbox (`/sandbox`).
@@ -507,6 +511,8 @@ impl App {
             active: Vec::new(),
             agents: Vec::new(),
             side: None,
+            vim: Self::load_vim(),
+            statusline: crate::statusline::StatusLine::load(),
             effort: None,
             sandbox: lumo_tools::sandbox::settings().enabled,
             pending: None,
@@ -3260,6 +3266,9 @@ impl App {
         if self.popup_key(&k) {
             return;
         }
+        if self.vim.key(&mut self.editor, &k) {
+            return;
+        }
 
         if let Some(range) = selection
             && matches!(k.code, KeyCode::Backspace | KeyCode::Delete)
@@ -3685,6 +3694,8 @@ impl App {
             "/fork" => self.send(Control::Fork { rewind: None }),
             "/side" => self.side_command(arg),
             "/effort" => self.effort_command(arg),
+            "/statusline" => self.statusline_command(arg),
+            "/vim" => self.vim_command(arg),
             "/cd" => self.cd_command(arg),
             "/sandbox" => self.sandbox_command(arg),
             "/trust" => self.trust_command(arg),
@@ -5313,6 +5324,9 @@ impl App {
     }
 
     pub(crate) fn status_line(&self, width: usize) -> Line<'static> {
+        if let Some(text) = self.statusline.shown() {
+            return truncate(Line::from(Span::raw(text)), width);
+        }
         let sep = || Span::styled(" · ", theme::muted());
         let mode_style = match self.mode {
             Mode::Ask => theme::muted(),
@@ -5335,6 +5349,17 @@ impl App {
         if self.side.is_some() {
             left.push(sep());
             left.push(Span::styled("side chat", theme::accent()));
+        }
+        if let Some(label) = self.vim.label() {
+            left.push(sep());
+            left.push(Span::styled(
+                label,
+                if label == "NORMAL" {
+                    Style::default().fg(theme::inline_code())
+                } else {
+                    theme::muted()
+                },
+            ));
         }
         if let Some(info) = &self.info {
             left.push(sep());

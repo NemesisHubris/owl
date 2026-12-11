@@ -28,9 +28,11 @@ mod sound;
 #[cfg(test)]
 mod spec;
 mod splash;
+mod statusline;
 mod text;
 pub mod theme;
 mod vet;
+mod vim;
 pub mod welcome;
 
 use std::io::Write;
@@ -345,6 +347,7 @@ pub async fn run(
     let mut last_frame = None;
     let mut input = input::Input::terminal();
     let mut tick = tokio::time::interval(Duration::from_millis(80));
+    let mut status_tick = tokio::time::interval(statusline::EVERY);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
 
     let mut reviewing = false;
@@ -457,6 +460,7 @@ pub async fn run(
                 Some(u) = mods_rx.recv() => app.on_mod(u),
                 Some(u) = servers_rx.recv() => app.on_servers(u),
                 _ = tick.tick(), if app.animating() || toast => {}
+                _ = status_tick.tick(), if app.statusline.command().is_some() => app.refresh_statusline(),
             }
             while let Ok(e) = handle.events.try_recv() {
                 app.on_event(e);

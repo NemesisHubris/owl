@@ -93,6 +93,8 @@ Type `/` for the menu. It matches on letters from anywhere in the name (`/rsm` f
 | `/hooks` | List the hooks that run on events. |
 | `/diff` | Other name for `/review`. |
 | `/branch` | Other name for `/fork`. |
+| `/statusline [command \| off]` | Show the first line a command prints as the status line, in place of the usual one. The command gets session details (model, mode, folder, session id) as JSON on its input, runs every two seconds, and is stopped after two. Saved as `"statusLine": {"type": "command", "command": "…"}` in `config.json`, the form Claude Code uses, so a script written for that works. |
+| `/vim [on \| off]` | Vim-style editing in the prompt (`NORMAL` / `INSERT` shows in the status line). Esc leaves insert mode; `i a I A o O`, `h j k l 0 ^ $ w b e gg G f t F T`, `x X s D C S dd cc yy p P u r ~ J`, counts, and `d` / `c` / `y` with a motion or `iw` / `aw`. Enter still sends, and esc in normal mode still interrupts. Not covered: `.` repeat, visual mode, marks, named registers, `;` `,`. Saved as `"editorMode": "vim"`. |
 | `/effort [level]` | How hard the model thinks (`off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`), from the next request on; recorded in the session. Same as `--effort`. Lumo's own model only thinks on or off. |
 | `/cd <folder>` | Work in another folder: Owl starts again there as a new session (this one stays in the list). |
 | `/add-dir [folder]` | Let the file tools use another folder besides the workspace, for this session. Without a folder it lists the ones added. |
