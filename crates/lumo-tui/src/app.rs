@@ -3420,6 +3420,38 @@ impl App {
         theme::WORKING[at % theme::WORKING.len()]
     }
 
+    /// What the agent is doing right now, from the tool calls in flight ("Reading src/auth.rs",
+    /// "Running cargo test"), or `None` when none are: no extra model call, just the calls
+    /// themselves. Owl addition.
+    fn activity(&self) -> Option<String> {
+        let (first, ..) = self.active.first()?;
+        let what = sanitize(first.title.lines().next().unwrap_or(""));
+        let what = what.trim();
+        let verb = match first.name.as_str() {
+            "filesystem__fs_read" => "Reading",
+            "filesystem__fs_write" => "Writing",
+            "filesystem__fs_edit" => "Editing",
+            "filesystem__fs_search" => "Searching",
+            "bash__run" | "user__shell" => "Running",
+            "web__fetch" => "Fetching",
+            "agent__explore" => "Exploring",
+            _ => "",
+        };
+        let mut out = match (verb, what.is_empty()) {
+            ("", _) => format!("Using {}", tool_label(&first.name)),
+            (v, true) => v.to_string(),
+            (v, false) => format!("{v} {what}"),
+        };
+        if out.chars().count() > 60 {
+            out = out.chars().take(59).collect::<String>() + "…";
+        }
+        let more = self.active.len() - 1;
+        if more > 0 {
+            out.push_str(&format!(" and {more} more"));
+        }
+        Some(out)
+    }
+
     /// How many times the phrase has moved on in this turn.
     fn phrase_steps(&self) -> usize {
         self.turn_started.map_or(0, |t| {
@@ -5777,9 +5809,10 @@ impl App {
                 Span::styled(format!("{spin} "), theme::accent()),
                 Span::styled(
                     if self.compacting {
-                        "Tidying up the conversation"
+                        "Tidying up the conversation".to_string()
                     } else {
-                        self.working_phrase()
+                        self.activity()
+                            .unwrap_or_else(|| self.working_phrase().to_string())
                     },
                     Style::default().fg(theme::accent_soft()),
                 ),
@@ -5981,6 +6014,49 @@ fn first_sentence(text: &str) -> String {
     match text.find(". ") {
         Some(end) => text[..end].to_string(),
         None => text.trim_end_matches('.').to_string(),
+    }
+}
+
+#[cfg(test)]
+mod activity_tests {
+    use super::*;
+
+    fn call(id: &str, name: &str, title: &str) -> ToolCallView {
+        ToolCallView {
+            id: id.into(),
+            name: name.into(),
+            title: title.into(),
+            effect: None,
+            args: serde_json::Value::Null,
+        }
+    }
+
+    #[test]
+    fn the_working_line_names_the_call_in_flight() {
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let mut app = App::new(tx, None);
+        assert_eq!(app.activity(), None);
+        let now = Instant::now();
+        app.active
+            .push((call("1", "filesystem__fs_read", "src/auth.rs"), now, None));
+        assert_eq!(app.activity().as_deref(), Some("Reading src/auth.rs"));
+        app.active
+            .push((call("2", "bash__run", "cargo test"), now, None));
+        assert_eq!(
+            app.activity().as_deref(),
+            Some("Reading src/auth.rs and 1 more")
+        );
+        app.active.clear();
+        app.active
+            .push((call("3", "bash__run", &"x".repeat(200)), now, None));
+        assert_eq!(
+            app.activity().unwrap().chars().count(),
+            "Running ".len() + 52
+        );
+        app.active.clear();
+        app.active
+            .push((call("4", "mcp-grafana__list_rules", ""), now, None));
+        assert_eq!(app.activity().as_deref(), Some("Using grafana·list_rules"));
     }
 }
 
