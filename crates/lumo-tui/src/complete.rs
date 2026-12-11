@@ -64,6 +64,7 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ),
     ("/recap", "", "a short recap of this session"),
     ("/release-notes", "", "what changed in Owl, newest first"),
+    ("/todos", "", "the model's task list for this work"),
     (
         "/permissions",
         "[rules | allow|ask|deny|remove <rule>]",

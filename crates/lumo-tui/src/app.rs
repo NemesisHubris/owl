@@ -371,6 +371,8 @@ pub struct App {
     dashboard: Option<crate::dashboard::Dashboard>,
     /// The `/btw` side-question panel, while it is open.
     btw: Option<crate::btw::Btw>,
+    /// The model's task list (`todo__write`), shown under the conversation.
+    todos: Vec<lumo_core::todo::Item>,
     /// The goal being worked on (`/goal`), until a review says it is met.
     goal: Option<crate::goal::Goal>,
     /// The turn was stopped by the user since the last one ended: the goal is paused.
@@ -611,6 +613,7 @@ impl App {
             btw: None,
             agent_view: None,
             agent_cursor: None,
+            todos: Vec::new(),
             goal: None,
             goal_interrupted: Default::default(),
             switch_to: None,
@@ -1415,6 +1418,7 @@ impl App {
         self.group.clear();
         self.folds.clear();
         self.agents.clear();
+        self.todos.clear();
         self.agent_view = None;
         self.usage = None;
         self.turn_started = None;
@@ -2552,6 +2556,15 @@ impl App {
                 files,
             }),
             Event::User { text, steer } => {
+                // A finished list goes when the next request comes.
+                if !steer
+                    && self
+                        .todos
+                        .iter()
+                        .all(|t| t.status == lumo_core::todo::Status::Completed)
+                {
+                    self.todos.clear();
+                }
                 if !steer {
                     self.sound.cue(crate::sound::Cue::Think);
                     self.turn_tokens.push((0, 0));
@@ -2650,6 +2663,12 @@ impl App {
                 self.active.retain(|(c, ..)| c.id != call.id);
                 self.asking = None;
                 self.tokens.saved += output.saved as u64;
+                if call.name == lumo_core::todo::NAME
+                    && !output.is_error
+                    && let Ok(items) = lumo_core::todo::parse(&call.args)
+                {
+                    self.todos = items;
+                }
                 for f in &output.files {
                     if !self.changed.contains(&f.path) {
                         self.changed.push(f.path.clone());
@@ -2978,6 +2997,7 @@ impl App {
                 }
             }
             Event::Cleared => {
+                self.todos.clear();
                 self.clear_screen = true;
                 self.splash = None;
                 self.splash_notes.clear();
@@ -5177,6 +5197,57 @@ impl App {
         });
     }
 
+    /// The task list the model keeps, above the prompt: a title with the count, then each step
+    /// (done, in progress, waiting). Long lists show the steps around the one in progress.
+    fn todo_rows(&self, width: usize) -> Vec<Line<'static>> {
+        use lumo_core::todo::{Status, progress};
+        if self.todos.is_empty() {
+            return Vec::new();
+        }
+        const SHOWN: usize = 8;
+        let mut rows = vec![Line::from(vec![
+            Span::styled("  Tasks", theme::bold()),
+            Span::styled(format!(" · {}", progress(&self.todos)), theme::muted()),
+        ])];
+        let at = self
+            .todos
+            .iter()
+            .position(|t| t.status == Status::InProgress)
+            .or_else(|| self.todos.iter().position(|t| t.status == Status::Pending))
+            .unwrap_or(0);
+        let from = at
+            .saturating_sub(2)
+            .min(self.todos.len().saturating_sub(SHOWN));
+        let to = (from + SHOWN).min(self.todos.len());
+        if from > 0 {
+            rows.push(Line::styled(
+                format!("    … {from} earlier"),
+                theme::muted(),
+            ));
+        }
+        for t in &self.todos[from..to] {
+            let (mark, style) = match t.status {
+                Status::Completed => ("☒", theme::muted().add_modifier(Modifier::CROSSED_OUT)),
+                Status::InProgress => ("◼", theme::bold().fg(theme::ACCENT)),
+                Status::Pending => ("☐", Style::default()),
+            };
+            rows.push(truncate(
+                Line::from(vec![
+                    Span::styled(format!("    {mark} "), style),
+                    Span::styled(sanitize(&t.content), style),
+                ]),
+                width,
+            ));
+        }
+        if to < self.todos.len() {
+            rows.push(Line::styled(
+                format!("    … {} more", self.todos.len() - to),
+                theme::muted(),
+            ));
+        }
+        rows
+    }
+
     /// The agent list under the prompt, as Claude Code draws it: a hint, `main`, then one row
     /// for each agent running or lately finished with its task, time and tokens. `viewing` is
     /// the agent whose own view is open (0-based), `None` for the main conversation. The index
@@ -6890,6 +6961,7 @@ impl App {
         );
 
         self.expire_agents();
+        live.extend(self.todo_rows(width));
         if self.mode == Mode::Yolo {
             live.push(truncate(
                 Line::from(vec![

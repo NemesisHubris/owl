@@ -401,6 +401,14 @@ impl App {
             "/recap" => self.submit_text(RECAP_PROMPT.to_string(), false),
             "/release-notes" => self.release_notes(),
             "/permissions" => self.permissions_command(arg),
+            "/todos" => {
+                if self.todos.is_empty() {
+                    self.note("no task list yet; the model makes one for work with several steps");
+                } else {
+                    let rows = self.todo_rows(120);
+                    self.commit(Kind::Other, rows);
+                }
+            }
             "/code-review" => self.submit_text(review_prompt(CODE_REVIEW_PROMPT, arg), false),
             "/security-review" => {
                 self.submit_text(review_prompt(SECURITY_REVIEW_PROMPT, arg), false)

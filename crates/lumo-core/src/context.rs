@@ -775,6 +775,7 @@ pub(crate) fn command_tools(
 /// The built-in tools plus memory, skills and extension tools.
 pub fn registry(cx: &Context) -> Registry {
     let mut r = Registry::builtin();
+    r.register(Arc::new(crate::todo::TodoWrite));
     r.register(Arc::new(crate::recall::SearchSessions));
     r.register(Arc::new(crate::recall::ReadSession));
     if !cx.memory_disabled {

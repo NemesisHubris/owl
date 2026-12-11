@@ -148,6 +148,7 @@ pub fn tool_label(name: &str) -> Cow<'static, str> {
         "user__shell" => "Shell".into(),
         "agent__explore" => "Explore".into(),
         "user__ask" => "Asked".into(),
+        "todo__write" => "Tasks".into(),
         // An MCP server's tool, `mcp-<server>__<tool>`: "grafana·list_rules".
         other if other.starts_with("mcp-") && other.contains("__") => {
             other["mcp-".len()..].replacen("__", "·", 1).into()

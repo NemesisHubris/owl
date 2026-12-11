@@ -342,6 +342,7 @@ fn never(name: &str) -> bool {
     name == NAME
         || name == subagent::NAME
         || name == crate::ask::NAME
+        || name == crate::todo::NAME
         || name.starts_with("peers__")
 }
 

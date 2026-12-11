@@ -35,6 +35,7 @@ mod repeats;
 pub mod session;
 pub mod shell;
 pub mod subagent;
+pub mod todo;
 pub mod trust;
 pub mod untrusted;
 pub mod vet;

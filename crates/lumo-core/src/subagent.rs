@@ -139,7 +139,9 @@ impl Explore {
         cx: &Context,
         reasoning: bool,
     ) -> Self {
-        let registry = tools.filtered(|name, t| name != NAME && t.effect() == Effect::Read);
+        let registry = tools.filtered(|name, t| {
+            name != NAME && name != crate::todo::NAME && t.effect() == Effect::Read
+        });
         let prompt = PROMPT.replace("{{steps}}", &STEPS.to_string());
         let system_prompt = crate::prompt::render(&prompt, root, &registry.names(), cx).replacen(
             MEMORY_NOTE,
