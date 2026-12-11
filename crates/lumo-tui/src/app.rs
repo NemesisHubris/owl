@@ -274,6 +274,8 @@ pub struct App {
     effort: Option<String>,
     /// Commands the model runs are inside the OS sandbox (`/sandbox`).
     sandbox: bool,
+    /// The approval box is taking a reason for saying no (`t`); what is typed goes to the model.
+    deny_note: bool,
     pending: Option<(ToolCallView, Option<Detail>)>,
     /// The model's questions, while they wait for answers.
     asking: Option<crate::ask::Asking>,
@@ -561,6 +563,7 @@ impl App {
             statusline: crate::statusline::StatusLine::load(),
             effort: None,
             sandbox: lumo_tools::sandbox::settings().enabled,
+            deny_note: false,
             pending: None,
             asking: None,
             asked: None,
@@ -2648,6 +2651,7 @@ impl App {
                 }
                 self.pending_at = Some(Instant::now());
                 self.pending = Some((call, preview));
+                self.deny_note = false;
                 self.pending_warning = warning;
                 self.sound.cue(crate::sound::Cue::Ask);
             }
@@ -3941,6 +3945,29 @@ impl App {
 
         if let Some((call, _)) = &self.pending {
             let id = call.id.clone();
+            // Owl: typing why the answer is no, for the model to read.
+            if self.deny_note {
+                match k.code {
+                    KeyCode::Enter if !k.modifiers.contains(KeyModifiers::SHIFT) => {
+                        let reason = self.editor.take();
+                        self.deny_note = false;
+                        let reason = reason.trim();
+                        self.send(Control::Deny {
+                            call_id: id,
+                            reason: (!reason.is_empty()).then(|| reason.to_string()),
+                        });
+                    }
+                    KeyCode::Esc => {
+                        self.deny_note = false;
+                        self.editor.clear();
+                    }
+                    KeyCode::Char('c') if ctrl => self.send(Control::Interrupt),
+                    _ => {
+                        self.editor.edit_key(&k);
+                    }
+                }
+                return;
+            }
             // Only a key pressed for this box answers it: not one typed for something else as it
             // appeared, nor one replayed from a paste. Saying no is never held back.
             let live = self.approval_keys_live() && !self.replayed_key;
@@ -3966,6 +3993,10 @@ impl App {
                     })
                 }
                 KeyCode::Char('v') | KeyCode::Char('V') if live => self.view_pending_call(),
+                KeyCode::Char('t') | KeyCode::Char('T') if live && self.pending.is_some() => {
+                    self.deny_note = true;
+                    self.editor.clear();
+                }
                 KeyCode::Char('n') | KeyCode::Char('N') | KeyCode::Esc => {
                     self.send(Control::Deny {
                         call_id: id,
@@ -6493,7 +6524,9 @@ impl App {
         }
         keys.extend([
             Span::styled("n", theme::bold().fg(theme::err())),
-            Span::styled(" no", theme::muted()),
+            Span::styled(" no  ", theme::muted()),
+            Span::styled("t", theme::bold().fg(theme::err())),
+            Span::styled(" no, and say why", theme::muted()),
         ]);
         lines.push(Line::from(
             keys.into_iter()
@@ -7043,7 +7076,9 @@ impl App {
         } else {
             Span::styled("› ", theme::bold().fg(theme::ACCENT))
         };
-        let placeholder = if self.pending.is_some() {
+        let placeholder = if self.pending.is_some() && self.deny_note {
+            "tell Owl what to do instead · enter sends · esc goes back"
+        } else if self.pending.is_some() {
             "waiting for your approval above"
         } else if self.asking.is_some() {
             "answer the question above"

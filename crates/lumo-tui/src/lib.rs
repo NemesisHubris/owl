@@ -1812,6 +1812,39 @@ mod approval_tests {
     }
 
     #[test]
+    fn t_takes_a_reason_for_saying_no_and_sends_it() {
+        let make = app;
+        let (mut app, mut rx) = make();
+        ask(&mut app, "bash__run", "rm -r build", None);
+        app.settle_prompt();
+        press(&mut app, KeyCode::Char('t'));
+        assert!(rx.try_recv().is_err(), "nothing is answered yet");
+        for c in "use make clean".chars() {
+            press(&mut app, KeyCode::Char(c));
+        }
+        press(&mut app, KeyCode::Enter);
+        match rx.try_recv() {
+            Ok(Control::Deny { reason, .. }) => {
+                assert_eq!(reason.as_deref(), Some("use make clean"));
+            }
+            other => panic!("expected a denial with a reason, got {other:?}"),
+        }
+        // Esc goes back to the box without answering it.
+        let (mut app, mut rx) = make();
+        ask(&mut app, "bash__run", "rm -r build", None);
+        app.settle_prompt();
+        press(&mut app, KeyCode::Char('t'));
+        press(&mut app, KeyCode::Char('x'));
+        press(&mut app, KeyCode::Esc);
+        assert!(rx.try_recv().is_err());
+        press(&mut app, KeyCode::Char('n'));
+        assert!(matches!(
+            rx.try_recv(),
+            Ok(Control::Deny { reason: None, .. })
+        ));
+    }
+
+    #[test]
     fn replayed_paste_keys_never_answer_the_box() {
         let (mut app, mut rx) = app();
         ask(&mut app, "bash__run", "cargo test", None);
