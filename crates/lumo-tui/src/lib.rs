@@ -17,6 +17,7 @@ mod goal;
 mod herdr;
 mod highlight;
 mod input;
+mod keymap;
 mod markdown;
 pub mod mods;
 pub mod orchestrator;

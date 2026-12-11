@@ -240,3 +240,4 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - New command `/login`: sign in (or sign in again) from inside Owl, as `owl login` does. The sign-in link is shown in the conversation at once and the result when it is done.
 - `/plugins` takes `add`, `remove`, `update`, `enable` and `disable`, so plugins can be managed inside a session (the same work as `owl plugin`; a running session picks changes up with `/reload`).
 - New command `/terminal-setup`: names the terminal and checks whether shift+enter reaches Owl as shift+enter, and says what to change if not (it edits no files).
+- New command `/keybindings` and file `~/.lumo/keybindings.json`: add your own keys for the global shortcuts (the usual keys keep working).

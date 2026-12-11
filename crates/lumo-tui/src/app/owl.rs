@@ -338,6 +338,7 @@ impl App {
             "/settings" => self.run_command("/config"),
             "/skills" => self.pick_skills(),
             "/terminal-setup" => self.terminal_setup(),
+            "/keybindings" => self.keybindings_command(),
             "/plugins" if arg.is_empty() => self.pick_plugins(),
             "/plugins" => self.plugins_admin(arg),
             "/extensions" => self.pick_extensions(),
@@ -518,6 +519,35 @@ impl App {
                 rows,
             ),
         );
+    }
+
+    /// `/keybindings`: each shortcut, its usual key, the keys you added, and what is wrong in the
+    /// file.
+    fn keybindings_command(&mut self) {
+        let mut rows: Vec<Line<'static>> = vec![Line::styled(
+            "Shortcuts · add keys in ~/.lumo/keybindings.json, e.g. {\"editor\": \"ctrl+e\"}",
+            theme::muted(),
+        )];
+        for (name, usual, what) in crate::keymap::ACTIONS {
+            let yours = self
+                .keymap
+                .yours
+                .get(*name)
+                .map(|k| format!("  + {}", k.join(", ")))
+                .unwrap_or_default();
+            rows.push(Line::from(vec![
+                Span::styled(format!("  {name:<11}"), theme::bold()),
+                Span::raw(format!("{usual:<12}")),
+                Span::styled(format!("{what}{yours}"), theme::muted()),
+            ]));
+        }
+        for p in &self.keymap.problems {
+            rows.push(Line::styled(
+                format!("  ! {p}"),
+                Style::default().fg(theme::warn()),
+            ));
+        }
+        self.commit(Kind::Other, rows);
     }
 
     /// `/terminal-setup`: name the terminal, then wait for one enter key to see whether it tells

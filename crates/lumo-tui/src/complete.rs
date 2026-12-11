@@ -71,6 +71,11 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
         "check whether this terminal tells shift+enter from enter",
     ),
     (
+        "/keybindings",
+        "",
+        "the shortcuts, and the keys you added in keybindings.json",
+    ),
+    (
         "/permissions",
         "[rules | allow|ask|deny|remove <rule>]",
         "how much Owl asks; see the rules, add or remove one",

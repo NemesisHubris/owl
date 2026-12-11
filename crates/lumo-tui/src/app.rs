@@ -371,6 +371,8 @@ pub struct App {
     dashboard: Option<crate::dashboard::Dashboard>,
     /// The `/btw` side-question panel, while it is open.
     btw: Option<crate::btw::Btw>,
+    /// Extra keys for the global shortcuts (`keybindings.json`).
+    keymap: crate::keymap::Keymap,
     /// `/terminal-setup` is waiting for the next enter key, to say what the terminal sent.
     key_probe: bool,
     /// The model's task list (`todo__write`), shown under the conversation.
@@ -615,6 +617,7 @@ impl App {
             btw: None,
             agent_view: None,
             agent_cursor: None,
+            keymap: crate::keymap::Keymap::default(),
             key_probe: false,
             todos: Vec::new(),
             goal: None,
@@ -674,6 +677,14 @@ impl App {
     ) {
         self.commands = commands;
         self.commands_done = Some(done);
+        if self.commands.is_some() {
+            self.keymap = crate::keymap::Keymap::load(&lumo_tools::lumo_home());
+            if let Some(first) = self.keymap.problems.first() {
+                self.note(format!(
+                    "keybindings.json: {first} · /keybindings lists the rest"
+                ));
+            }
+        }
         if let Some(c) = &self.commands {
             self.command_counts = c.command_usage();
             complete::set_usage(self.command_counts.clone());
@@ -3179,6 +3190,11 @@ impl App {
             || matches!(ev, TermEvent::Paste(_))
         {
             selection = self.editor.take_selection();
+        }
+        if let TermEvent::Key(k) = &mut ev
+            && !self.keymap.is_empty()
+        {
+            *k = self.keymap.translate(k);
         }
         // The Windows console repeats a held key as presses, so a press while esc is still
         // down is a repeat. Only where releases come at all: legacy terminals send none.
