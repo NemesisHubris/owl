@@ -45,6 +45,33 @@ static IBAN: LazyLock<Regex> = re!(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[
 static IPV4: LazyLock<Regex> = re!(r"\b(?:\d{1,3}\.){3}\d{1,3}\b");
 /// Candidates only: what parses as an address is kept (see `ipv6_ok`).
 static IPV6: LazyLock<Regex> = re!(r"[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}");
+/// A date written after a word that says it is a birth date (Owl addition). Only the date is masked.
+static BIRTH_DATE: LazyLock<Regex> = LazyLock::new(|| {
+    const MONTH: &str = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?";
+    let date = format!(
+        r"\d{{4}}-\d{{1,2}}-\d{{1,2}}|\d{{1,2}}[/.\-]\d{{1,2}}[/.\-]\d{{2,4}}|(?:\d{{1,2}}(?:st|nd|rd|th)? )?{MONTH} (?:\d{{1,2}}(?:st|nd|rd|th)?,? )?\d{{4}}|\d{{1,2}}(?:st|nd|rd|th)? (?:of )?{MONTH},? \d{{4}}"
+    );
+    RegexBuilder::new(&format!(
+        r"\b(?:born(?: on)?|date of birth|birth ?date|birthday|d\.?o\.?b\.?|geboren(?: am)?|nacido(?: el)?|n[ée]e? le)\b[\s:=\-]{{0,4}}(?P<v>{date})"
+    ))
+    .case_insensitive(true)
+    .build()
+    .expect("valid pattern")
+});
+/// A house number and street (`221 Baker Street`, `Hauptstraße 12`). Names must be capitalised.
+static STREET: LazyLock<Regex> = re!(concat!(
+    r"\b\d{1,5}[A-Za-z]?,? (?:[A-Z][a-z]+ ){1,3}(?:Street|St|Avenue|Ave|Road|Rd|Lane|Ln|Drive|Boulevard|Blvd|Court|Terrace|Square)\b\.?",
+    r"|\b[A-ZÄÖÜ][a-zäöüß]+(?:straße|strasse|gasse|allee|platz|straat|laan) \d{1,4}[a-z]?\b",
+));
+/// The account name in a home folder (`/home/ada/…`, `C:\Users\Ada\…`): the name is masked.
+static OS_USER: LazyLock<Regex> =
+    re!(r#"(?:/home/|/Users/|(?i:[A-Z]:\\Users\\))(?P<v>[A-Za-z0-9][A-Za-z0-9._\-]{1,31})"#);
+/// Accounts that name nobody.
+const SHARED_ACCOUNTS: &[&str] = &[
+    "runner", "root", "user", "users", "ubuntu", "vscode", "node", "shared", "public", "default",
+    "guest", "admin", "nobody", "builder", "build", "ci", "git", "app", "www-data", "player",
+    "name", "username", "you", "me", "example", "foo", "bar",
+];
 static SECRET: LazyLock<Regex> = re!(concat!(
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----",
     r"|\bAKIA[0-9A-Z]{16}\b",
@@ -279,6 +306,28 @@ impl Recognizer for Patterns {
                 }
             }
         }
+        if self.on("BIRTH_DATE") {
+            for c in BIRTH_DATE.captures_iter(text) {
+                if let Some(m) = c.name("v") {
+                    add("BIRTH_DATE", m);
+                }
+            }
+        }
+        if self.on("STREET_ADDRESS") {
+            STREET
+                .find_iter(text)
+                .for_each(|m| add("STREET_ADDRESS", m));
+        }
+        if self.on("OS_USER") {
+            for c in OS_USER.captures_iter(text) {
+                if let Some(m) = c
+                    .name("v")
+                    .filter(|m| !SHARED_ACCOUNTS.contains(&m.as_str().to_lowercase().as_str()))
+                {
+                    add("OS_USER", m);
+                }
+            }
+        }
         if self.on("IP_ADDRESS") {
             for m in IPV4.find_iter(text) {
                 if ipv4_ok(m.as_str()) {
@@ -499,6 +548,62 @@ mod tests {
             }
             Ok(())
         }
+    }
+
+    fn found(text: &str, kind: &str) -> Vec<String> {
+        let mut hits = vec![];
+        Patterns::new(&[]).recognize(text, &mut hits).unwrap();
+        hits.iter()
+            .filter(|h| h.kind == kind)
+            .map(|h| text[h.start..h.end].to_string())
+            .collect()
+    }
+
+    #[test]
+    fn birth_dates_are_found_after_a_word_that_says_so_and_nowhere_else() {
+        assert_eq!(
+            found("Born on 12 March 1985 in Ulm", "BIRTH_DATE"),
+            ["12 March 1985"]
+        );
+        assert_eq!(found("DOB: 1985-03-12", "BIRTH_DATE"), ["1985-03-12"]);
+        assert_eq!(
+            found("date of birth 12/03/1985", "BIRTH_DATE"),
+            ["12/03/1985"]
+        );
+        assert_eq!(
+            found("Birthday: March 12, 1985", "BIRTH_DATE"),
+            ["March 12, 1985"]
+        );
+        assert!(found("released on 2024-05-01, built 12/03/2024", "BIRTH_DATE").is_empty());
+    }
+
+    #[test]
+    fn street_addresses_are_found() {
+        assert_eq!(
+            found("lives at 221 Baker Street, London", "STREET_ADDRESS"),
+            ["221 Baker Street"]
+        );
+        assert_eq!(
+            found("42 Elm Park Ave.", "STREET_ADDRESS"),
+            ["42 Elm Park Ave."]
+        );
+        assert_eq!(
+            found("Hauptstraße 12 in Ulm", "STREET_ADDRESS"),
+            ["Hauptstraße 12"]
+        );
+        assert!(found("line 12 of the file, 3 items", "STREET_ADDRESS").is_empty());
+    }
+
+    #[test]
+    fn the_account_name_in_a_home_path_is_found_but_not_shared_accounts() {
+        assert_eq!(found("/home/ada/project/src", "OS_USER"), ["ada"]);
+        assert_eq!(
+            found("open /Users/Lovelace.A/Desktop", "OS_USER"),
+            ["Lovelace.A"]
+        );
+        assert_eq!(found(r"C:\Users\Ada\Documents", "OS_USER"), ["Ada"]);
+        assert!(found("/home/runner/work and /home/root", "OS_USER").is_empty());
+        assert!(found("~/project and /home/$USER/x", "OS_USER").is_empty());
     }
 
     #[test]

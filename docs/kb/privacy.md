@@ -51,7 +51,9 @@ It recognises emails, phone numbers (international, and national ones written wi
 0), payment card numbers (Luhn-checked), IBANs, US SSNs, IP addresses (v4 and v6), and common
 credentials: private keys, JWTs, AWS, GitHub, GitLab, Slack, Stripe, Google, Hugging Face, npm and
 OpenAI-style keys, the password in a URL, Bearer tokens, and values set under keys named like
-secrets (`password = "…"`, `DB_PASSWORD=…`).
+secrets (`password = "…"`, `DB_PASSWORD=…`). Owl also masks a date written after "born", "date of birth" or "DOB" (`BIRTH_DATE`), street addresses such as `221 Baker Street` or `Hauptstraße 12` (`STREET_ADDRESS`), and the account name in a home folder path such as `/home/ada/…` (`OS_USER`; shared names like `runner` and `root` are left alone).
+
+**What it does not hide:** names of people, places and companies unless the optional name-finding model is on (it reads English only); a birth date with no word before it; addresses in other formats; user names and handles on their own; and a secret with no known shape and no name that says it is one. Use `deny` for terms you always want masked.
 The start screen and the status line under the input show **🛡️ Privacy mode on** while it's on,
 or **🛡️ Advanced Privacy mode on** when the name-finding model (below) is in use.
 
@@ -80,7 +82,7 @@ To tune it, add `privacy.json` to `~/.lumo/` or `<project>/.lumo/` (both are use
 ```
 
 `entities` limits what's looked for (default: all of `EMAIL_ADDRESS`, `PHONE_NUMBER`,
-`CREDIT_CARD`, `US_SSN`, `IBAN_CODE`, `IP_ADDRESS`, `SECRET`). `deny` lists terms to always mask
+`CREDIT_CARD`, `US_SSN`, `IBAN_CODE`, `IP_ADDRESS`, `SECRET`, `BIRTH_DATE`, `STREET_ADDRESS`, `OS_USER`). `deny` lists terms to always mask
 (case-insensitive), and `allow` lists exact strings to leave alone.
 
 A project's file comes with the repo, so it can only add to your settings: `"enabled": true`,

@@ -40,6 +40,11 @@ pub const ENTITIES: &[&str] = &[
     "IBAN_CODE",
     "IP_ADDRESS",
     "SECRET",
+    // Owl additions: a date after "born" or "date of birth", a street address, and the account
+    // name in a home folder path.
+    "BIRTH_DATE",
+    "STREET_ADDRESS",
+    "OS_USER",
 ];
 
 /// What the model can find (see [`MlConfig`]).
