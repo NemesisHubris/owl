@@ -57,6 +57,15 @@ static SECRET: LazyLock<Regex> = re!(concat!(
     r"|\bnpm_[A-Za-z0-9]{36}\b",
     r"|\bxox[abprs]-[A-Za-z0-9\-]{10,}",
     r"|\bsk-[A-Za-z0-9_\-]{20,}",
+    r"|\bxai-[A-Za-z0-9]{40,}",
+    r"|\bgsk_[A-Za-z0-9]{40,}",
+    r"|\bpplx-[A-Za-z0-9]{40,}",
+    r"|\br8_[A-Za-z0-9]{30,}",
+    r"|\bfw_[A-Za-z0-9]{20,}",
+    r"|\bdapi[0-9a-f]{32}\b",
+    r"|\bSG\.[A-Za-z0-9_\-]{22}\.[A-Za-z0-9_\-]{43}",
+    r"|\bdop_v1_[a-f0-9]{64}",
+    r"|\bshp(?:at|ca|pa|ss)_[a-f0-9]{32}",
     r"|\beyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}",
 ));
 
@@ -320,6 +329,51 @@ impl Recognizer for Deny {
     }
 }
 
+/// The values of the user's own environment variables that look like secrets (`FOO_API_KEY`,
+/// `DB_PASSWORD`), so a key with no recognisable shape is still hidden when it shows up in a file
+/// or a command's output.
+pub struct EnvSecrets(Deny);
+
+impl EnvSecrets {
+    pub fn from_env() -> Option<Self> {
+        Self::new(std::env::vars())
+    }
+
+    fn new(vars: impl Iterator<Item = (String, String)>) -> Option<Self> {
+        let values: Vec<String> = vars
+            .filter(|(name, value)| {
+                let up = name.to_ascii_uppercase();
+                let named = up.split(['_', '-', '.']).any(|w| {
+                    matches!(
+                        w,
+                        "KEY" | "TOKEN" | "SECRET" | "PASSWORD" | "PASSWD" | "APIKEY"
+                    )
+                }) || ["APIKEY", "TOKEN", "SECRET", "PASSWORD"]
+                    .iter()
+                    .any(|e| up.ends_with(e));
+                // Short or plain values (`1`, `true`, `none`) would mask ordinary words.
+                named
+                    && value.len() >= 12
+                    && value.chars().any(|c| c.is_ascii_digit())
+                    && !value.contains(char::is_whitespace)
+            })
+            .map(|(_, v)| v)
+            .collect();
+        Deny::new(&values).map(Self)
+    }
+}
+
+impl Recognizer for EnvSecrets {
+    fn recognize(&self, text: &str, hits: &mut Vec<Hit>) -> Result<(), String> {
+        hits.extend(self.0.0.find_iter(text).map(|m| Hit {
+            start: m.start(),
+            end: m.end(),
+            kind: "SECRET",
+        }));
+        Ok(())
+    }
+}
+
 /// Texts shorter than this aren't worth a cache entry: scanning them costs less than hashing.
 const CACHE_MIN: usize = 48;
 const CACHE_MAX: usize = 4096;
@@ -363,6 +417,11 @@ impl Detector {
             recognizers.push(Box::new(deny));
         }
         recognizers.push(Box::new(Patterns::new(&cfg.entities)));
+        if (cfg.entities.is_empty() || cfg.entities.iter().any(|e| e == "SECRET"))
+            && let Some(env) = EnvSecrets::from_env()
+        {
+            recognizers.push(Box::new(env));
+        }
         recognizers.extend(extra);
         if let Some(deny) = Deny::new(&cfg.project_deny) {
             recognizers.push(Box::new(deny));
@@ -440,6 +499,57 @@ mod tests {
             }
             Ok(())
         }
+    }
+
+    #[test]
+    fn more_key_formats_are_found() {
+        let p = Patterns::new(&[]);
+        let key = |prefix: &str, n: usize| {
+            format!(
+                "{prefix}{}",
+                "aB3dE5gH7j".repeat(n / 10 + 1)[..n].to_string()
+            )
+        };
+        for secret in [
+            key("xai-", 60),
+            key("gsk_", 52),
+            key("pplx-", 48),
+            key("r8_", 40),
+            key("fw_", 24),
+            format!("dapi{}", "0123456789abcdef".repeat(2)),
+            format!("SG.{}.{}", "a".repeat(22), "b".repeat(43)),
+            format!("dop_v1_{}", "f".repeat(64)),
+            format!("shpat_{}", "0".repeat(32)),
+        ] {
+            let text = format!("the key is {secret} ok");
+            let mut hits = vec![];
+            p.recognize(&text, &mut hits).unwrap();
+            assert!(
+                hits.iter()
+                    .any(|h| h.kind == "SECRET" && text[h.start..h.end] == secret),
+                "{secret} not found: {hits:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_secret_from_the_environment_is_hidden_wherever_it_shows_up() {
+        let vars = [
+            ("MISTRAL_API_KEY", "Zq8vN2mXk4Lw9RtY6uPe3HsB"),
+            ("EDITOR", "vim-with-a-long-name-123"),
+            ("DEBUG_TOKEN", "short"),
+            ("MY_SECRET", "no digits in this one"),
+        ]
+        .map(|(k, v)| (k.to_string(), v.to_string()));
+        let env = EnvSecrets::new(vars.into_iter()).unwrap();
+        let text = "export X=Zq8vN2mXk4Lw9RtY6uPe3HsB; use vim-with-a-long-name-123";
+        let mut hits = vec![];
+        env.recognize(text, &mut hits).unwrap();
+        assert_eq!(hits.len(), 1, "{hits:?}");
+        assert_eq!(
+            &text[hits[0].start..hits[0].end],
+            "Zq8vN2mXk4Lw9RtY6uPe3HsB"
+        );
     }
 
     #[test]

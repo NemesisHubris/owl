@@ -199,3 +199,4 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - `/btw <question>`: side questions in a panel beside a running task (`Control::Btw`, `Event::BtwText/BtwDone/BtwError`, `crates/lumo-tui/src/btw.rs`); the request reuses the main prompt prefix, allows no tool calls and records nothing. 2026-12-10.
 
 - Commands the model runs no longer get environment variables whose names look like secrets (`crates/lumo-tools/src/secret_env.rs`); `shell.pass_env` and `shell.keep_secrets` in the user's config adjust it. 2026-12-10.
+- Privacy guard: also hides xAI, Groq, Perplexity, Replicate, Fireworks, Databricks, SendGrid, DigitalOcean and Shopify keys, and any value of an environment variable whose name looks like a secret (`EnvSecrets` in `recognize.rs`). 2026-12-10.
