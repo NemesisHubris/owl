@@ -1911,9 +1911,14 @@ impl App {
 }
 
 const INIT_PROMPT: &str = "Look through this project and write an AGENTS.md at its root for \
-future sessions: what the project is, how to build, run and test it, the layout, and the \
-conventions and gotchas you can see in the code. Keep it short and only say what you can \
-confirm from the files. If an instruction file already exists, improve it instead of replacing it.";
+future sessions. First read the README, the build and package files, the CI configuration and any \
+existing instruction files (CLAUDE.md, .cursorrules, .github/copilot-instructions.md, an old \
+AGENTS.md). Then write only what an agent would likely get wrong without being told: the exact \
+commands to build, test and lint (and to run a single test), the layout in a few lines, the \
+conventions and gotchas you can see in the code, and any setup it needs. Leave out generic advice, \
+file-by-file listings and anything you cannot confirm from the files. Keep it under about 60 \
+lines. If an instruction file already exists, update it in place and keep what is still right. \
+Finish with two lines saying what you wrote.";
 
 const CODE_REVIEW_PROMPT: &str = "Review the pending changes in this project (git status and \
 git diff, staged and not) for bugs: wrong results, missed edge cases, broken error handling, \

@@ -20,6 +20,7 @@ pub mod import;
 pub mod insights;
 pub mod mcp;
 pub mod mentions;
+pub mod nested;
 mod notes;
 pub mod pasted;
 pub mod peers;

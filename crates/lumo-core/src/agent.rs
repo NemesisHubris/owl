@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -439,6 +439,7 @@ fn start(
         scratch: vec![],
         pending_shell: vec![],
         exposure,
+        nested_shown: HashSet::new(),
     };
     agent.emit(Event::Session {
         info: agent.info(resumed),
@@ -672,6 +673,8 @@ struct Agent {
     /// The untrusted content this session has read, which makes calls that can send data out or
     /// change files ask.
     exposure: crate::exposure::Exposure,
+    /// The folder instruction files already given to the model this session.
+    nested_shown: HashSet<PathBuf>,
 }
 
 /// How a compaction went.
@@ -3042,6 +3045,30 @@ impl Agent {
             if let Some(hint) = hint {
                 notes::append(&mut out.content, std::slice::from_ref(&hint));
                 self.emit(Event::Note { text: hint });
+            }
+            // A folder's own AGENTS.md goes with the first file the model touches in it.
+            if !out.is_error
+                && matches!(
+                    view.name.as_str(),
+                    "filesystem__fs_read" | "filesystem__fs_edit" | "filesystem__fs_write"
+                )
+                && crate::trust::folder_trusted(&self.cfg.root)
+            {
+                let parsed: Value = serde_json::from_str(&call.arguments).unwrap_or(Value::Null);
+                for p in crate::nested::paths(&parsed) {
+                    if let Some((dir, text)) = crate::nested::for_file(
+                        &self.cfg.root,
+                        Path::new(&p),
+                        &mut self.nested_shown,
+                    ) {
+                        let note = format!(
+                            "Instructions for {} (its AGENTS.md):\n{}",
+                            dir.display(),
+                            text.trim()
+                        );
+                        notes::append(&mut out.content, std::slice::from_ref(&note));
+                    }
+                }
             }
             self.exposure
                 .read(crate::exposure::origin(&view.name), &out.content);
