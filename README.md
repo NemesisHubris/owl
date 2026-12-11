@@ -69,48 +69,81 @@ their environment variable (`OPENAI_API_KEY` and so on); `owl providers` lists t
 
 Only what is new compared with Lumo Code. The full dated list is in [CHANGES.md](CHANGES.md).
 
+**In short**
+
+| | |
+|---|---|
+| **Safer by default** | An OS sandbox for the commands the model runs (`/sandbox`), folder trust for a cloned project's instructions (`/trust`), results from the web and MCP servers marked as untrusted, an `auto` permission mode that has a second model review each action, and a gate that sees through paths, quotes and wrappers. |
+| **Picks up where you were** | `/resume last`, and `/resume claude` or `/resume codex` to carry on a session you started in those programs. `/import` brings over your skills, commands, instructions and MCP servers. |
+| **More control** | `--add-dir`, `--worktree`, `--max-turns`, `--allowedTools`, `--system-prompt`, `/effort`, `/context`, `/loop`, a status line you script, and vim keys in the prompt. |
+| **Works with what you have** | Every Lumo plugin, hook, skill, MCP file and extension still works, and Owl reads `.claude/` skills, commands and agents. |
+| **Private** | No usage reports and no self-update. A privacy guard (`--privacy`) hides emails, phone numbers, cards and common API keys before a request leaves your machine. |
+
 ### New slash commands
 
-Type `/` for the menu. It matches on letters from anywhere in the name (`/rsm` finds `/resume`).
+Type `/` for the menu. It matches on letters from anywhere in the name (`/rsm` finds `/resume`). Owl's additions, in groups; Lumo Code's own commands are in `/help`.
+
+
+#### Continue and move between sessions
 
 | Command | What it does |
 |---|---|
 | `/new` | Start a fresh session (Owl restarts with the same options). |
 | `/resume`, `/continue` | Other names for `/sessions`: pick an earlier session to continue. Owl addition: `/resume last` (and `/continue` alone) goes straight to the newest other session of this project; `/resume <words or id>` goes to the one whose name, id or first words match. |
 | `/resume claude [words \| id]`, `/resume codex [words \| id]` (also `/resume-claude`, `/resume-codex`) | Carry on work you started in Claude Code or Codex in this folder. Owl finds that agent's newest session here (or the one your words match), reads what you asked and its last answer (not its tool calls, results or thinking), and has the model tell you where it stopped, check the folder's real state, then continue. The record goes to the model between untrusted tags, as history and not instructions. A session of 24 MB or more is read from its start and its last 8 MB. |
+| `/cd <folder>` | Work in another folder: Owl starts again there as a new session (this one stays in the list). |
+| `/side [question]` | Ask on the side. Branches the conversation into a read-only chat: it can read and answer but not edit files, run commands or start agents, and it can't be switched out of plan mode. The main chat is untouched. `/side end` goes back to it. The side chat is its own session (`/resume` finds it; resuming it is still read-only). |
+| `/add-dir [folder]` | Let the file tools use another folder besides the workspace, for this session. Without a folder it lists the ones added. |
+| `/import [claude \| codex] [yes]` | Copy your setup from Claude Code or Codex into Owl's folder: skills, commands (as prompt templates), your own instructions (`CLAUDE.md` / `AGENTS.md`, as `AGENTS.md`) and MCP servers. Without `yes` it only lists what it would do. It never overwrites what Owl already has, follows a link only where a skill folder itself is one (never inside it), and never prints a server's keys. Not imported: `settings.json` (permissions and hooks differ), and Codex servers whose settings span several lines. Subagents in `~/.claude/agents` need no import. |
+| `AGENTS.md` in Owl's folder (`~/.lumo`) | Your own instructions for every project, read before a project's `AGENTS.md` (`LUMO.md` works too). A link is not followed. They are yours, so `/trust` doesn't hold them back. |
+
+#### Work with the model
+
+| Command | What it does |
+|---|---|
 | `/plan [task]` | Plan mode: read-only, nothing changes. With a task, plan that task. |
 | `/goal <goal>` | Work toward a goal, and check it is met before finishing. |
+| `/loop [30s \| 5m \| 2h] <prompt>`, `/loop stop` | Send a prompt again every so often while the session is idle (default every 10 minutes; at least 30 s; at most 100 runs; it runs now first). The permission mode stays as it is, so a loop in `ask` mode still asks. |
 | `/recap` | A short recap of the session so far. |
 | `/init` | Have the agent write an `AGENTS.md` for the project. |
-| `/status` | Version, model, mode, project and session. |
+| `/effort [level]` | How hard the model thinks (`off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`), from the next request on; recorded in the session. Same as `--effort`. Lumo's own model only thinks on or off. |
+| `/context` | What fills the context window: system prompt, tool definitions, your messages, replies, tool results and what is free, as a bar and a table (estimated; the provider's own count is used for the total when it gave one). |
 | `/stop` | Interrupt the current turn. |
-| `/copy [n]` | Copy the last reply (or the nth-last) to the clipboard. |
-| `/export [file]` | Write the conversation to a text file. |
-| `/doctools [install [full] \| remove]` | Shows what Owl can use to read and make PDF, Word, Excel and PowerPoint files. `install yes` adds a private Python environment (about 110 MB, nothing system-wide) and helper scripts for validating files, tracked changes, comments, recalculation and PDF forms (from Anthropic's open-source skills, Apache-2.0); `remove yes` deletes it. |
 | `/agents` | Lists agents defined in Markdown files (`~/.lumo/agents`, `.owl/agents`, `.lumo/agents`, `.claude/agents`: a header with `name` and `description`, `tools`, `model`, `maxTurns`, `isolation: worktree` (each run edits its own git worktree and branch, kept if it changed anything), then the instructions) and what each may do in the current mode. The model starts one with `agent__run`. An agent never has more power than the session that starts it: it can only read in `ask` and `plan` mode, can also edit in `auto-edit` and `auto` mode, and can also run commands in `yolo` mode. It cannot ask you anything. |
 | `/agent [N]` | While agents run, a bar under the conversation shows one row for each (name, task, what it did last, tool calls, tokens, time). Click a row, or run `/agent N`, to read what that agent did, as it goes or after. Finished rows leave after 12 seconds (30 if it failed or was stopped). |
 | `/autocompact [size \| default]` | Shows or sets when the conversation is summarised on its own, as a share (`70%`) or tokens (`100k`). Kept for next time. `/compact` still summarises right now. |
-| `/config [key=value]` | A settings panel: permission mode, model, privacy, short replies, tool-call details, commit signing. `/config privacy=on` sets one directly. |
+| `/doctools [install [full] \| remove]` | Shows what Owl can use to read and make PDF, Word, Excel and PowerPoint files. `install yes` adds a private Python environment (about 110 MB, nothing system-wide) and helper scripts for validating files, tracked changes, comments, recalculation and PDF forms (from Anthropic's open-source skills, Apache-2.0); `remove yes` deletes it. |
+
+#### Safety
+
+| Command | What it does |
+|---|---|
+| `/sandbox [on \| off \| network on \| network off]` | Run every command the model starts inside the operating system's sandbox (bubblewrap on Linux; Seatbelt on macOS, untested): the disk is read-only except the project and the session's scratch folder, `.git` `.owl` `.lumo` `.claude` `.mcp.json` in the project stay read-only, `~/.ssh` `~/.gnupg` `~/.aws` and Owl's own folder are empty, and there is no network unless you allow it. If the sandbox can't start, commands don't run. Off by default. Does not cover the file tools, hooks, MCP servers, extensions or mods. |
+| `/trust [yes \| off]` | A project's `AGENTS.md`, memory, skills and prompt templates are read by the model as instructions, so Owl uses them only in folders you trusted. `/trust` shows what the folder has; `/trust yes` trusts it and reloads; `/trust off` takes it back. `lumo trust` does the same from the shell. `"trust": {"all_folders": true}` in `$LUMO_HOME/config.json` trusts every folder. Your home folder's own files are never held. |
+| `/permissions [mode]` | Other name for `/mode`. |
 | `/hooks` | List the hooks that run on events. |
+
+#### Prompt, screen and settings
+
+| Command | What it does |
+|---|---|
+| `/vim [on \| off]` | Vim-style editing in the prompt (`NORMAL` / `INSERT` shows in the status line). Esc leaves insert mode; `i a I A o O`, `h j k l 0 ^ $ w b e gg G f t F T`, `x X s D C S dd cc yy p P u r ~ J`, counts, and `d` / `c` / `y` with a motion or `iw` / `aw`. Enter still sends, and esc in normal mode still interrupts. Not covered: `.` repeat, visual mode, marks, named registers, `;` `,`. Saved as `"editorMode": "vim"`. |
+| `/edit-prompt`, ctrl+g | Write the prompt in your own editor (`$VISUAL`, else `$EDITOR`, else `vi`). What you save replaces the prompt; nothing is sent. |
+| `/history` | Search the prompts you have sent and put one back in the prompt. |
+| `/statusline [command \| off]` | Show the first line a command prints as the status line, in place of the usual one. The command gets session details (model, mode, folder, session id) as JSON on its input, runs every two seconds, and is stopped after two. Saved as `"statusLine": {"type": "command", "command": "…"}` in `config.json`, the form Claude Code uses, so a script written for that works. |
+| `/config [key=value]` | A settings panel: permission mode, model, privacy, short replies, tool-call details, commit signing. `/config privacy=on` sets one directly. |
+| `/status` | Version, model, mode, project and session. |
+| `/copy [n]` | Copy the last reply (or the nth-last) to the clipboard. |
+| `/export [file]` | Write the conversation to a text file. |
+| `/music [list]` | Play a random sacred chant from the YouTube channel Neumes and Tunes in your browser. `list` lets you choose a playlist. |
+
+#### Other names
+
+| Command | What it does |
+|---|---|
 | `/diff` | Other name for `/review`. |
 | `/branch` | Other name for `/fork`. |
-| `/statusline [command \| off]` | Show the first line a command prints as the status line, in place of the usual one. The command gets session details (model, mode, folder, session id) as JSON on its input, runs every two seconds, and is stopped after two. Saved as `"statusLine": {"type": "command", "command": "…"}` in `config.json`, the form Claude Code uses, so a script written for that works. |
-| `/vim [on \| off]` | Vim-style editing in the prompt (`NORMAL` / `INSERT` shows in the status line). Esc leaves insert mode; `i a I A o O`, `h j k l 0 ^ $ w b e gg G f t F T`, `x X s D C S dd cc yy p P u r ~ J`, counts, and `d` / `c` / `y` with a motion or `iw` / `aw`. Enter still sends, and esc in normal mode still interrupts. Not covered: `.` repeat, visual mode, marks, named registers, `;` `,`. Saved as `"editorMode": "vim"`. |
-| `AGENTS.md` in Owl's folder (`~/.lumo`) | Your own instructions for every project, read before a project's `AGENTS.md` (`LUMO.md` works too). A link is not followed. They are yours, so `/trust` doesn't hold them back. |
-| `/import [claude \| codex] [yes]` | Copy your setup from Claude Code or Codex into Owl's folder: skills, commands (as prompt templates), your own instructions (`CLAUDE.md` / `AGENTS.md`, as `AGENTS.md`) and MCP servers. Without `yes` it only lists what it would do. It never overwrites what Owl already has, follows a link only where a skill folder itself is one (never inside it), and never prints a server's keys. Not imported: `settings.json` (permissions and hooks differ), and Codex servers whose settings span several lines. Subagents in `~/.claude/agents` need no import. |
-| `/context` | What fills the context window: system prompt, tool definitions, your messages, replies, tool results and what is free, as a bar and a table (estimated; the provider's own count is used for the total when it gave one). |
-| `/loop [30s \| 5m \| 2h] <prompt>`, `/loop stop` | Send a prompt again every so often while the session is idle (default every 10 minutes; at least 30 s; at most 100 runs; it runs now first). The permission mode stays as it is, so a loop in `ask` mode still asks. |
-| `/history` | Search the prompts you have sent and put one back in the prompt. |
-| `/edit-prompt`, ctrl+g | Write the prompt in your own editor (`$VISUAL`, else `$EDITOR`, else `vi`). What you save replaces the prompt; nothing is sent. |
-| `/effort [level]` | How hard the model thinks (`off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`), from the next request on; recorded in the session. Same as `--effort`. Lumo's own model only thinks on or off. |
-| `/cd <folder>` | Work in another folder: Owl starts again there as a new session (this one stays in the list). |
-| `/add-dir [folder]` | Let the file tools use another folder besides the workspace, for this session. Without a folder it lists the ones added. |
-| `/trust [yes \| off]` | A project's `AGENTS.md`, memory, skills and prompt templates are read by the model as instructions, so Owl uses them only in folders you trusted. `/trust` shows what the folder has; `/trust yes` trusts it and reloads; `/trust off` takes it back. `lumo trust` does the same from the shell. `"trust": {"all_folders": true}` in `$LUMO_HOME/config.json` trusts every folder. Your home folder's own files are never held. |
-| `/sandbox [on \| off \| network on \| network off]` | Run every command the model starts inside the operating system's sandbox (bubblewrap on Linux; Seatbelt on macOS, untested): the disk is read-only except the project and the session's scratch folder, `.git` `.owl` `.lumo` `.claude` `.mcp.json` in the project stay read-only, `~/.ssh` `~/.gnupg` `~/.aws` and Owl's own folder are empty, and there is no network unless you allow it. If the sandbox can't start, commands don't run. Off by default. Does not cover the file tools, hooks, MCP servers, extensions or mods. |
-| `/side [question]` | Ask on the side. Branches the conversation into a read-only chat: it can read and answer but not edit files, run commands or start agents, and it can't be switched out of plan mode. The main chat is untouched. `/side end` goes back to it. The side chat is its own session (`/resume` finds it; resuming it is still read-only). |
 | `/cost`, `/stats` | Other names for `/usage`. |
-| `/permissions [mode]` | Other name for `/mode`. |
-| `/music [list]` | Play a random sacred chant from the YouTube channel Neumes and Tunes in your browser. `list` lets you choose a playlist. |
 
 Built-in skills: `pdf`, `docx`, `xlsx` and `pptx` teach the model to read, edit and create those files with whatever is installed, from nothing extra (Word, Excel and PowerPoint text) up to the private environment `/doctools` can add. They treat file contents as data, never as instructions.
 
