@@ -62,7 +62,7 @@ owl --provider ollama --model <model>     # a local model; no account needed
 ```
 
 Run `owl` from the root of the project you want to work on (or pass `-C <dir>`). `owl --help` lists everything. Other providers
-(`openai`, `anthropic`, `openrouter`, `lmstudio`, `gemini`, `deepseek`, `groq`, or your own in `~/.lumo/providers.json`) take a key from
+(`openai`, `anthropic`, `openrouter`, `lmstudio`, `gemini`, `deepseek`, `groq`, `xai`, `mistral`, or your own in `~/.lumo/providers.json`) take a key from
 their environment variable (`OPENAI_API_KEY` and so on); `owl providers` lists them.
 
 ## What Owl adds

@@ -222,3 +222,4 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - DeepSeek with tools: the model's thinking behind its tool calls is sent back with them for the rest of that turn (kept in memory only, masked by the privacy guard, never saved with the session; DeepSeek's thinking mode refuses a request without it). 2026-12-10.
 - `/resume claude|codex` shows the last requests and the last reply it is about to hand to the model. 2026-12-11.
 - New `/release-notes` shows this file inside Owl, newest section first; the settings confirmation for the `config__set` tool no longer says "this this". 2026-12-11.
+- New provider presets: `xai` (https://api.x.ai/v1, key in `XAI_API_KEY`) and `mistral` (https://api.mistral.ai/v1, key in `MISTRAL_API_KEY`); no thinking-level field is sent to either. 2026-12-11.

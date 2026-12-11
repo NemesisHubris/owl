@@ -86,6 +86,22 @@ pub const PRESETS: &[Preset] = &[
         effort: "reasoning_effort",
     },
     Preset {
+        name: "xai",
+        base_url: "https://api.x.ai/v1",
+        api_key_env: Some("XAI_API_KEY"),
+        model: None,
+        lumo: false,
+        effort: "none",
+    },
+    Preset {
+        name: "mistral",
+        base_url: "https://api.mistral.ai/v1",
+        api_key_env: Some("MISTRAL_API_KEY"),
+        model: None,
+        lumo: false,
+        effort: "none",
+    },
+    Preset {
         name: "ollama",
         base_url: "http://localhost:11434/v1",
         api_key_env: None,
