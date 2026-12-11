@@ -76,15 +76,24 @@ pub fn render(
         "no"
     };
     let mut instructions = String::new();
+    // Owl: the user's own instructions for every project, `AGENTS.md` (or `LUMO.md`) in the
+    // data folder, as Claude Code reads `~/.claude/CLAUDE.md` and Codex `~/.codex/AGENTS.md`.
+    // They are the user's, so folder trust doesn't hold them back.
+    if let Some((name, text)) = user_instructions(&lumo_tools::lumo_home()) {
+        instructions = format!(
+            "\nYour user's own instructions, for every project, from {name} in their Owl folder:\n<user-instructions>\n{}\n</user-instructions>\n",
+            text.trim()
+        );
+    }
     if !cx.folder_held
         && let Some(name) = instructions_file(root)
         && let Ok(Some(text)) = lumo_tools::read_inside(root, &root.join(name))
     {
         let text: String = text.chars().take(MAX_INSTRUCTIONS_BYTES).collect();
-        instructions = format!(
+        instructions.push_str(&format!(
             "\nProject instructions from {name}:\n<instructions>\n{}\n</instructions>\n",
             text.trim()
-        );
+        ));
     }
     let context = crate::context::prompt_section(root, cx);
     let mut p = template
@@ -148,6 +157,21 @@ fn scratch_text() -> String {
         ),
         None => "a directory of your own under /tmp".to_string(),
     }
+}
+
+/// The user's own instructions file in `home`: `AGENTS.md`, else `LUMO.md`. A plain file only
+/// (a link is not followed), cut to the size project instructions are.
+pub(crate) fn user_instructions(home: &Path) -> Option<(&'static str, String)> {
+    ["AGENTS.md", "LUMO.md"].into_iter().find_map(|name| {
+        let path = home.join(name);
+        let meta = std::fs::symlink_metadata(&path).ok()?;
+        if !meta.is_file() {
+            return None;
+        }
+        let text = std::fs::read_to_string(&path).ok()?;
+        let text: String = text.chars().take(MAX_INSTRUCTIONS_BYTES).collect();
+        (!text.trim().is_empty()).then_some((name, text))
+    })
 }
 
 /// The project instructions file the system prompt includes, if any. One that links outside the
@@ -239,6 +263,32 @@ mod tests {
                 !without.contains("!command") && !without.contains("{{shell}}"),
                 "{without}"
             );
+        }
+    }
+
+    #[test]
+    fn the_users_own_instructions_come_before_the_projects_and_links_are_not_followed() {
+        let home = tempfile::tempdir().unwrap();
+        assert!(super::user_instructions(home.path()).is_none());
+        std::fs::write(home.path().join("LUMO.md"), "lumo one").unwrap();
+        assert_eq!(super::user_instructions(home.path()).unwrap().0, "LUMO.md");
+        std::fs::write(home.path().join("AGENTS.md"), "  ").unwrap();
+        // An empty AGENTS.md doesn't hide a LUMO.md that has something in it.
+        assert_eq!(super::user_instructions(home.path()).unwrap().0, "LUMO.md");
+        std::fs::write(home.path().join("AGENTS.md"), "be brief").unwrap();
+        assert_eq!(
+            super::user_instructions(home.path()),
+            Some(("AGENTS.md", "be brief".into()))
+        );
+        #[cfg(unix)]
+        {
+            let other = tempfile::tempdir().unwrap();
+            std::fs::write(other.path().join("secret"), "secret").unwrap();
+            std::fs::remove_file(home.path().join("AGENTS.md")).unwrap();
+            std::fs::remove_file(home.path().join("LUMO.md")).unwrap();
+            std::os::unix::fs::symlink(other.path().join("secret"), home.path().join("AGENTS.md"))
+                .unwrap();
+            assert!(super::user_instructions(home.path()).is_none());
         }
     }
 

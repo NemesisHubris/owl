@@ -15,6 +15,7 @@ pub mod harness;
 pub mod hooks;
 pub mod hunt;
 pub mod images;
+pub mod import;
 pub mod insights;
 pub mod mcp;
 pub mod mentions;

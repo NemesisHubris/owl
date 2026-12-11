@@ -9,7 +9,14 @@ use serde_json::{Map, Value};
 /// Apply `change` to the object in `home/config.json` (an empty one if there's no file), keeping
 /// everything else in it. A file that isn't a JSON object is left as it is.
 pub fn edit(home: &Path, change: impl FnOnce(&mut Map<String, Value>)) -> Result<(), String> {
-    let path = home.join("config.json");
+    edit_file(&home.join("config.json"), change)
+}
+
+/// [`edit`] for any JSON object file, such as `mcp.json`. Written private to the user (0600) by
+/// way of the temporary file it is replaced from.
+pub fn edit_file(path: &Path, change: impl FnOnce(&mut Map<String, Value>)) -> Result<(), String> {
+    let home = path.parent().unwrap_or(Path::new("."));
+    let path = path.to_path_buf();
     let mut value: Value = match std::fs::read(&path) {
         Ok(raw) => serde_json::from_slice(&raw)
             .map_err(|e| format!("{} is not valid JSON: {e}", path.display()))?,

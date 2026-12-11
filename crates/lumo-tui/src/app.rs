@@ -3696,6 +3696,7 @@ impl App {
             "/effort" => self.effort_command(arg),
             "/statusline" => self.statusline_command(arg),
             "/vim" => self.vim_command(arg),
+            "/import" => self.import_command(arg),
             "/cd" => self.cd_command(arg),
             "/sandbox" => self.sandbox_command(arg),
             "/trust" => self.trust_command(arg),

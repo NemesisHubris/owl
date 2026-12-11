@@ -717,6 +717,86 @@ impl App {
         }
     }
 
+    /// `/import [claude | codex] [yes]`: bring skills, commands, instructions and MCP servers
+    /// over from another agent. Without `yes` it only says what it would do.
+    pub(super) fn import_command(&mut self, arg: &str) {
+        use lumo_core::import::{self, Source};
+        let words: Vec<&str> = arg.split_whitespace().collect();
+        let yes = words.iter().any(|w| matches!(*w, "yes" | "--yes" | "-y"));
+        let source = words.iter().find_map(|w| Source::parse(w));
+        if source.is_none() && words.iter().any(|w| !matches!(*w, "yes" | "--yes" | "-y")) {
+            return self.error("usage: /import [claude | codex] [yes]");
+        }
+        let (Some(user), home) = (std::env::var_os("HOME"), lumo_tools::lumo_home()) else {
+            return self.error("can't tell where your home folder is");
+        };
+        let user = std::path::PathBuf::from(user);
+        let mut lines = vec![];
+        let mut changed = false;
+        for src in source.map_or(vec![Source::Claude, Source::Codex], |s| vec![s]) {
+            let plan = import::plan(src, &user, &home);
+            if plan.items.is_empty() && plan.notes.is_empty() {
+                lines.push(Line::from(vec![
+                    Span::styled(format!("{}: ", src.name()), theme::bold()),
+                    Span::styled("nothing found to import", theme::muted()),
+                ]));
+                continue;
+            }
+            lines.push(Line::styled(
+                format!(
+                    "{}{}",
+                    src.name(),
+                    if yes {
+                        ""
+                    } else {
+                        " (nothing is changed until you say yes)"
+                    }
+                ),
+                theme::bold(),
+            ));
+            for item in &plan.items {
+                let (mark, style) = if item.exists {
+                    ("already here", theme::muted())
+                } else if yes {
+                    ("importing", Style::default().fg(theme::ok()))
+                } else {
+                    ("would import", Style::default().fg(theme::accent_soft()))
+                };
+                lines.push(Line::from(vec![
+                    Span::styled(format!("  {mark:<13}"), style),
+                    Span::raw(format!("{} {}", item.kind.label(), sanitize(&item.name))),
+                ]));
+            }
+            for n in &plan.notes {
+                lines.push(Line::from(vec![
+                    Span::styled("  left out     ", theme::muted()),
+                    Span::raw(sanitize(n)),
+                ]));
+            }
+            if yes && plan.new_items() > 0 {
+                for l in import::apply(&plan, &home) {
+                    lines.push(Line::styled(format!("  {}", sanitize(&l)), theme::muted()));
+                }
+                changed = true;
+            } else if !yes && plan.new_items() > 0 {
+                lines.push(Line::styled(
+                    format!(
+                        "  /import {} yes  does it",
+                        match src {
+                            Source::Claude => "claude",
+                            Source::Codex => "codex",
+                        }
+                    ),
+                    theme::muted(),
+                ));
+            }
+        }
+        self.commit(Kind::Other, lines);
+        if changed {
+            self.send(Control::Reload);
+        }
+    }
+
     /// Run the `/statusline` command again, giving it what it can show.
     pub(crate) fn refresh_statusline(&self) {
         let root = self.info.as_ref().map(|i| i.root.display().to_string());

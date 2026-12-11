@@ -165,3 +165,7 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 ## 2026-12-10: /statusline and /vim
 
 - `/statusline` (`lumo-tui/src/statusline.rs`): a user command's first output line replaces the status line; config key `statusLine`, as Claude Code's. `/vim` (`lumo-tui/src/vim.rs`): a normal/insert mode layer over the prompt editor; config key `editorMode`.
+
+## 2026-12-10: /import and your own instructions
+
+- `/import [claude | codex] [yes]` (`lumo-core/src/import.rs`, `lumo_tools::config::edit_file`): plans first, copies skills, commands, instructions and MCP servers, never overwrites. New: `AGENTS.md` / `LUMO.md` in `$LUMO_HOME` is the user's own instruction file for every project (`prompt::user_instructions`).
