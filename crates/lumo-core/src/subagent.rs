@@ -181,6 +181,7 @@ impl Explore {
             permissions: self.permissions.clone(),
             harness: self.harness.clone(),
             terse: false,
+            style: None,
             reload: None,
             budget: Some(crate::Budget {
                 steps: STEPS,
@@ -692,6 +693,7 @@ mod tests {
                 permissions: Rules::new(),
                 harness: "lumo".into(),
                 terse: false,
+                style: None,
                 reload: None,
                 budget: None,
             },
@@ -825,6 +827,7 @@ mod tests {
                 permissions: Rules::new(),
                 harness: "lumo".into(),
                 terse: false,
+                style: None,
                 reload: None,
                 budget: None,
             },

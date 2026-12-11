@@ -1206,6 +1206,7 @@ impl Triage {
             permissions: lumo_core::Rules::new(),
             harness: lumo_core::harness::DEFAULT.into(),
             terse: false,
+            style: None,
             reload: None,
             budget: Some(lumo_core::Budget {
                 steps,

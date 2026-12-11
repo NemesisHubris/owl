@@ -210,6 +210,11 @@ struct Cli {
     #[arg(long, env = "LUMO_FULL_REPLIES")]
     full_replies: bool,
 
+    /// How the model answers: default, concise, explanatory, learning, or the name of a file in
+    /// `~/.lumo/output-styles/` or `.lumo/output-styles/` (switch in a session with /output-style).
+    #[arg(long, value_name = "NAME", env = "OWL_OUTPUT_STYLE")]
+    output_style: Option<String>,
+
     /// Compact the conversation at this size: tokens (`100k`) or a share of the context window
     /// (`70%`). Default 85%. Lower it for a model that degrades well before its window is full.
     #[arg(long, env = "LUMO_COMPACT_AT", value_name = "SIZE")]
@@ -826,6 +831,7 @@ fn apply_preferences(cli: &mut Cli, home: &std::path::Path) -> Result<()> {
         effort: Option<String>,
         mode: Option<String>,
         terse: Option<bool>,
+        output_style: Option<String>,
         web_search: Option<bool>,
         context_window: Option<u64>,
     }
@@ -862,6 +868,9 @@ fn apply_preferences(cli: &mut Cli, home: &std::path::Path) -> Result<()> {
     }
     if prefs.terse == Some(false) {
         cli.full_replies = true;
+    }
+    if cli.output_style.is_none() {
+        cli.output_style = prefs.output_style;
     }
     if cli.context_window.is_none() {
         cli.context_window = prefs.context_window.filter(|w| *w >= 1000);
@@ -1777,6 +1786,7 @@ async fn insights(
             permissions: context.permissions.clone(),
             harness: lumo_core::harness::DEFAULT.into(),
             terse: !cli.full_replies,
+            style: cli.output_style.clone(),
             reload: None,
             budget: None,
         },
@@ -2311,6 +2321,7 @@ async fn engine(
         permissions: context.permissions.clone(),
         harness: setup.harness.name.clone(),
         terse: !cli.full_replies,
+        style: cli.output_style.clone(),
         reload: Some(setup.reloader()),
         budget: cli.max_turns.map(|steps| lumo_core::Budget {
             steps: steps.max(1),

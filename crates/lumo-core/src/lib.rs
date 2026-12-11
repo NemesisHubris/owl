@@ -34,6 +34,7 @@ pub mod recall;
 mod repeats;
 pub mod session;
 pub mod shell;
+pub mod styles;
 pub mod subagent;
 pub mod todo;
 pub mod trust;

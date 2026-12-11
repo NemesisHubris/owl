@@ -180,6 +180,7 @@ fn info() -> SessionInfo {
         resumed: false,
         device_key: "a1b2c3d4e5f60718".into(),
         terse: true,
+        style: None,
         mcp: vec![],
         name: None,
     }
@@ -1783,6 +1784,7 @@ async fn review_a_real_session_and_send_comments() {
             permissions: lumo_core::Rules::new(),
             harness: "lumo".into(),
             terse: false,
+            style: None,
             reload: None,
             budget: None,
         },

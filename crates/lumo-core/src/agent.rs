@@ -182,6 +182,8 @@ pub struct AgentConfig {
     pub harness: String,
     /// Ask the model for short replies.
     pub terse: bool,
+    /// The output style (see [`crate::styles`]), by name.
+    pub style: Option<String>,
     /// How many times a model call that failed for a passing reason (a rate limit, a 503, the
     /// network) is tried again, waiting longer each time (see [`rate_limit_backoff`]).
     pub rate_limit_retries: u32,
@@ -412,6 +414,7 @@ fn start(
         mode: cfg.mode,
         model: cfg.model.clone(),
         terse: cfg.terse,
+        style: cfg.style.clone().filter(|s| s != "default"),
         name,
         side,
         cfg,
@@ -517,11 +520,15 @@ fn settled(messages: &[ChatMessage]) -> usize {
     }
 }
 
-fn outgoing(messages: &[ChatMessage], terse: bool, side: bool) -> Vec<ChatMessage> {
+fn outgoing(messages: &[ChatMessage], terse: bool, style: &str, side: bool) -> Vec<ChatMessage> {
     let mut messages = messages.to_vec();
     if let Some(ChatMessage::System { content }) = messages.first_mut() {
         if terse {
             content.push_str(crate::prompt::TERSE);
+        }
+        if !style.is_empty() {
+            content.push_str("\n\n");
+            content.push_str(style);
         }
         if side {
             content.push_str(crate::prompt::SIDE);
@@ -628,6 +635,8 @@ struct Agent {
     mode: Mode,
     model: String,
     terse: bool,
+    /// The output style by name, if not the default.
+    style: Option<String>,
     /// The name the user gave the session, if any.
     name: Option<String>,
     /// A side chat (`/side`): the session it branched from. It stays read-only, has no
@@ -736,6 +745,7 @@ impl Agent {
             resumed,
             device_key: self.session.device_key_hex(),
             terse: self.terse,
+            style: self.style.clone(),
             name: self.name.clone(),
             mcp: {
                 let mut servers: Vec<String> = self
@@ -836,6 +846,10 @@ impl Agent {
             }
             Some(Control::ContextReport) => {
                 self.context_report();
+                Flow::Continue
+            }
+            Some(Control::SetStyle { name }) => {
+                self.set_style(name);
                 Flow::Continue
             }
             Some(Control::SetTerse { terse }) => {
@@ -1089,6 +1103,32 @@ impl Agent {
         }
     }
 
+    /// The text of the output style in use, empty for the default one.
+    fn style_text(&self) -> String {
+        self.style
+            .as_deref()
+            .and_then(|n| crate::styles::text(n, &self.cfg.root, &lumo_tools::lumo_home()))
+            .unwrap_or_default()
+    }
+
+    fn set_style(&mut self, name: Option<String>) {
+        let name = name.filter(|n| n != "default");
+        let known = name.as_deref().is_none_or(|n| {
+            crate::styles::text(n, &self.cfg.root, &lumo_tools::lumo_home()).is_some()
+        });
+        if !known {
+            self.emit(Event::Notice {
+                message: "no output style by that name; /output-style lists them".into(),
+            });
+            return;
+        }
+        if name != self.style {
+            self.record("output_style", json!({ "style": name }));
+            self.style = name.clone();
+            self.emit(Event::StyleChanged { style: name });
+        }
+    }
+
     fn set_terse(&mut self, terse: bool) {
         if terse != self.terse {
             self.terse = terse;
@@ -1107,7 +1147,12 @@ impl Agent {
     }
 
     fn outgoing(&self) -> Vec<ChatMessage> {
-        outgoing(&self.messages, self.terse, self.side.is_some())
+        outgoing(
+            &self.messages,
+            self.terse,
+            &self.style_text(),
+            self.side.is_some(),
+        )
     }
 
     async fn run(mut self) {
@@ -1147,6 +1192,10 @@ impl Agent {
                     }
                     Some(Control::SetModel { model }) => {
                         self.set_model(model);
+                        continue;
+                    }
+                    Some(Control::SetStyle { name }) => {
+                        self.set_style(name);
                         continue;
                     }
                     Some(Control::SetTerse { terse }) => {
@@ -1355,7 +1404,12 @@ impl Agent {
     /// of it is reused; it asks for no tool calls, and nothing is recorded or added.
     fn start_btw(&self, id: u64, question: String, thread: Vec<(String, String)>) {
         let settled = settled(&self.messages);
-        let mut messages = outgoing(&self.messages[..settled], self.terse, self.side.is_some());
+        let mut messages = outgoing(
+            &self.messages[..settled],
+            self.terse,
+            &self.style_text(),
+            self.side.is_some(),
+        );
         let ask = |q: &str, first: bool| {
             if let Some(review) = q.strip_prefix(crate::protocol::GOAL_JUDGE_MARK) {
                 return ChatMessage::user(review.to_string());
@@ -3315,6 +3369,19 @@ enum Approval {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn an_output_style_is_added_to_the_system_prompt_only_when_set() {
+        let msgs = vec![ChatMessage::System {
+            content: "base".into(),
+        }];
+        let plain = outgoing(&msgs, false, "", false);
+        assert!(matches!(&plain[0], ChatMessage::System { content } if content == "base"));
+        let styled = outgoing(&msgs, false, "Be formal.", false);
+        assert!(
+            matches!(&styled[0], ChatMessage::System { content } if content == "base\n\nBe formal.")
+        );
+    }
+
+    #[test]
     fn nudges_at_seventy_percent_and_near_the_end() {
         let at: Vec<usize> = (0..200).filter(|&n| step_nudge(n, 200).is_some()).collect();
         assert_eq!(at, [140, 190]);
@@ -3345,8 +3412,8 @@ mod tests {
             },
             ChatMessage::user("hi"),
         ];
-        assert_eq!(outgoing(&msgs, false, false), msgs);
-        let sent = outgoing(&msgs, true, false);
+        assert_eq!(outgoing(&msgs, false, "", false), msgs);
+        let sent = outgoing(&msgs, true, "", false);
         assert!(
             matches!(&sent[0], ChatMessage::System { content } if content.starts_with("sys\n\nReply style: short."))
         );
@@ -3371,6 +3438,7 @@ mod tests {
             permissions: crate::Rules::new(),
             harness: "lumo".into(),
             terse: true,
+            style: None,
             reload: None,
             budget: None,
         };
@@ -3453,6 +3521,7 @@ mod tests {
             permissions: crate::Rules::new(),
             harness: "lumo".into(),
             terse: false,
+            style: None,
             reload: None,
             budget: Some(Budget {
                 steps: 3,
@@ -3569,6 +3638,7 @@ mod tests {
             permissions: crate::Rules::new(),
             harness: "lumo".into(),
             terse: false,
+            style: None,
             reload: None,
             budget: None,
         };
@@ -3615,6 +3685,7 @@ mod tests {
             permissions: crate::Rules::new(),
             harness: "lumo".into(),
             terse: false,
+            style: None,
             reload: None,
             budget: None,
         };
@@ -3666,6 +3737,7 @@ mod tests {
             permissions: crate::Rules::new(),
             harness: "lumo".into(),
             terse: false,
+            style: None,
             reload: None,
             budget: None,
         };
@@ -3775,6 +3847,7 @@ mod tests {
             permissions: crate::Rules::new(),
             harness: "lumo".into(),
             terse: false,
+            style: None,
             reload: None,
             budget: None,
         };
@@ -3862,6 +3935,7 @@ mod tests {
             permissions: crate::Rules::new(),
             harness: "lumo".into(),
             terse: false,
+            style: None,
             reload: Some(reload),
             budget: None,
         };
@@ -3933,6 +4007,7 @@ mod tests {
             permissions: crate::Rules::new(),
             harness: "lumo".into(),
             terse: false,
+            style: None,
             reload: Some(reload),
             budget: None,
         };
@@ -3981,6 +4056,7 @@ mod tests {
             permissions: crate::Rules::new(),
             harness: "lumo".into(),
             terse: false,
+            style: None,
             reload: None,
             budget: None,
         };
@@ -4069,6 +4145,7 @@ mod tests {
             permissions: crate::Rules::new(),
             harness: "lumo".into(),
             terse: false,
+            style: None,
             reload: None,
             budget: None,
         }
@@ -4287,6 +4364,7 @@ mod tests {
                 permissions: crate::Rules::new(),
                 harness: "lumo".into(),
                 terse: false,
+                style: None,
                 reload: None,
                 budget: None,
             },
@@ -4345,6 +4423,7 @@ mod tests {
             permissions: crate::Rules::new(),
             harness: "lumo".into(),
             terse: false,
+            style: None,
             reload: None,
             budget: None,
         };
@@ -4397,6 +4476,7 @@ mod tests {
             permissions: crate::Rules::new(),
             harness: "lumo".into(),
             terse: false,
+            style: None,
             reload: None,
             budget: None,
         };
@@ -4442,6 +4522,7 @@ mod tests {
             permissions: crate::Rules::new(),
             harness: "lumo".into(),
             terse: false,
+            style: None,
             reload: None,
             budget: None,
         };
@@ -4491,6 +4572,7 @@ mod tests {
             permissions: crate::Rules::new(),
             harness: "lumo".into(),
             terse: false,
+            style: None,
             reload: None,
             budget: None,
         };
@@ -4548,6 +4630,7 @@ mod tests {
                 permissions,
                 harness: "lumo".into(),
                 terse: false,
+                style: None,
                 reload: None,
                 budget: None,
             }
@@ -4729,6 +4812,7 @@ mod tests {
                 permissions: crate::Rules::new(),
                 harness: "lumo".into(),
                 terse: false,
+                style: None,
                 reload: None,
                 budget: None,
             };
@@ -4808,6 +4892,7 @@ mod tests {
                 permissions: crate::Rules::new(),
                 harness: "lumo".into(),
                 terse: false,
+                style: None,
                 reload: None,
                 budget: None,
             }
@@ -4878,6 +4963,7 @@ mod tests {
                 permissions: crate::Rules::new(),
                 harness: "lumo".into(),
                 terse: false,
+                style: None,
                 reload: None,
                 budget: None,
             }
@@ -4986,6 +5072,7 @@ mod tests {
             permissions,
             harness: "lumo".into(),
             terse: false,
+            style: None,
             reload: None,
             budget: None,
         };
@@ -5074,6 +5161,7 @@ mod tests {
             permissions,
             harness: "lumo".into(),
             terse: false,
+            style: None,
             reload: None,
             budget: None,
         };
@@ -5214,6 +5302,7 @@ mod tests {
                 permissions: crate::Rules::new(),
                 harness: "lumo".into(),
                 terse: false,
+                style: None,
                 reload: None,
                 budget: None,
             },
@@ -5280,6 +5369,7 @@ mod tests {
                 permissions,
                 harness: "lumo".into(),
                 terse: false,
+                style: None,
                 reload: None,
                 budget: None,
             }
@@ -5414,6 +5504,7 @@ mod tests {
             permissions: crate::Rules::new(),
             harness: "lumo".into(),
             terse: false,
+            style: None,
             reload: None,
             budget: None,
         };
@@ -5498,6 +5589,7 @@ mod tests {
             permissions: crate::Rules::new(),
             harness: "lumo".into(),
             terse: false,
+            style: None,
             reload: None,
             budget: None,
         };
@@ -5656,6 +5748,7 @@ mod tests {
             permissions: crate::Rules::new(),
             harness: "lumo".into(),
             terse: false,
+            style: None,
             reload: None,
             budget: None,
         };
@@ -5727,6 +5820,7 @@ mod tests {
             permissions: crate::Rules::new(),
             harness: "lumo".into(),
             terse: false,
+            style: None,
             reload: None,
             budget: None,
         };
@@ -5784,6 +5878,7 @@ mod tests {
             permissions: crate::Rules::new(),
             harness: "lumo".into(),
             terse: false,
+            style: None,
             reload: None,
             budget: None,
         };
@@ -5847,6 +5942,7 @@ mod tests {
             permissions: crate::Rules::new(),
             harness: "lumo".into(),
             terse: false,
+            style: None,
             reload: None,
             budget: None,
         };
@@ -5904,6 +6000,7 @@ mod tests {
             permissions: crate::Rules::new(),
             harness: "lumo".into(),
             terse: false,
+            style: None,
             reload: None,
             budget: None,
         };
@@ -5954,6 +6051,7 @@ mod tests {
             permissions: crate::Rules::new(),
             harness: "lumo".into(),
             terse: false,
+            style: None,
             reload: None,
             budget: None,
         };
@@ -6006,6 +6104,7 @@ mod tests {
             permissions: crate::Rules::new(),
             harness: "lumo".into(),
             terse: false,
+            style: None,
             reload: None,
             budget: None,
         };
@@ -6093,6 +6192,7 @@ mod tests {
             permissions: crate::Rules::new(),
             harness: "lumo".into(),
             terse: false,
+            style: None,
             reload: None,
             budget: None,
         };
@@ -6166,6 +6266,7 @@ mod tests {
             permissions: crate::Rules::new(),
             harness: "lumo".into(),
             terse: false,
+            style: None,
             reload: None,
             budget: None,
         };
@@ -6252,6 +6353,7 @@ mod tests {
             permissions: crate::Rules::new(),
             harness: "lumo".into(),
             terse: false,
+            style: None,
             reload: None,
             budget: None,
         };
@@ -6305,6 +6407,7 @@ mod tests {
             permissions: crate::Rules::new(),
             harness: "lumo".into(),
             terse: false,
+            style: None,
             reload: None,
             budget: None,
         };
@@ -6390,6 +6493,7 @@ mod tests {
                 permissions: crate::Rules::new(),
                 harness: "lumo".into(),
                 terse: false,
+                style: None,
                 reload: None,
                 budget: None,
             },
@@ -6439,6 +6543,7 @@ mod tests {
             permissions: crate::Rules::new(),
             harness: "lumo".into(),
             terse: false,
+            style: None,
             reload: None,
             budget: None,
         };
@@ -6530,6 +6635,7 @@ mod tests {
                 content: "sys".into(),
             }],
             false,
+            "",
             true,
         );
         assert!(
@@ -6556,6 +6662,7 @@ mod tests {
             permissions: crate::Rules::new(),
             harness: "lumo".into(),
             terse: false,
+            style: None,
             reload: None,
             budget: None,
         };

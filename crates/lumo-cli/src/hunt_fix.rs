@@ -912,6 +912,7 @@ impl Fixer {
             permissions,
             harness: lumo_core::harness::DEFAULT.into(),
             terse: false,
+            style: None,
             reload: None,
             budget: Some(lumo_core::Budget {
                 steps: hunt::FIX_STEPS,
