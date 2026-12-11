@@ -3,11 +3,10 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/NemesisHubris/owl/main/install.sh | sh
 #
-# There is no release yet (Owl is beta and changing every day), so until the first one is published
-# this script stops and says so.
+# It installs the newest release, a beta included.
 #
 # Environment:
-#   OWL_VERSION       release to install, e.g. 0.7.0 (default: the latest)
+#   OWL_VERSION       release to install, e.g. 0.6.2-beta.1 (default: the newest)
 #   OWL_INSTALL_DIR   where to put `owl` (default: ~/.local/bin)
 #   OWL_DOWNLOAD_URL  folder holding the release files, instead of GitHub (for testing)
 #
@@ -40,7 +39,13 @@ main() {
     elif [ -n "${OWL_VERSION:-}" ]; then
         base="https://github.com/$REPO/releases/download/v${OWL_VERSION#v}"
     else
-        base="https://github.com/$REPO/releases/latest/download"
+        # The newest release, a pre-release too (GitHub's "latest" skips them).
+        tag=$(curl -fsSL "https://api.github.com/repos/$REPO/releases?per_page=1" 2>/dev/null \
+            | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n 1)
+        case "$tag" in
+            v[0-9]*) base="https://github.com/$REPO/releases/download/$tag" ;;
+            *) base="https://github.com/$REPO/releases/latest/download" ;;
+        esac
     fi
 
     tmp=$(mktemp -d)
@@ -48,9 +53,8 @@ main() {
     file="owl-$target.tar.gz"
 
     if ! curl -fsSL "$base/$file" -o "$tmp/$file" 2>/dev/null; then
-        say "There is no Owl release to install yet."
-        say "Owl is beta and in very active development; releases will appear at"
-        say "https://github.com/$REPO/releases. Until then, build it from source (see the README)."
+        say "Couldn't download Owl for $os $arch from $base."
+        say "Check https://github.com/$REPO/releases, or build it from source (see the README)."
         exit 1
     fi
     curl -fsSL "$base/$file.sha256" -o "$tmp/$file.sha256" || fail "the checksum file is missing, so nothing was installed"

@@ -2,10 +2,9 @@
 #
 #   irm https://raw.githubusercontent.com/NemesisHubris/owl/main/install.ps1 | iex
 #
-# There is no release yet (Owl is beta and changing every day), so until the first one is
-# published this script stops and says so. Not tested on Windows yet.
+# It installs the newest release, a beta included. Not tested on Windows yet.
 #
-#   $env:OWL_VERSION       release to install, e.g. 0.7.0 (default: the latest)
+#   $env:OWL_VERSION       release to install, e.g. 0.6.2-beta.1 (default: the newest)
 #   $env:OWL_INSTALL_DIR   where to put owl.exe (default: %LOCALAPPDATA%\Programs\owl)
 
 $ErrorActionPreference = 'Stop'
@@ -19,7 +18,12 @@ function Install-Owl {
     if ($env:OWL_VERSION) {
         $base = "https://github.com/$repo/releases/download/v$($env:OWL_VERSION.TrimStart('v'))"
     } else {
+        # The newest release, a pre-release too (GitHub's "latest" skips them).
         $base = "https://github.com/$repo/releases/latest/download"
+        try {
+            $newest = @(Invoke-RestMethod "https://api.github.com/repos/$repo/releases?per_page=1")[0].tag_name
+            if ($newest -match '^v\d') { $base = "https://github.com/$repo/releases/download/$newest" }
+        } catch { }
     }
     $tmp = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
     New-Item -ItemType Directory -Path $tmp | Out-Null
@@ -27,9 +31,8 @@ function Install-Owl {
         try {
             Invoke-WebRequest "$base/$file" -OutFile (Join-Path $tmp $file) -UseBasicParsing
         } catch {
-            Write-Host 'There is no Owl release to install yet.'
-            Write-Host 'Owl is beta and in very active development; releases will appear at'
-            Write-Host "https://github.com/$repo/releases. Until then, build it from source (see the README)."
+            Write-Host "Couldn't download Owl from $base."
+            Write-Host "Check https://github.com/$repo/releases, or build it from source (see the README)."
             return
         }
         Invoke-WebRequest "$base/$file.sha256" -OutFile (Join-Path $tmp "$file.sha256") -UseBasicParsing
