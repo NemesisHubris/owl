@@ -825,8 +825,124 @@ fn dangerous_in(command: &str, depth: usize) -> Option<&'static str> {
     None
 }
 
+/// The rules of one `permissions.json`, as written: `(list, rules)` for allow, ask, deny and
+/// read, empty lists left out. For `/permissions`. Owl addition.
+pub fn rules_in(path: &Path) -> Result<Vec<(&'static str, Vec<String>)>, String> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
+        Err(e) => return Err(e.to_string()),
+    };
+    let v: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    Ok(["allow", "ask", "deny", "read"]
+        .into_iter()
+        .filter_map(|k| {
+            let list: Vec<String> = v
+                .get(k)?
+                .as_array()?
+                .iter()
+                .filter_map(|r| r.as_str().map(str::to_string))
+                .collect();
+            (!list.is_empty()).then_some((k, list))
+        })
+        .collect())
+}
+
+/// Add `rule` to (or take it out of) the `list` ("allow", "ask" or "deny") of the user's own
+/// `permissions.json`, keeping everything else in the file. Returns what was done, in words.
+/// A rule that is only `*` is refused: it would approve everything. Owl addition.
+pub fn change_user_rule(list: &str, rule: &str, add: bool) -> Result<String, String> {
+    let rule = rule.trim();
+    if !matches!(list, "allow" | "ask" | "deny") {
+        return Err("the list is allow, ask or deny".into());
+    }
+    if rule.is_empty() {
+        return Err("give the rule, for example `bash__run(git status*)`".into());
+    }
+    if add && list == "allow" && rule == "*" {
+        return Err("`*` would allow every tool without asking; name the tool".into());
+    }
+    let path = crate::lumo_home().join("permissions.json");
+    let mut v: serde_json::Value = match std::fs::read_to_string(&path) {
+        Ok(t) => serde_json::from_str(&t).map_err(|e| format!("{}: {e}", path.display()))?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => serde_json::json!({}),
+        Err(e) => return Err(format!("{}: {e}", path.display())),
+    };
+    let Some(obj) = v.as_object_mut() else {
+        return Err(format!("{} is not a JSON object", path.display()));
+    };
+    let entry = obj
+        .entry(list.to_string())
+        .or_insert_with(|| serde_json::json!([]));
+    let Some(items) = entry.as_array_mut() else {
+        return Err(format!("`{list}` in {} is not a list", path.display()));
+    };
+    let had = items.iter().any(|r| r.as_str() == Some(rule));
+    let done = if add {
+        if had {
+            return Ok(format!("{list} already has {rule}"));
+        }
+        items.push(serde_json::Value::String(rule.to_string()));
+        format!("added {rule} to {list}")
+    } else {
+        if !had {
+            return Err(format!("{rule} is not in {list} of {}", path.display()));
+        }
+        items.retain(|r| r.as_str() != Some(rule));
+        format!("removed {rule} from {list}")
+    };
+    let text = serde_json::to_string_pretty(&v).map_err(|e| e.to_string())? + "\n";
+    let tmp = path.with_extension("json.tmp");
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(&tmp, text).map_err(|e| format!("{}: {e}", tmp.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+    }
+    std::fs::rename(&tmp, &path).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(done)
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn rules_are_added_and_removed_without_touching_the_rest_of_the_file() {
+        let _home = lumo_tools::testing::test_home();
+        let file = crate::lumo_home().join("permissions.json");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, r#"{"deny":["bash__run(rm *)"],"gate":false}"#).unwrap();
+        assert_eq!(
+            super::change_user_rule("allow", "bash__run(git status*)", true).unwrap(),
+            "added bash__run(git status*) to allow"
+        );
+        assert!(
+            super::change_user_rule("allow", "bash__run(git status*)", true)
+                .unwrap()
+                .contains("already")
+        );
+        assert!(super::change_user_rule("allow", "*", true).is_err());
+        assert!(super::change_user_rule("bogus", "x", true).is_err());
+        let rules = super::rules_in(&file).unwrap();
+        assert_eq!(
+            rules,
+            vec![
+                ("allow", vec!["bash__run(git status*)".to_string()]),
+                ("deny", vec!["bash__run(rm *)".to_string()])
+            ]
+        );
+        assert!(
+            std::fs::read_to_string(&file)
+                .unwrap()
+                .contains("\"gate\": false")
+        );
+        super::change_user_rule("allow", "bash__run(git status*)", false).unwrap();
+        assert!(super::change_user_rule("allow", "bash__run(git status*)", false).is_err());
+        assert_eq!(super::rules_in(&file).unwrap().len(), 1);
+    }
+
     #[test]
     fn glob_is_quick_and_shallow_on_long_subjects() {
         // Titles are as long as the model makes them (a whole MCP argument, a shell script).

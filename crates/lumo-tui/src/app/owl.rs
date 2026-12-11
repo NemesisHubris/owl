@@ -344,7 +344,12 @@ impl App {
             "/music" => self.play_music(),
             "/permissions" if arg.is_empty() => self.pick_permissions(),
             "/config" if arg.is_empty() => self.pick_config(),
-            "/permissions" => self.command(&format!("/mode {arg}")),
+            // `/permissions plan` sets the mode, as it always did; `rules`, `allow`, `ask`, `deny` and
+            // `remove` are about the rules.
+            "/permissions" if arg.parse::<Mode>().is_ok() => self.command(&format!("/mode {arg}")),
+            "/permissions" if matches!(arg.split_whitespace().next(), Some("rules")) => {
+                self.permissions_command("")
+            }
             "/plan" => {
                 self.send(Control::SetMode { mode: Mode::Plan });
                 if !arg.is_empty() {
@@ -395,6 +400,7 @@ impl App {
             "/tasks" => self.tasks(arg),
             "/recap" => self.submit_text(RECAP_PROMPT.to_string(), false),
             "/release-notes" => self.release_notes(),
+            "/permissions" => self.permissions_command(arg),
             "/code-review" => self.submit_text(review_prompt(CODE_REVIEW_PROMPT, arg), false),
             "/security-review" => {
                 self.submit_text(review_prompt(SECURITY_REVIEW_PROMPT, arg), false)
@@ -1579,6 +1585,91 @@ impl App {
         // A report: a panel that closes with esc, like the other reports.
         let picker = crate::picker::Picker::text("/context", lines);
         self.picker = Some((PickerKind::Info, picker));
+    }
+
+    /// `/permissions`: the rules that decide what runs without asking, from the user's file and
+    /// the project's, and a way to add or remove one in the user's own file.
+    fn permissions_command(&mut self, arg: &str) {
+        let (word, rest) = arg.split_once(char::is_whitespace).unwrap_or((arg, ""));
+        let rest = rest.trim();
+        let changed = match word {
+            "" | "rules" => None,
+            "allow" | "ask" | "deny" => Some(lumo_core::change_user_rule(word, rest, true)),
+            "remove" => {
+                // `remove deny bash__run(rm *)`: the list, then the rule.
+                let (list, rule) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
+                Some(lumo_core::change_user_rule(list, rule, false))
+            }
+            _ => {
+                return self.error(
+                    "use /permissions rules, /permissions allow|ask|deny <rule>, or /permissions remove <list> <rule>",
+                );
+            }
+        };
+        if let Some(result) = changed {
+            return match result {
+                Ok(done) => {
+                    self.send(Control::Reload);
+                    self.note(format!(
+                        "permissions: {done} (your own file; applies from now on)"
+                    ));
+                }
+                Err(e) => self.error(&e),
+            };
+        }
+        let mut lines = vec![Line::styled("Permissions", theme::bold())];
+        let row = |k: &str, v: String| {
+            Line::from(vec![
+                Span::styled(format!("  {k:<10}"), theme::muted()),
+                Span::raw(v),
+            ])
+        };
+        lines.push(row(
+            "mode",
+            format!("{} (shift+tab changes it)", self.mode.as_str()),
+        ));
+        let home = lumo_core::lumo_home();
+        let mut files = vec![("yours", home.join("permissions.json"), true)];
+        if let Some(root) = self.info.as_ref().map(|i| i.root.clone()) {
+            let path = root.join(".lumo/permissions.json");
+            let trusted = lumo_core::trust::is_trusted_in(&root, &path);
+            files.push(("project", path, trusted));
+        }
+        for (who, path, trusted) in files {
+            lines.push(Line::default());
+            lines.push(Line::styled(
+                format!("{who}: {}", sanitize(&path.display().to_string())),
+                theme::bold(),
+            ));
+            match lumo_core::rules_in(&path) {
+                Err(e) => lines.push(Line::styled(
+                    format!("  can't read it: {}", sanitize(&e)),
+                    Style::default().fg(theme::err()),
+                )),
+                Ok(rules) if rules.is_empty() => {
+                    lines.push(Line::styled("  no rules", theme::muted()))
+                }
+                Ok(rules) => {
+                    for (list, items) in rules {
+                        for r in items {
+                            lines.push(row(list, sanitize(&r)));
+                        }
+                    }
+                    if !trusted {
+                        lines.push(Line::styled(
+                            "  this folder is not trusted: its allow rules are ignored (deny and ask still apply)",
+                            theme::muted(),
+                        ));
+                    }
+                }
+            }
+        }
+        lines.push(Line::default());
+        lines.push(Line::styled(
+            "  /permissions allow bash__run(git status*) · deny … · ask … · remove allow <rule>  (edits your own file)",
+            theme::muted(),
+        ));
+        self.commit(Kind::Other, lines);
     }
 
     /// Run the `/statusline` command again, giving it what it can show.

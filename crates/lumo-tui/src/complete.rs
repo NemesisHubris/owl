@@ -64,6 +64,11 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ),
     ("/recap", "", "a short recap of this session"),
     ("/release-notes", "", "what changed in Owl, newest first"),
+    (
+        "/permissions",
+        "[rules | allow|ask|deny|remove <rule>]",
+        "how much Owl asks; see the rules, add or remove one",
+    ),
     ("/init", "", "write an AGENTS.md for this project"),
     (
         "/code-review",
@@ -665,7 +670,6 @@ pub const ALIASES: &[(&str, &str)] = &[
     ("/branch", "/fork"),
     ("/cost", "/usage"),
     ("/stats", "/usage"),
-    ("/permissions", "/mode"),
     ("/doctor", "/vet"),
     ("/info", "/status"),
     ("/session-info", "/status"),

@@ -124,7 +124,7 @@ Type `/` for the menu. It matches on letters from anywhere in the name (`/rsm` f
 |---|---|
 | `/sandbox [on \| off \| network on \| network off]` | Run every command the model starts inside the operating system's sandbox (bubblewrap on Linux; Seatbelt on macOS, untested): the disk is read-only except the project and the session's scratch folder, `.git` `.owl` `.lumo` `.claude` `.mcp.json` in the project stay read-only, `~/.ssh` `~/.gnupg` `~/.aws` and Owl's own folder are empty, and there is no network unless you allow it. If the sandbox can't start, commands don't run. Off by default. Does not cover the file tools, hooks, MCP servers, extensions or mods. |
 | `/trust [yes \| off]` | A project's `AGENTS.md`, memory, skills and prompt templates are read by the model as instructions, so Owl uses them only in folders you trusted. `/trust` shows what the folder has; `/trust yes` trusts it and reloads; `/trust off` takes it back. `lumo trust` does the same from the shell. `"trust": {"all_folders": true}` in `$LUMO_HOME/config.json` trusts every folder. Your home folder's own files are never held. |
-| `/permissions [mode]` | Other name for `/mode`. |
+| `/permissions [mode \| rules \| allow\|ask\|deny <rule> \| remove <list> <rule>]` | Alone, or with a mode, it chooses the mode like `/mode`. `rules` lists the allow, ask, deny and read rules (yours and the project's, and whether the project is trusted). `allow`, `ask`, `deny` add a rule to your own `permissions.json`, `remove` takes one out; the session reloads at once. |
 | `/hooks` | List the hooks that run on events. |
 
 #### Prompt, screen and settings

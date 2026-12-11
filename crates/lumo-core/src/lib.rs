@@ -45,7 +45,9 @@ pub use agent::{
     spawn, spawn_subagent,
 };
 pub use images::ImageRef;
-pub use permissions::{Decision, Guard, Rules, covering_rule, decide, rule_matches};
+pub use permissions::{
+    Decision, Guard, Rules, change_user_rule, covering_rule, decide, rule_matches, rules_in,
+};
 pub use prompt::{instructions_file, render, system_prompt};
 pub use protocol::{
     AgentState, AgentStatus, CompactTrigger, Control, ErrorKind, Event, GOAL_JUDGE_MARK, Mode,
