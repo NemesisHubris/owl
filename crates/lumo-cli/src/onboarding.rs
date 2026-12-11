@@ -501,6 +501,10 @@ async fn own_key(home: &Path, ui: &mut impl Ui) -> Result<Picked> {
         let title = "Turn on privacy mode?";
         let skip = "Leave privacy mode as it is for now. `/privacy on` turns it on later.";
         let answer = choose_or_skip(ui, title, &privacy_note(offer.who), &options, 0, skip)?;
+        if answer.is_none() {
+            // Setup already asked about privacy; the session mustn't ask about the model on its own.
+            crate::privacy::remember_model_answer(&crate::privacy::ModelAnswer::NotNow)?;
+        }
         if let Some(at) = answer {
             let on = at == 0;
             crate::privacy::remember(on);
