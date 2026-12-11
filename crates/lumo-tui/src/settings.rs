@@ -11,10 +11,18 @@ use crate::screen::Frame;
 use crate::text::{sanitize, truncate};
 use crate::theme;
 
+#[derive(Default)]
 pub struct Setting {
-    /// The command that changes it, without the slash: `privacy` runs `/privacy <value>`.
+    /// The section it is listed under.
+    pub group: &'static str,
+    /// The command that changes it, without the slash: `privacy` runs `/privacy <value>`. Empty
+    /// for a setting that only lives in the settings file.
     pub command: &'static str,
+    /// The key in `config.json` a change is written to (settings with no command, and the ones
+    /// a command does not save itself).
+    pub config: Option<&'static str>,
     pub label: &'static str,
+    /// What the setting does, in a sentence or two: shown under the list for the row you are on.
     pub hint: &'static str,
     /// A sentence for each value, shown instead of `hint` while that value is the current one.
     pub notes: Vec<&'static str>,
@@ -22,6 +30,17 @@ pub struct Setting {
     pub at: usize,
     /// The value when the panel opened, so closing applies only what changed.
     pub start: usize,
+    /// When a change takes effect, if not at once ("new sessions").
+    pub when: &'static str,
+}
+
+/// What closing the panel applies for a row that changed.
+#[derive(Debug, PartialEq)]
+pub struct Change {
+    pub command: &'static str,
+    pub config: Option<&'static str>,
+    pub value: String,
+    pub when: &'static str,
 }
 
 pub struct Settings {
@@ -43,11 +62,18 @@ impl Settings {
         Self { rows, at: 0 }
     }
 
-    /// The rows whose value is not what it was on opening, as command and value.
-    pub fn changes(&self) -> Vec<(&'static str, String)> {
+    /// The rows whose value is not what it was on opening.
+    pub fn changes(&self) -> Vec<Change> {
         (self.rows.iter())
             .filter(|r| r.at != r.start)
-            .filter_map(|r| r.values.get(r.at).map(|v| (r.command, v.clone())))
+            .filter_map(|r| {
+                r.values.get(r.at).map(|v| Change {
+                    command: r.command,
+                    config: r.config,
+                    value: v.clone(),
+                    when: r.when,
+                })
+            })
             .collect()
     }
 
@@ -87,11 +113,12 @@ impl Settings {
 
     pub fn render(&self, width: usize, height: usize) -> Frame {
         let width = width.max(30);
+        let height = height.max(8);
         let mut out: Vec<Line<'static>> = Vec::new();
         out.push(Line::styled("─".repeat(width), theme::accent()));
         out.push(Line::styled("Settings", theme::bold().fg(theme::ACCENT)));
         out.push(Line::styled(
-            "Changes apply when you close this. Everything else lives in ~/.lumo/config.json.",
+            "The picture version of ~/.lumo/config.json. Changes apply when you close this.",
             theme::muted(),
         ));
         let label_w = self
@@ -107,36 +134,99 @@ impl Settings {
             .flat_map(|r| r.values.iter().map(|v| v.chars().count()))
             .max()
             .unwrap_or(0)
+            .min(36)
             + 3;
+        // The list, with a heading before each group, and where the current row is in it.
+        let mut body: Vec<Line<'static>> = Vec::new();
+        let mut at_line = 0;
+        let mut group = "";
         for (n, r) in self.rows.iter().enumerate() {
+            if r.group != group {
+                group = r.group;
+                if !body.is_empty() {
+                    body.push(Line::default());
+                }
+                body.push(Line::styled(
+                    group.to_string(),
+                    theme::bold().fg(theme::accent_soft()),
+                ));
+            }
             let on = n == self.at;
+            if on {
+                at_line = body.len();
+            }
             let st = if on {
                 theme::accent().add_modifier(Modifier::BOLD)
             } else {
                 ratatui::style::Style::default()
             };
             let value = r.values.get(r.at).map(String::as_str).unwrap_or("");
-            let mut spans = vec![
-                Span::styled(
-                    if on { "❯ " } else { "  " },
-                    theme::accent().add_modifier(Modifier::BOLD),
-                ),
-                Span::styled(format!("{:<label_w$}", r.label), st),
-                Span::styled(format!("{:<value_w$}", sanitize(value)), st),
-            ];
-            if on {
-                spans.push(Span::styled(
-                    r.notes.get(r.at).copied().unwrap_or(r.hint),
+            let changed = r.at != r.start;
+            body.push(truncate(
+                Line::from(vec![
+                    Span::styled(
+                        if on { "❯ " } else { "  " },
+                        theme::accent().add_modifier(Modifier::BOLD),
+                    ),
+                    Span::styled(format!("{:<label_w$}", r.label), st),
+                    Span::styled(
+                        format!("{:<value_w$}", sanitize(value)),
+                        if changed {
+                            ratatui::style::Style::default().fg(theme::ok())
+                        } else {
+                            st
+                        },
+                    ),
+                    Span::styled(
+                        if changed && !r.when.is_empty() {
+                            format!("({})", r.when)
+                        } else {
+                            String::new()
+                        },
+                        theme::muted(),
+                    ),
+                ]),
+                width,
+            ));
+        }
+        // Room for the list: the heading above, and a divider, two lines of explanation and the
+        // keys below.
+        let room = height.saturating_sub(out.len() + 4).max(3);
+        let top = if body.len() <= room {
+            0
+        } else {
+            at_line.saturating_sub(room / 2).min(body.len() - room)
+        };
+        let list_end = out.len() + room;
+        out.extend(body.into_iter().skip(top).take(room));
+        while out.len() < list_end {
+            out.push(Line::default());
+        }
+        // What the row you are on does.
+        out.push(Line::styled("─".repeat(width), theme::muted()));
+        if let Some(r) = self.rows.get(self.at) {
+            let text = r
+                .notes
+                .get(r.at)
+                .copied()
+                .filter(|n| !n.is_empty())
+                .unwrap_or(r.hint);
+            let plain = ratatui::style::Style::default().fg(theme::text());
+            let mut lines = crate::text::wrap_all(&[Line::styled(text.to_string(), plain)], width);
+            lines.truncate(2);
+            out.extend(lines);
+            if !r.when.is_empty() {
+                out.push(Line::styled(
+                    format!("Takes effect: {}", r.when),
                     theme::muted(),
                 ));
             }
-            out.push(truncate(Line::from(spans), width));
         }
         while out.len() + 1 < height {
             out.push(Line::default());
         }
         out.push(Line::styled(
-            "↑/↓ to navigate · space to change · esc to close",
+            "↑/↓ to navigate · space or ←/→ to change · esc to close and apply",
             theme::muted(),
         ));
         (out, None)
@@ -150,22 +240,18 @@ mod tests {
     fn rows() -> Vec<Setting> {
         vec![
             Setting {
+                group: "Safety",
                 command: "privacy",
                 label: "Privacy guard",
-                hint: "",
                 values: vec!["off".into(), "on".into()],
-                at: 0,
-                start: 0,
-                notes: vec![],
+                ..Default::default()
             },
             Setting {
+                group: "Display",
                 command: "theme",
                 label: "Theme",
-                hint: "",
                 values: vec!["dark".into(), "light".into(), "auto".into()],
-                at: 0,
-                start: 0,
-                notes: vec![],
+                ..Default::default()
             },
         ]
     }
@@ -181,13 +267,53 @@ mod tests {
         assert_eq!(s.on_key(key(KeyCode::Down)), Outcome::Stay);
         assert_eq!(s.on_key(key(KeyCode::Left)), Outcome::Stay);
         // Nothing runs until the panel closes, and then only what changed.
+        let changes: Vec<(&str, String)> = (s.changes().into_iter())
+            .map(|c| (c.command, c.value))
+            .collect();
         assert_eq!(
-            s.changes(),
+            changes,
             [("privacy", "on".to_string()), ("theme", "auto".to_string())]
         );
         assert_eq!(s.on_key(key(KeyCode::Esc)), Outcome::Close);
         s.on_key(key(KeyCode::Left));
         s.on_key(key(KeyCode::Right));
         assert_eq!(s.changes().len(), 2);
+    }
+
+    #[test]
+    fn a_long_list_scrolls_to_the_row_you_are_on_and_explains_it() {
+        let many: Vec<Setting> = (0..30)
+            .map(|n| Setting {
+                group: if n < 15 { "One" } else { "Two" },
+                label: Box::leak(format!("row {n}").into_boxed_str()),
+                hint: Box::leak(format!("what row {n} does").into_boxed_str()),
+                values: vec!["a".into(), "b".into()],
+                when: if n == 29 { "new sessions" } else { "" },
+                ..Default::default()
+            })
+            .collect();
+        let mut s = Settings::new(many);
+        let text = |s: &Settings| -> String {
+            s.render(70, 20)
+                .0
+                .iter()
+                .map(|l| format!("{l}\n"))
+                .collect()
+        };
+        let first = text(&s);
+        assert!(
+            first.contains("❯ row 0") && first.contains("what row 0 does") && first.contains("One"),
+            "{first}"
+        );
+        assert!(!first.contains("row 29"));
+        s.on_key(key(KeyCode::End));
+        let last = text(&s);
+        assert!(
+            last.contains("❯ row 29") && last.contains("what row 29 does"),
+            "{last}"
+        );
+        assert!(last.contains("Takes effect: new sessions"), "{last}");
+        assert!(!last.contains("row 0 "));
+        assert_eq!(s.render(70, 20).0.len(), 20);
     }
 }

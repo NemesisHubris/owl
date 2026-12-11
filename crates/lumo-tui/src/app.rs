@@ -3060,11 +3060,16 @@ impl App {
                         let changes = st.changes();
                         self.settings = None;
                         self.quiet = true;
-                        for (cmd, value) in changes {
-                            // The engine answers a few of these a moment later with a note of
-                            // its own: hold those back too.
-                            self.hush.push(cmd);
-                            self.command(&format!("/{cmd} {value}"));
+                        for c in changes {
+                            if !c.command.is_empty() {
+                                // The engine answers a few of these a moment later with a note
+                                // of its own: hold those back too.
+                                self.hush.push(c.command);
+                                self.command(&format!("/{} {}", c.command, c.value));
+                            }
+                            if let Some(key) = c.config {
+                                self.save_setting(key, &c.value);
+                            }
                         }
                         self.quiet = false;
                     }
@@ -5326,6 +5331,21 @@ impl App {
     /// `/theme` is still accepted, as Lumo Code has it, but Owl is dark only: it changes nothing.
     fn set_theme(&mut self, _arg: &str) {
         self.note("Owl only has the dark theme, so there is nothing to switch");
+    }
+
+    /// Write a setting to `config.json`. "same as the main model" and "default" remove the key.
+    fn save_setting(&mut self, key: &str, value: &str) {
+        let unset = value.starts_with("same as") || value == "default";
+        let result = lumo_tools::config::edit(&lumo_tools::lumo_home(), |c| {
+            if unset {
+                c.remove(key);
+            } else {
+                c.insert(key.into(), serde_json::json!(value));
+            }
+        });
+        if let Err(e) = result {
+            self.error(&format!("couldn't save {key}: {e}"));
+        }
     }
 
     fn select_model(&mut self, model: String) {

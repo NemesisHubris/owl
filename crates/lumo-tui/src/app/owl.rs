@@ -605,7 +605,17 @@ impl App {
         let terse = self.info.as_ref().is_some_and(|i| i.terse);
         let modes: Vec<String> = Mode::ALL.iter().map(|m| m.as_str().to_string()).collect();
         let flip = || strs(&["off", "on"]);
+        let saved = |key: &str| -> Option<String> {
+            let raw = std::fs::read_to_string(lumo_tools::lumo_home().join("config.json")).ok()?;
+            serde_json::from_str::<serde_json::Value>(&raw)
+                .ok()?
+                .get(key)?
+                .as_str()
+                .map(str::to_string)
+        };
         let mut rows = Vec::new();
+
+        // ---- Models
         if !self.models.is_empty() {
             let ids: Vec<String> = self.models.iter().map(|m| m.id.clone()).collect();
             let now = self
@@ -614,85 +624,171 @@ impl App {
                 .position(|m| m.answers_to(&self.model))
                 .unwrap_or(0);
             rows.push(Setting {
+                group: "Models",
                 command: "model",
                 label: "Model",
-                hint: "the model that answers",
-                values: ids,
+                hint: "The model that answers you. Changing it also makes it the default for new sessions.",
+                values: ids.clone(),
                 at: now,
-                start: 0,
-                notes: vec![],
+                ..Default::default()
             });
+            // The models the helpers use: "same as the main model" leaves them unset.
+            let same = "same as the main model".to_string();
+            let mut helper = vec![same.clone()];
+            helper.extend(ids.iter().cloned());
+            for (key, label, hint) in [
+                (
+                    "subagent_model",
+                    "Subagent model",
+                    "The model the helper agents use for searching and reading (they only look, they do not change files). A smaller, cheaper model is usually enough and saves your limits.",
+                ),
+                (
+                    "auto_model",
+                    "Auto-mode reviewer",
+                    "In auto mode a second model checks each action before it runs. A smaller, cheaper model is usually enough; a stronger one is stricter.",
+                ),
+            ] {
+                let now = saved(key).unwrap_or_else(|| same.clone());
+                let mut values = helper.clone();
+                if !values.contains(&now) {
+                    values.push(now.clone());
+                }
+                rows.push(Setting {
+                    group: "Models",
+                    config: Some(key),
+                    label,
+                    hint,
+                    at: at(&values, &now),
+                    values,
+                    when: "new sessions",
+                    ..Default::default()
+                });
+            }
         }
         rows.push(Setting {
+            group: "Models",
+            command: "effort",
+            label: "Thinking effort",
+            hint: "How hard the model thinks before answering. Higher is slower and uses more of your limits.",
+            values: strs(&["off", "low", "medium", "high", "max"]),
+            at: self
+                .effort
+                .as_deref()
+                .and_then(|e| ["off", "low", "medium", "high", "max"].iter().position(|l| *l == e))
+                .unwrap_or(2),
+            ..Default::default()
+        });
+
+        // ---- Safety
+        rows.push(Setting {
+            group: "Safety",
             command: "mode",
             label: "Permission mode",
-            hint: "how much it may do without asking",
+            hint: "How much Owl may do without asking you.",
             at: at(&modes, self.mode.as_str()),
-            start: 0,
             notes: Mode::ALL.iter().map(|m| m.explain()).collect(),
             values: modes,
+            ..Default::default()
         });
         rows.push(Setting {
+            group: "Safety",
             command: "privacy",
             label: "Privacy guard",
-            hint: "mask emails, cards, keys and names before sending",
+            hint: "Masks emails, card numbers, keys and similar before anything is sent to the model, and puts them back in the answer.",
             values: flip(),
             at: onoff(privacy),
-            start: 0,
-            notes: vec![],
+            ..Default::default()
         });
         rows.push(Setting {
+            group: "Safety",
+            command: "sandbox",
+            label: "Sandbox",
+            hint: "Runs the commands the model starts with the disk read-only (except this project) and no network.",
+            values: flip(),
+            at: onoff(lumo_tools::sandbox::settings().enabled),
+            ..Default::default()
+        });
+
+        // ---- Conversation
+        rows.push(Setting {
+            group: "Conversation",
             command: "terse",
             label: "Short replies",
-            hint: "fewer words, fewer tokens",
+            hint: "Asks the model for fewer words, which saves tokens.",
             values: flip(),
             at: onoff(terse),
-            start: 0,
-            notes: vec![],
+            ..Default::default()
+        });
+        let triggers = strs(&["default", "50%", "60%", "70%", "80%", "90%", "100k", "200k"]);
+        let now_trigger = match lumo_core::compaction::trigger() {
+            Some(lumo_core::compaction::Trigger::Percent(p)) => format!("{p}%"),
+            Some(lumo_core::compaction::Trigger::Tokens(n)) if n % 1000 == 0 => {
+                format!("{}k", n / 1000)
+            }
+            _ => "default".into(),
+        };
+        rows.push(Setting {
+            group: "Conversation",
+            command: "autocompact",
+            label: "Summarise at",
+            hint: "When the older conversation is summarised on its own to make room: a share of the model's context window, or a number of tokens.",
+            at: at(&triggers, &now_trigger),
+            values: triggers,
+            ..Default::default()
         });
         rows.push(Setting {
+            group: "Conversation",
+            command: "sign",
+            label: "Sign commits",
+            hint: "Ends the commits Owl makes with a Co-authored-by line.",
+            values: flip(),
+            at: onoff(lumo_tools::co_author::enabled()),
+            ..Default::default()
+        });
+
+        // ---- Display
+        rows.push(Setting {
+            group: "Display",
             command: "details",
             label: "Tool call details",
-            hint: "how much of each tool call shows",
+            hint: "How much of each tool call shows in the conversation.",
             values: strs(&["compact", "regular", "full"]),
             at: if self.details {
                 2
             } else {
                 usize::from(self.regular)
             },
-            start: 0,
             notes: vec![
-                "a run of tool calls folds into one line; click it or press ctrl+o to open",
-                "one line for each tool call",
-                "every tool call with its output",
+                "A run of tool calls folds into one line; click it or press ctrl+o to open.",
+                "One line for each tool call.",
+                "Every tool call with its output.",
             ],
+            ..Default::default()
         });
         rows.push(Setting {
-            command: "sign",
-            label: "Sign commits",
-            hint: "end commits with a Co-authored-by line",
-            values: flip(),
-            at: onoff(lumo_tools::co_author::enabled()),
-            start: 0,
-            notes: vec![],
-        });
-        rows.push(Setting {
+            group: "Display",
             command: "vim",
             label: "Vim editing",
-            hint: "vim keys in the prompt: esc for normal mode",
+            hint: "Vim keys in the prompt: esc for normal mode.",
             values: flip(),
             at: onoff(self.vim.on),
-            start: 0,
-            notes: vec![],
+            ..Default::default()
         });
+        let mouse = strs(&["smart", "classic"]);
+        let now_mouse = saved("mouse_selection").unwrap_or_else(|| "smart".into());
         rows.push(Setting {
-            command: "sandbox",
-            label: "Sandbox",
-            hint: "run the model's commands with the disk read-only (except the project) and no network",
-            values: flip(),
-            at: onoff(lumo_tools::sandbox::settings().enabled),
-            start: 0,
-            notes: vec![],
+            group: "Display",
+            config: Some("mouse_selection"),
+            label: "Mouse selection",
+            hint: "How dragging with the mouse selects text.",
+            notes: vec![
+                "Smart: drag to select within the conversation, copy on release.",
+                "Classic: the terminal's own selection.",
+            ],
+            at: at(&mouse, &now_mouse),
+            values: mouse,
+            when: "next start",
+            ..Default::default()
         });
         self.settings = Some(Settings::new(rows));
     }

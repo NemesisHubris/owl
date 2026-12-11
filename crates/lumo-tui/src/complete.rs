@@ -619,6 +619,18 @@ pub fn files(index: &FileIndex, query: &str) -> Vec<Item> {
         .collect()
 }
 
+/// Commands for settings (they are rows of `/config` too), kept out of the menu until their name
+/// is typed so the menu lists things to do, not things to configure. Owl addition.
+pub const SETTINGS_ONLY: &[&str] = &[
+    "/terse",
+    "/vim",
+    "/sign",
+    "/autocompact",
+    "/details",
+    "/sandbox",
+    "/effort",
+];
+
 /// Other names for a command: what Claude Code and Codex call it. Typing one lands on the
 /// command's own row, which says so; the menu never lists them apart, so there is one row per
 /// thing. Owl addition.
@@ -645,7 +657,12 @@ pub fn commands(prefix: &str, extra: &[Item]) -> Vec<Item> {
     let all = ordered(extra);
     let want = prefix.trim_start_matches('/').to_lowercase();
     if want.is_empty() {
-        return all;
+        // The settings that are set once and left alone are in `/config`; their commands work
+        // and show once you type their name.
+        return all
+            .into_iter()
+            .filter(|i| !SETTINGS_ONLY.contains(&i.insert.as_str()))
+            .collect();
     }
     // Names that start with it first, as before; then names that contain it, then names with its
     // letters in order ("rsm" finds /resume), then descriptions that mention it. Owl addition.
