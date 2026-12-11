@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crossterm::event::{
-    Event as TermEvent, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEventKind,
+    Event as TermEvent, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind,
 };
 use lumo_core::context::Scope;
 use lumo_core::{Control, Event, FileStatus, ImageRef, Mode, SessionInfo, ToolCallView, images};
@@ -361,6 +361,11 @@ pub struct App {
     settings: Option<crate::settings::Settings>,
     /// The `/rewind` panel, while it is open.
     rewind: Option<crate::rewind::Rewind>,
+    /// The sessions running from this terminal, when the program keeps several (`/dashboard`).
+    orch: Option<Arc<dyn crate::orchestrator::Orchestrator>>,
+    dashboard: Option<crate::dashboard::Dashboard>,
+    /// A session picked in the dashboard, for the main loop to put on the screen.
+    pub(crate) switch_to: Option<String>,
     /// Notes are held back while the settings panel applies what you chose.
     quiet: bool,
     /// How often each command has been run, for ordering the menu.
@@ -572,6 +577,9 @@ impl App {
             picker: None,
             settings: None,
             rewind: None,
+            orch: None,
+            dashboard: None,
+            switch_to: None,
             quiet: false,
             command_counts: Vec::new(),
             capture: None,
@@ -1161,7 +1169,8 @@ impl App {
     }
 
     pub fn animating(&self) -> bool {
-        self.running
+        self.dashboard.is_some()
+            || self.running
             || (self.pending.is_some() && !self.approval_keys_live())
             || self.ctrl_c_at.is_some()
             || self.esc_armed()
@@ -1172,6 +1181,95 @@ impl App {
     /// Whether a second esc now would clear the prompt.
     /// Whether a double esc may open `/rewind`: a session is open, nothing is running, and no
     /// menu has the keyboard.
+    /// `/dashboard`: every session running from this terminal. Owl addition.
+    pub(crate) fn open_dashboard(&mut self) {
+        let Some(orch) = self.orch.clone() else {
+            return self
+                .note("this terminal runs one session; start owl normally to get the dashboard");
+        };
+        let (folder, label) = match &self.info {
+            Some(i) => (
+                i.root.display().to_string(),
+                format!("{} · {}", i.model, i.mode.as_str()),
+            ),
+            None => (String::new(), String::new()),
+        };
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |t| t.as_millis() as u64);
+        self.dashboard = Some(crate::dashboard::Dashboard::new(
+            orch.rows(),
+            folder,
+            label,
+            now,
+        ));
+    }
+
+    fn on_dashboard_input(&mut self, ev: TermEvent) {
+        use crate::dashboard::Outcome as D;
+        let (Some(orch), Some(d)) = (self.orch.clone(), self.dashboard.as_mut()) else {
+            self.dashboard = None;
+            return;
+        };
+        let outcome = match ev {
+            TermEvent::Key(k) => d.on_key(k),
+            TermEvent::Paste(t) => {
+                d.paste(&t);
+                D::Stay
+            }
+            TermEvent::Mouse(m) if matches!(m.kind, MouseEventKind::Down(MouseButton::Left)) => {
+                d.click(m.row as usize, self.size.map_or(24, |(_, h)| h))
+            }
+            _ => D::Stay,
+        };
+        match outcome {
+            D::Stay => {}
+            D::Close => self.dashboard = None,
+            D::Open(id) => {
+                self.dashboard = None;
+                if !orch.rows().iter().any(|r| r.id == id && r.current) {
+                    self.switch_to = Some(id);
+                }
+            }
+            D::Start { prompt, isolated } => match orch.start(prompt, isolated) {
+                Ok(()) => d.note("starting a new session…"),
+                Err(e) => d.note(e),
+            },
+            D::Stop(id) => orch.stop(&id),
+            D::CloseAgent(id) => {
+                if let Err(e) = orch.close(&id) {
+                    d.note(e);
+                }
+            }
+            D::Pin(id) => orch.pin(&id),
+            D::Rename(id, name) => orch.rename(&id, &name),
+        }
+    }
+
+    pub fn set_orchestrator(&mut self, orch: Arc<dyn crate::orchestrator::Orchestrator>) {
+        self.orch = Some(orch);
+    }
+
+    /// Another session is on the screen now: forget what the last one was doing. Its events come
+    /// next, from the start, through the handle the main loop took.
+    pub(crate) fn switched(&mut self, tx: UnboundedSender<Control>) {
+        self.tx = tx;
+        self.info = None;
+        self.running = false;
+        self.pending = None;
+        self.asking = None;
+        self.asked = None;
+        self.preparing.clear();
+        self.queued.clear();
+        self.past_tools.clear();
+        self.group.clear();
+        self.folds.clear();
+        self.agents.clear();
+        self.usage = None;
+        self.turn_started = None;
+        self.handle_event(Event::Cleared);
+    }
+
     fn rewind_ready(&self) -> bool {
         !self.running && self.info.is_some() && self.popup.is_none() && self.asking.is_none()
     }
@@ -2768,6 +2866,19 @@ impl App {
             }
             TermEvent::Key(_) | TermEvent::Mouse(_) | TermEvent::Paste(_) => self.seen(),
             _ => {}
+        }
+        if self.dashboard.is_some() {
+            self.on_dashboard_input(ev);
+            return;
+        }
+        if let TermEvent::Key(k) = &ev
+            && k.kind != KeyEventKind::Release
+            && k.code == KeyCode::Char('\\')
+            && k.modifiers.contains(KeyModifiers::CONTROL)
+            && self.orch.is_some()
+        {
+            self.open_dashboard();
+            return;
         }
         if let Some(rw) = &mut self.rewind {
             let outcome = match &ev {
@@ -4946,6 +5057,18 @@ impl App {
 
     /// What's drawn full screen over the conversation, if anything: the review, or the pager.
     pub fn overlay_view(&mut self, width: usize, height: usize) -> Option<crate::review::Frame> {
+        if let Some(orch) = self.orch.clone()
+            && let Some(d) = self.dashboard.as_mut()
+        {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |t| t.as_millis() as u64);
+            d.set_rows(orch.rows(), now);
+            if let Some(n) = orch.take_notes().pop() {
+                d.note(n);
+            }
+            return Some(d.render(width, height));
+        }
         if let Some(p) = &self.servers {
             return Some(p.render(width, height));
         }

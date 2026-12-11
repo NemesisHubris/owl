@@ -7,6 +7,7 @@ mod clipboard;
 pub mod commands;
 mod complete;
 pub mod connectors;
+mod dashboard;
 mod editor;
 mod fullscreen;
 mod herdr;
@@ -14,6 +15,7 @@ mod highlight;
 mod input;
 mod markdown;
 pub mod mods;
+pub mod orchestrator;
 mod pager;
 mod paste;
 mod peers;
@@ -396,6 +398,7 @@ impl Hangup {
 
 pub async fn run(
     mut handle: AgentHandle,
+    orchestrator: Option<std::sync::Arc<dyn orchestrator::Orchestrator>>,
     initial_prompt: Option<String>,
     account: Option<Account>,
     commands: Option<std::sync::Arc<dyn commands::Commands>>,
@@ -407,6 +410,9 @@ pub async fn run(
     let mut app = App::new(handle.controls.clone(), initial_prompt);
     let (done_tx, mut done) = tokio::sync::mpsc::unbounded_channel();
     app.set_commands(commands, done_tx);
+    if let Some(o) = &orchestrator {
+        app.set_orchestrator(o.clone());
+    }
     let (mods_tx, mut mods_rx) = tokio::sync::mpsc::unbounded_channel();
     app.set_mods(mods_tx.clone());
     let (servers_tx, mut servers_rx) = tokio::sync::mpsc::unbounded_channel();
@@ -546,6 +552,19 @@ pub async fn run(
             while let Ok(e) = handle.events.try_recv() {
                 app.on_event(e);
             }
+            // A session chosen in the dashboard comes onto the screen, replaying what it did.
+            if let Some(id) = app.switch_to.take()
+                && let Some(o) = &orchestrator
+                && let Some(next) = o.attach(&id)
+            {
+                handle = next;
+                app.switched(handle.controls.clone());
+                last_frame = None;
+                screen.invalidate();
+                while let Ok(e) = handle.events.try_recv() {
+                    app.on_event(e);
+                }
+            }
             if let Some(text) = app.edit_request.take() {
                 let alternate = view.is_some() || reviewing;
                 if view.is_none() && !reviewing {
@@ -677,7 +696,12 @@ pub async fn run(
     let _ = handle.controls.send(Control::Interrupt);
     let _ = handle.controls.send(Control::Shutdown);
     // Long enough for `session_end` hooks, which have their own time limits.
-    let _ = tokio::time::timeout(Duration::from_secs(30), &mut handle.task).await;
+    match &orchestrator {
+        Some(o) => o.shutdown().await,
+        None => {
+            let _ = tokio::time::timeout(Duration::from_secs(30), &mut handle.task).await;
+        }
+    }
     while let Ok(e) = handle.events.try_recv() {
         app.on_event(e);
     }

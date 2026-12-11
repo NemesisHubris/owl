@@ -103,8 +103,8 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ),
     (
         "/fork",
-        "[name]",
-        "branch this conversation into a new session",
+        "",
+        "branch this conversation into a new session (/fork <name> names it)",
     ),
     (
         "/add-dir",
@@ -172,6 +172,11 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
         "/side",
         "[question | end]",
         "ask on the side: a read-only branch that changes nothing; end goes back",
+    ),
+    (
+        "/dashboard",
+        "",
+        "all running sessions at once: what each is doing; start more (ctrl+\\)",
     ),
     (
         "/rewind",

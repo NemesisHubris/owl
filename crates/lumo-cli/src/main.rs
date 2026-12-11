@@ -7,6 +7,7 @@ mod app_links;
 mod desktop;
 mod doctools;
 mod headless;
+mod hub;
 mod hunt;
 mod hunt_dashboard;
 mod hunt_desk;
@@ -1906,8 +1907,8 @@ async fn run(mut cli: Cli, root: PathBuf) -> Result<()> {
     } = engine(
         &cli,
         &root,
-        provider,
-        model,
+        provider.clone(),
+        model.clone(),
         signed_in.as_ref().map(|a| a.user_id.clone()),
         resume.as_ref(),
         cli.print.is_none(),
@@ -1915,6 +1916,9 @@ async fn run(mut cli: Cli, root: PathBuf) -> Result<()> {
     )
     .await?;
     let interactive = cli.print.is_none();
+    // New sessions from the dashboard start with the same flags this one had.
+    let cli_for_hub = Cli::parse();
+    let hub_user = signed_in.as_ref().map(|a| a.user_id.clone());
     if interactive && (!std::io::stdout().is_terminal() || !std::io::stdin().is_terminal()) {
         bail!("the interactive UI needs a terminal; use -p/--print for non-interactive runs");
     }
@@ -1977,8 +1981,66 @@ async fn run(mut cli: Cli, root: PathBuf) -> Result<()> {
         })),
         lumo_core::lumo_home(),
     ));
+    let orchestrator = {
+        let cli = Arc::new(cli_for_hub);
+        let (provider, model, root) = (provider.clone(), model.clone(), root.clone());
+        let user_id = hub_user.clone();
+        let spawner: hub::Spawner = Arc::new(move |_prompt: String, isolated: bool| {
+            let (cli, provider, model, root, user_id) = (
+                cli.clone(),
+                provider.clone(),
+                model.clone(),
+                root.clone(),
+                user_id.clone(),
+            );
+            Box::pin(async move {
+                let (dir, worktree) = if isolated {
+                    let label = format!(
+                        "owl-{:x}",
+                        std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map_or(0, |d| d.as_nanos() as u64 & 0xff_ffff)
+                    );
+                    let tree = lumo_core::worktree::create(&root, &label)
+                        .await
+                        .map_err(|e| format!("{e:#}"))?;
+                    (tree.path.clone(), Some(tree))
+                } else {
+                    (root.clone(), None)
+                };
+                let started =
+                    engine(&cli, &dir, provider, model, user_id, None, false, vec![]).await;
+                let Engine { cfg, setup, .. } = match started {
+                    Ok(e) => e,
+                    Err(e) => return Err(format!("{e:#}")),
+                };
+                let handle = lumo_core::spawn(cfg, None).map_err(|e| format!("{e:#}"))?;
+                Ok(hub::Started {
+                    handle,
+                    root: dir,
+                    worktree,
+                    setup: Some(setup),
+                })
+            })
+                as std::pin::Pin<
+                    Box<dyn std::future::Future<Output = Result<hub::Started, String>> + Send>,
+                >
+        });
+        hub::Hub::new(spawner)
+    };
+    let (_, handle) = orchestrator.adopt(
+        hub::Started {
+            handle,
+            root: root.clone(),
+            worktree: None,
+            setup: None,
+        },
+        cli.name.as_deref().unwrap_or(""),
+        true,
+    );
     let result = lumo_tui::run(
         handle,
+        Some(orchestrator.clone()),
         cli.prompt,
         who,
         Some(commands),
@@ -1995,6 +2057,9 @@ async fn run(mut cli: Cli, root: PathBuf) -> Result<()> {
         Err(_) => "error",
     };
     tally.end(&usage, exit);
+    for line in orchestrator.ended() {
+        eprintln!("{line}");
+    }
     if let Some(s) = syncer {
         s.finish().await;
     }
