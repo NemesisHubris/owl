@@ -87,6 +87,11 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
         "review the pending changes for bugs (read only)",
     ),
     (
+        "/pr-comments",
+        "[number]",
+        "read a pull request's review comments (needs gh) and list what to change",
+    ),
+    (
         "/security-review",
         "[focus]",
         "review the pending changes for security problems (read only)",

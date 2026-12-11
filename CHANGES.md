@@ -241,3 +241,4 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - `/plugins` takes `add`, `remove`, `update`, `enable` and `disable`, so plugins can be managed inside a session (the same work as `owl plugin`; a running session picks changes up with `/reload`).
 - New command `/terminal-setup`: names the terminal and checks whether shift+enter reaches Owl as shift+enter, and says what to change if not (it edits no files).
 - New command `/keybindings` and file `~/.lumo/keybindings.json`: add your own keys for the global shortcuts (the usual keys keep working).
+- New command `/pr-comments [number]` (reads a pull request's review comments with `gh` and lists what to change) and `docs/CI.md` (running Owl read-only in a GitHub Actions pull request review).
