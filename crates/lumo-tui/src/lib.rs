@@ -496,6 +496,12 @@ pub async fn run(
                         if let Some(cmd) = v.take_button() {
                             app.click_button(cmd);
                         }
+                        if let Some((row, col)) = v.take_panel() {
+                            app.panel_click(row, col);
+                        }
+                        if let Some(row) = v.take_menu() {
+                            app.menu_click(row, size().1);
+                        }
                         if let Some((kind, row, col)) = v.take_prompt_mouse() {
                             text = app.prompt_mouse(kind, row, col);
                         }

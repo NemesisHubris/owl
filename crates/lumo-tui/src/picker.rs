@@ -49,6 +49,11 @@ pub struct Picker {
     note: String,
     /// Read-only text instead of rows: scrolls, and any of enter, esc and q closes it.
     text: Option<Vec<Line<'static>>>,
+    /// Where the rows were drawn in the last frame, for clicks: the panel row of the first, the
+    /// position in the list of the first, and how many.
+    drawn: std::cell::Cell<(usize, usize, usize)>,
+    /// The columns each tab's name takes on the heading row in the last frame.
+    tab_cols: std::cell::RefCell<Vec<std::ops::Range<usize>>>,
 }
 
 impl Picker {
@@ -66,6 +71,8 @@ impl Picker {
             tab: 0,
             note: String::new(),
             text: None,
+            drawn: Default::default(),
+            tab_cols: Default::default(),
         }
     }
 
@@ -80,6 +87,34 @@ impl Picker {
     pub fn with_note(mut self, note: &str) -> Self {
         self.note = note.to_string();
         self
+    }
+
+    /// A click at `row` and `col` of the panel on a tab's name: that tab opens. `false` if it
+    /// was not on one.
+    pub fn click_tab(&mut self, row: usize, col: usize) -> bool {
+        if row != 1 {
+            return false;
+        }
+        let hit = self.tab_cols.borrow().iter().position(|c| c.contains(&col));
+        match hit {
+            Some(n) if self.filter.is_empty() => {
+                self.tab = n;
+                self.at = 0;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// A click on row `row` of the panel (from its top rule): the row there is selected.
+    /// `false` if no row is there.
+    pub fn select_row(&mut self, row: usize) -> bool {
+        let (first, top, count) = self.drawn.get();
+        if row < first || row - first >= count {
+            return false;
+        }
+        self.at = top + (row - first);
+        true
     }
 
     /// A panel of text to read and scroll: what a command that only reports something shows.
@@ -225,8 +260,14 @@ impl Picker {
                 Span::styled(sanitize(&self.heading), theme::bold()),
                 Span::raw("  "),
             ];
+            let mut col =
+                unicode_width::UnicodeWidthStr::width(sanitize(&self.heading).as_str()) + 2;
+            let mut cols = Vec::new();
             for (n, t) in self.tabs.iter().enumerate() {
                 let label = format!(" {} ", sanitize(t));
+                let w = unicode_width::UnicodeWidthStr::width(label.as_str());
+                cols.push(col..col + w);
+                col += w + 1;
                 spans.push(if n == self.tab {
                     Span::styled(
                         label,
@@ -237,6 +278,7 @@ impl Picker {
                 });
                 spans.push(Span::raw(" "));
             }
+            *self.tab_cols.borrow_mut() = cols;
             out.push(Line::from(spans));
         }
         out.push(Line::default());
@@ -295,6 +337,8 @@ impl Picker {
             if shown.is_empty() {
                 out.push(Line::styled("  nothing matches", theme::muted()));
             }
+            self.drawn
+                .set((out.len(), top, shown.len().saturating_sub(top).min(room)));
             for (pos, &i) in shown.iter().enumerate().skip(top).take(room) {
                 let r = &self.rows[i];
                 let on = pos == self.at;
@@ -421,5 +465,23 @@ mod tests {
         let p = Picker::new("Sessions", "resume", "none", rows());
         let (lines, _) = p.render(60, 20);
         assert_eq!(lines.len(), 20);
+    }
+
+    #[test]
+    fn a_click_selects_the_row_drawn_there() {
+        let mut p = Picker::new("t", "go", "none", rows());
+        let text: Vec<String> = p
+            .render(60, 20)
+            .0
+            .iter()
+            .map(|l| l.spans.iter().map(|x| x.content.as_ref()).collect())
+            .collect();
+        let second = text
+            .iter()
+            .position(|l| l.contains(&p.rows[1].label))
+            .unwrap();
+        assert!(p.select_row(second));
+        assert_eq!(p.at, 1);
+        assert!(!p.select_row(0), "the top rule is not a row");
     }
 }

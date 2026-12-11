@@ -46,6 +46,8 @@ pub struct Change {
 pub struct Settings {
     rows: Vec<Setting>,
     at: usize,
+    /// The setting each row of the last frame shows (none for a heading or a gap), for clicks.
+    drawn: std::cell::RefCell<Vec<Option<usize>>>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -59,7 +61,11 @@ impl Settings {
         for r in &mut rows {
             r.start = r.at;
         }
-        Self { rows, at: 0 }
+        Self {
+            rows,
+            at: 0,
+            drawn: Default::default(),
+        }
     }
 
     /// The rows whose value is not what it was on opening.
@@ -97,6 +103,16 @@ impl Settings {
             _ => {}
         }
         Outcome::Stay
+    }
+
+    /// A click on row `row` of the panel (from its top rule): the setting there is selected.
+    /// `false` if no setting is there.
+    pub fn select_row(&mut self, row: usize) -> bool {
+        let hit = self.drawn.borrow().get(row).copied().flatten();
+        if let Some(n) = hit {
+            self.at = n;
+        }
+        hit.is_some()
     }
 
     fn step(&mut self, by: isize) -> Outcome {
@@ -138,6 +154,7 @@ impl Settings {
             + 3;
         // The list, with a heading before each group, and where the current row is in it.
         let mut body: Vec<Line<'static>> = Vec::new();
+        let mut owners: Vec<Option<usize>> = Vec::new();
         let mut at_line = 0;
         let mut group = "";
         for (n, r) in self.rows.iter().enumerate() {
@@ -145,11 +162,13 @@ impl Settings {
                 group = r.group;
                 if !body.is_empty() {
                     body.push(Line::default());
+                    owners.push(None);
                 }
                 body.push(Line::styled(
                     group.to_string(),
                     theme::bold().fg(theme::accent_soft()),
                 ));
+                owners.push(None);
             }
             let on = n == self.at;
             if on {
@@ -162,6 +181,7 @@ impl Settings {
             };
             let value = r.values.get(r.at).map(String::as_str).unwrap_or("");
             let changed = r.at != r.start;
+            owners.push(Some(n));
             body.push(truncate(
                 Line::from(vec![
                     Span::styled(
@@ -198,6 +218,12 @@ impl Settings {
             at_line.saturating_sub(room / 2).min(body.len() - room)
         };
         let list_end = out.len() + room;
+        {
+            let mut drawn = vec![None; out.len()];
+            drawn.extend(owners.iter().skip(top).take(room).copied());
+            drawn.resize(list_end, None);
+            *self.drawn.borrow_mut() = drawn;
+        }
         out.extend(body.into_iter().skip(top).take(room));
         while out.len() < list_end {
             out.push(Line::default());
@@ -315,5 +341,24 @@ mod tests {
         assert!(last.contains("Takes effect: new sessions"), "{last}");
         assert!(!last.contains("row 0 "));
         assert_eq!(s.render(70, 20).0.len(), 20);
+    }
+
+    #[test]
+    fn a_click_selects_the_row_drawn_there_and_not_a_heading() {
+        let mut s = Settings::new(rows());
+        let drawn = s.render(60, 20).0.len();
+        assert!(drawn > 0);
+        let text: Vec<String> = s
+            .render(60, 20)
+            .0
+            .iter()
+            .map(|l| l.spans.iter().map(|x| x.content.as_ref()).collect())
+            .collect();
+        let theme_row = text.iter().position(|l| l.contains("Theme")).unwrap();
+        let heading = text.iter().position(|l| l.trim() == "Display").unwrap();
+        assert!(!s.select_row(heading));
+        assert!(s.select_row(theme_row));
+        s.on_key(key(KeyCode::Enter));
+        assert_eq!(s.rows[1].at, 1);
     }
 }

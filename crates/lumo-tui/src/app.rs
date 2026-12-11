@@ -498,6 +498,10 @@ pub struct Live {
     pub buttons: Vec<(usize, std::ops::Range<usize>, &'static str)>,
     /// The agent bar's rows in `bottom`: the first, and how many.
     pub agents: (usize, usize),
+    /// Whether `bottom` is an open panel instead of the prompt, so a click on it is a choice.
+    pub panel: bool,
+    /// The command menu's rows in `bottom`: the first, and how many.
+    pub menu: (usize, usize),
 }
 
 #[derive(Default)]
@@ -1294,6 +1298,48 @@ impl App {
             D::Pin(id) => orch.pin(&id),
             D::Rename(id, name) => orch.rename(&id, &name),
         }
+    }
+
+    /// A click on row `row` (from the top rule) of the open panel: the row is chosen, as if it
+    /// had been moved to and enter pressed.
+    pub fn panel_click(&mut self, row: usize, col: usize) {
+        let hit = if let Some(e) = self.effort_panel.as_mut() {
+            e.click(row, col)
+        } else if let Some(rw) = self.rewind.as_mut() {
+            rw.select_row(row)
+        } else if let Some(st) = self.settings.as_mut() {
+            st.select_row(row)
+        } else if let Some((_, p)) = self.picker.as_mut() {
+            if p.click_tab(row, col) {
+                return;
+            }
+            p.select_row(row)
+        } else {
+            false
+        };
+        if hit {
+            self.on_input(TermEvent::Key(KeyEvent::new(
+                KeyCode::Enter,
+                KeyModifiers::NONE,
+            )));
+        }
+    }
+
+    /// A click on row `row` of the command menu: that entry is taken, as if enter were pressed.
+    pub fn menu_click(&mut self, row: usize, height: usize) {
+        let Some(p) = &mut self.popup else {
+            return;
+        };
+        let room = height.saturating_sub(4).clamp(1, complete::MENU_ROWS);
+        let (from, shown) = complete::window(p.items.len(), p.selected, room, room > 1);
+        if row >= shown {
+            return;
+        }
+        p.selected = from + row;
+        self.on_input(TermEvent::Key(KeyEvent::new(
+            KeyCode::Enter,
+            KeyModifiers::NONE,
+        )));
     }
 
     pub fn set_orchestrator(&mut self, orch: Arc<dyn crate::orchestrator::Orchestrator>) {
@@ -6471,6 +6517,8 @@ impl App {
                 prompt: (0, 0),
                 buttons: Vec::new(),
                 agents: (0, 0),
+                panel: true,
+                menu: (0, 0),
             };
         }
 
@@ -6601,6 +6649,8 @@ impl App {
         // Either way the block is the same height open as shut, the status line stays last, and the
         // cursor offset follows the rows that came before it.
         let above = self.fullscreen;
+        // Where the menu's rows are in `live`, for a click (full screen only).
+        let menu_at = (live.len(), menu.as_ref().map_or(0, |m| m.len()));
         if above {
             live.extend(menu.clone().unwrap_or_default());
         }
@@ -6633,6 +6683,8 @@ impl App {
             prompt: (editor_top, prompt_rows),
             buttons,
             agents: (agents_top, agents_rows),
+            panel: false,
+            menu: if above { menu_at } else { (0, 0) },
         }
     }
 

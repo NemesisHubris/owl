@@ -32,6 +32,8 @@ pub enum Outcome {
 
 pub struct Effort {
     at: usize,
+    /// The width of the last frame, to find which level a click is on.
+    width: std::cell::Cell<usize>,
 }
 
 impl Effort {
@@ -45,6 +47,7 @@ impl Effort {
             at: current
                 .and_then(|c| LEVELS.iter().position(|l| *l == c))
                 .unwrap_or(2),
+            width: Default::default(),
         }
     }
 
@@ -78,8 +81,31 @@ impl Effort {
         }
     }
 
+    /// A click at `row` (from the panel's top) and `col`: on a level's name or the track it moves
+    /// the slider there; `true` if that level was already the chosen one (a second click applies
+    /// it, like enter).
+    pub fn click(&mut self, row: usize, col: usize) -> bool {
+        if !(3..=4).contains(&row) {
+            return false;
+        }
+        let cell = 10;
+        let total = cell * LEVELS.len();
+        let pad = (self.width.get().saturating_sub(total) / 2).max(2);
+        let Some(x) = col.checked_sub(pad) else {
+            return false;
+        };
+        if x >= total {
+            return false;
+        }
+        let level = x / cell;
+        let same = level == self.at;
+        self.at = level;
+        same
+    }
+
     pub fn render(&self, width: usize) -> Vec<Line<'static>> {
         let width = width.max(50);
+        self.width.set(width);
         // Each label sits in a cell this wide; the track runs through the cells' middles.
         let cell = 10;
         let total = cell * LEVELS.len();

@@ -195,24 +195,24 @@ impl Rewind {
         }
     }
 
-    /// Click on panel row `row` (counted from the panel's top rule): the step's own rows.
-    #[allow(dead_code)] // wired to the mouse with the other panels
-    pub fn click(&mut self, row: usize) -> Outcome {
+    /// Click on panel row `row` (counted from the panel's top rule): select what is there.
+    /// `false` if nothing is.
+    pub fn select_row(&mut self, row: usize) -> bool {
         match self.step {
             Step::Pick => {
                 if let Some(i) = self.row_at(row) {
                     self.at = i;
-                    return self.on_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+                    return true;
                 }
             }
             Step::Confirm => {
                 if let Some(i) = self.option_row(row) {
                     self.choice = i;
-                    return self.confirm();
+                    return true;
                 }
             }
         }
-        Outcome::Stay
+        false
     }
 
     // Row positions as drawn, for clicks: see `render`.
@@ -562,12 +562,14 @@ mod tests {
     fn a_click_on_a_message_opens_the_choices_and_a_click_on_a_choice_does_it() {
         let mut r = Rewind::new(vec![point(1, "a", 0), point(2, "b", 0)], 0);
         // Rows: 4 above, then three rows per message.
-        assert_eq!(r.click(Rewind::PICK_TOP), Outcome::Stay);
+        assert!(r.select_row(Rewind::PICK_TOP));
+        assert_eq!(r.on_key(key(KeyCode::Enter)), Outcome::Stay);
         assert_eq!(r.step, Step::Confirm);
         assert_eq!(r.point().unwrap().turn, 1);
         let top = r.confirm_options_top();
+        assert!(r.select_row(top));
         assert_eq!(
-            r.click(top),
+            r.on_key(key(KeyCode::Enter)),
             Outcome::Do(Action::Rewind {
                 turn: 1,
                 code: false,

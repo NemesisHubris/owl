@@ -95,6 +95,12 @@ pub struct View {
     /// The agent bar's rows on screen: the first, and how many; and the row clicked.
     agents: (isize, usize),
     agent_clicked: Option<usize>,
+    /// The open panel's rows on screen (a list, the settings, the rewind panel) and the command
+    /// menu's: the first row and how many; and the row clicked in each, counted from its first.
+    panel: (isize, usize),
+    panel_clicked: Option<(usize, usize)>,
+    menu: (isize, usize),
+    menu_clicked: Option<usize>,
 }
 
 impl View {
@@ -304,9 +310,11 @@ impl View {
         let room = height.saturating_sub(1).max(1);
         let mut prompt_top = live.prompt.0 as isize;
         let mut agents_top = live.agents.0 as isize;
+        let mut menu_top = live.menu.0 as isize;
         if bottom.len() > room {
             let drop = bottom.len() - room;
             agents_top -= drop as isize;
+            menu_top -= drop as isize;
             bottom.drain(..drop);
             cursor = cursor.and_then(|(r, c)| Some((r.checked_sub(drop)?, c)));
             prompt_top -= drop as isize;
@@ -314,6 +322,11 @@ impl View {
         self.body = height.saturating_sub(bottom.len());
         self.prompt = (self.body as isize + prompt_top, live.prompt.1);
         self.agents = (self.body as isize + agents_top, live.agents.1);
+        self.menu = (self.body as isize + menu_top, live.menu.1);
+        self.panel = (
+            self.body as isize,
+            if live.panel { bottom.len() } else { 0 },
+        );
         let max = self.max_top();
         if self.top.is_some_and(|t| t >= max) {
             self.jump_to_bottom();
@@ -385,6 +398,16 @@ impl View {
         (out, cursor)
     }
 
+    /// The row of the open panel clicked since the last call, from its first row.
+    pub fn take_panel(&mut self) -> Option<(usize, usize)> {
+        self.panel_clicked.take()
+    }
+
+    /// The row of the command menu clicked since the last call, from its first row.
+    pub fn take_menu(&mut self) -> Option<usize> {
+        self.menu_clicked.take()
+    }
+
     /// The agent bar row (from 0) clicked since the last call.
     pub fn take_agent(&mut self) -> Option<usize> {
         self.agent_clicked.take()
@@ -418,6 +441,16 @@ impl View {
             self.selection = None;
             let at = in_prompt.clamp(0, rows.saturating_sub(1) as isize) as usize;
             self.prompt_event = Some((m.kind, at, col));
+            return None;
+        }
+        let on_panel = row as isize - self.panel.0;
+        if pressed && self.panel.1 > 0 && (0..self.panel.1 as isize).contains(&on_panel) {
+            self.panel_clicked = Some((on_panel as usize, col));
+            return None;
+        }
+        let on_menu = row as isize - self.menu.0;
+        if pressed && self.menu.1 > 0 && (0..self.menu.1 as isize).contains(&on_menu) {
+            self.menu_clicked = Some(on_menu as usize);
             return None;
         }
         let on_agent = row as isize - self.agents.0;
@@ -766,6 +799,8 @@ mod tests {
             cursor: Some((0, 2)),
             buttons: vec![],
             agents: (0, 0),
+            panel: false,
+            menu: (0, 0),
         }
     }
 
