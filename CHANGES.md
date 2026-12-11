@@ -173,3 +173,7 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 ## 2026-12-10: pick up another agent's session
 
 - `/resume claude|codex [words|id]`, `/resume-claude`, `/resume-codex` (`lumo-core/src/foreign.rs`): reads that agent's newest session for the folder and hands the model a summary to continue from. Also `/resume last` and `/resume <words>`; `/continue` alone goes to the newest other session.
+
+## 2026-12-10: /context, /loop, /history, /edit-prompt
+
+- `/context` (`Control::ContextReport`, `Event::Context`), `/loop` (timer in the main loop, shared with `/statusline`), `/history` (prompt history picker), `/edit-prompt` and ctrl+g (`release_terminal` / `retake_terminal` / `external_edit` in `lumo-tui/src/lib.rs`). Other names: `/doctor` for `/vet`, `/info` and `/session-info` for `/status`, `/settings` for `/config`. The menu now lists `/import`, `/resume-claude` and `/resume-codex`, which were missing from it.

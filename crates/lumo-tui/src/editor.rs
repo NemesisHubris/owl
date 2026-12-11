@@ -55,6 +55,11 @@ impl Editor {
         &self.text
     }
 
+    /// The prompts sent so far, oldest first.
+    pub fn history(&self) -> &[String] {
+        &self.history
+    }
+
     /// Select from byte `anchor` to byte `head`, as a drag does.
     pub fn select(&mut self, anchor: usize, head: usize) {
         let fit = |b: usize| {

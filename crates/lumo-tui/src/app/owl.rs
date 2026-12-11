@@ -19,6 +19,45 @@ pub(super) enum PickerKind {
     Music,
     Help,
     Info,
+    History,
+}
+
+/// `/loop`: a prompt sent again every `every`, while the session is idle.
+pub(crate) struct Loop {
+    pub every: std::time::Duration,
+    pub prompt: String,
+    pub next: std::time::Instant,
+    pub runs: u32,
+}
+
+const LOOP_MIN: std::time::Duration = std::time::Duration::from_secs(30);
+const LOOP_MAX_RUNS: u32 = 100;
+
+/// `30s`, `5m`, `2h`, or a bare number of minutes.
+fn parse_every(word: &str) -> Option<std::time::Duration> {
+    let (n, unit) = match word.char_indices().last() {
+        Some((i, c)) if c.is_ascii_alphabetic() => (&word[..i], c.to_ascii_lowercase()),
+        _ => (word, 'm'),
+    };
+    let n: u64 = n.parse().ok()?;
+    let secs = match unit {
+        's' => n,
+        'm' => n.checked_mul(60)?,
+        'h' => n.checked_mul(3600)?,
+        _ => return None,
+    };
+    Some(std::time::Duration::from_secs(secs))
+}
+
+pub(crate) fn every_text(d: std::time::Duration) -> String {
+    let s = d.as_secs();
+    if s.is_multiple_of(3600) {
+        format!("{}h", s / 3600)
+    } else if s.is_multiple_of(60) {
+        format!("{}m", s / 60)
+    } else {
+        format!("{s}s")
+    }
 }
 
 /// Playlists of the YouTube channel Neumes and Tunes (@neumesandtunes): the playlist id, its name
@@ -249,6 +288,15 @@ impl App {
             "/resume-claude" => self.resume_foreign(lumo_core::foreign::Tool::Claude, arg),
             "/resume-codex" => self.resume_foreign(lumo_core::foreign::Tool::Codex, arg),
             "/new" => self.relaunch(None),
+            "/edit-prompt" => self.request_edit(),
+            "/loop" => self.loop_command(arg),
+            "/history" => self.pick_history(),
+            "/context" => {
+                self.send(Control::ContextReport);
+            }
+            "/doctor" => self.run_command(&format!("/vet {arg}")),
+            "/info" | "/session-info" => self.run_command("/status"),
+            "/settings" => self.run_command("/config"),
             "/skills" => self.pick_skills(),
             "/plugins" => self.pick_plugins(),
             "/extensions" => self.pick_extensions(),
@@ -604,6 +652,18 @@ impl App {
                 }
                 self.relaunch(Some(id.to_string()));
             }
+            PickerKind::History => {
+                let h = self.editor.history();
+                if let Some(text) = id
+                    .parse::<usize>()
+                    .ok()
+                    .and_then(|n| h.len().checked_sub(n + 1))
+                    .and_then(|i| h.get(i))
+                    .cloned()
+                {
+                    self.editor.set(&text);
+                }
+            }
             PickerKind::Permissions => self.command(&format!("/mode {id}")),
             PickerKind::Music => match open_link(id) {
                 true => {
@@ -912,6 +972,211 @@ impl App {
         ));
         let text = foreign::handoff(tool, &record, &pick.path);
         self.send(Control::send(text));
+    }
+
+    /// Open the prompt in the user's editor.
+    pub(super) fn request_edit(&mut self) {
+        if self.asking.is_some() || self.pending.is_some() {
+            return;
+        }
+        self.edit_request = Some(self.editor.text().to_string());
+    }
+
+    /// What the editor returned.
+    pub(crate) fn edited(&mut self, result: Result<String, String>) {
+        match result {
+            Ok(text) => self.editor.set(text.trim_end_matches('\n')),
+            Err(e) => self.error(&e),
+        }
+    }
+
+    /// `/history`: the prompts sent so far, newest first; choosing one puts it back in the prompt.
+    fn pick_history(&mut self) {
+        let rows = self
+            .editor
+            .history()
+            .iter()
+            .rev()
+            .enumerate()
+            .map(|(n, text)| Row {
+                id: n.to_string(),
+                label: sanitize(text.lines().next().unwrap_or("")),
+                detail: if text.contains('\n') {
+                    format!("{} lines", text.lines().count())
+                } else {
+                    String::new()
+                },
+                ..Default::default()
+            })
+            .collect();
+        self.open_picker(
+            PickerKind::History,
+            Picker::new(
+                "Prompt history",
+                "search",
+                "you haven't sent a prompt yet",
+                rows,
+            ),
+        );
+    }
+
+    /// `/loop [interval] <prompt>`, `/loop stop`: send a prompt again every so often while the
+    /// session is idle, in the permission mode as it is.
+    fn loop_command(&mut self, arg: &str) {
+        let arg = arg.trim();
+        if arg.is_empty() {
+            return self.note(match &self.looping {
+                Some(l) => format!(
+                    "looping every {}: {} ({} run(s); /loop stop ends it)",
+                    every_text(l.every),
+                    sanitize(&l.prompt),
+                    l.runs
+                ),
+                None => "usage: /loop [30s | 5m | 2h] <prompt>   /loop stop".to_string(),
+            });
+        }
+        if matches!(arg, "stop" | "off" | "cancel") {
+            let was = self.looping.take().is_some();
+            return self.note(if was {
+                "loop stopped"
+            } else {
+                "no loop is running"
+            });
+        }
+        let (first, rest) = arg.split_once(char::is_whitespace).unwrap_or((arg, ""));
+        let (every, prompt) = match parse_every(first) {
+            Some(d) if !rest.trim().is_empty() => (d, rest.trim()),
+            _ => (std::time::Duration::from_secs(600), arg),
+        };
+        if every < LOOP_MIN {
+            return self.error("a loop can't run more often than every 30s");
+        }
+        self.looping = Some(Loop {
+            every,
+            prompt: prompt.to_string(),
+            next: std::time::Instant::now(),
+            runs: 0,
+        });
+        self.note(format!(
+            "looping every {}: {} · it runs now, then whenever the session is idle (at most {} times; /loop stop ends it; mode stays {})",
+            every_text(every),
+            sanitize(prompt),
+            LOOP_MAX_RUNS,
+            self.mode.as_str()
+        ));
+    }
+
+    /// Whether the main loop's two-second timer is needed.
+    pub(crate) fn timer_wanted(&self) -> bool {
+        self.statusline.command().is_some() || self.looping.is_some()
+    }
+
+    /// Every two seconds: refresh a custom status line and send a due `/loop` prompt.
+    pub(crate) fn on_timer(&mut self) {
+        if self.statusline.command().is_some() {
+            self.refresh_statusline();
+        }
+        let idle = !self.running
+            && self.pending.is_none()
+            && self.asking.is_none()
+            && self.picker.is_none();
+        let Some(l) = &mut self.looping else {
+            return;
+        };
+        if !idle || std::time::Instant::now() < l.next {
+            return;
+        }
+        if l.runs >= LOOP_MAX_RUNS {
+            self.looping = None;
+            return self.note(format!("loop stopped after {LOOP_MAX_RUNS} runs"));
+        }
+        l.runs += 1;
+        l.next = std::time::Instant::now() + l.every;
+        let prompt = l.prompt.clone();
+        self.send(Control::send(prompt));
+    }
+
+    /// `/context`: what fills the window.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn show_context(
+        &mut self,
+        window: u64,
+        total: u64,
+        system: u64,
+        tools: u64,
+        user: u64,
+        assistant: u64,
+        tool_results: u64,
+    ) {
+        let counted = system + tools + user + assistant + tool_results;
+        // The provider's own count can be more than the parts: reasoning and overhead.
+        let other = total.saturating_sub(counted);
+        let free = window.saturating_sub(total.max(counted));
+        let parts = [
+            ("System prompt", system, theme::accent()),
+            (
+                "Tool definitions",
+                tools,
+                Style::default().fg(theme::accent_soft()),
+            ),
+            ("Your messages", user, Style::default().fg(theme::ok())),
+            (
+                "Replies",
+                assistant,
+                Style::default().fg(theme::inline_code()),
+            ),
+            (
+                "Tool results",
+                tool_results,
+                Style::default().fg(theme::warn()),
+            ),
+            ("Other", other, theme::muted()),
+        ];
+        let width = 48usize;
+        let cells = |n: u64| ((n as f64 / window.max(1) as f64) * width as f64).round() as usize;
+        let mut bar = vec![Span::raw("  ")];
+        let mut used = 0;
+        for (_, n, style) in &parts {
+            let c = cells(*n).min(width - used);
+            used += c;
+            bar.push(Span::styled("█".repeat(c), *style));
+        }
+        bar.push(Span::styled("░".repeat(width - used), theme::muted()));
+        let pct = |n: u64| format!("{:>4.1}%", n as f64 * 100.0 / window.max(1) as f64);
+        let mut lines = vec![
+            Line::styled("Context window", theme::bold()),
+            Line::from(bar),
+        ];
+        for (name, n, style) in parts {
+            if n == 0 {
+                continue;
+            }
+            lines.push(Line::from(vec![
+                Span::styled("  ■ ", style),
+                Span::raw(format!("{name:<17}")),
+                Span::styled(
+                    format!("{:>8} tokens  {}", tokens(n), pct(n)),
+                    theme::muted(),
+                ),
+            ]));
+        }
+        lines.push(Line::from(vec![
+            Span::styled("  ░ ", theme::muted()),
+            Span::raw(format!("{:<17}", "Free")),
+            Span::styled(
+                format!("{:>8} tokens  {}", tokens(free), pct(free)),
+                theme::muted(),
+            ),
+        ]));
+        lines.push(Line::styled(
+            format!(
+                "  {} of {} used · estimated, so the provider's own count can differ",
+                tokens(total.max(counted)),
+                tokens(window)
+            ),
+            theme::muted(),
+        ));
+        self.commit(Kind::Other, lines);
     }
 
     /// Run the `/statusline` command again, giving it what it can show.
@@ -1335,5 +1600,24 @@ mod music_tests {
         assert!(music_link_ok(&url), "{url}");
         assert!(!music_link_ok("https://example.com/watch?v=abc"));
         assert!(!music_link_ok("https://www.youtube.com/watch?v=abc;rm -rf"));
+    }
+}
+
+#[cfg(test)]
+mod loop_tests {
+    use super::*;
+
+    #[test]
+    fn loop_intervals_are_read_and_written_the_same_way() {
+        use std::time::Duration;
+        assert_eq!(parse_every("30s"), Some(Duration::from_secs(30)));
+        assert_eq!(parse_every("5m"), Some(Duration::from_secs(300)));
+        assert_eq!(parse_every("2h"), Some(Duration::from_secs(7200)));
+        assert_eq!(parse_every("7"), Some(Duration::from_secs(420)));
+        assert_eq!(parse_every("soon"), None);
+        assert_eq!(parse_every("5x"), None);
+        assert_eq!(every_text(Duration::from_secs(300)), "5m");
+        assert_eq!(every_text(Duration::from_secs(7200)), "2h");
+        assert_eq!(every_text(Duration::from_secs(90 + 1)), "91s");
     }
 }

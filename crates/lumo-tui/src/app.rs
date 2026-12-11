@@ -261,6 +261,11 @@ pub struct App {
     agents: Vec<AgentRow>,
     /// In a side chat (`/side`): the session it branched from.
     side: Option<String>,
+    /// The prompt's text, wanted in the user's own editor (`/edit-prompt`, ctrl+g): the main loop
+    /// takes it, runs the editor and answers with [`App::edited`].
+    pub(crate) edit_request: Option<String>,
+    /// `/loop`: a prompt sent again and again.
+    pub(crate) looping: Option<owl::Loop>,
     /// `/vim`: vim-style editing in the prompt.
     pub(crate) vim: crate::vim::Vim,
     /// `/statusline`: a command whose output is shown in place of the usual status line.
@@ -511,6 +516,8 @@ impl App {
             active: Vec::new(),
             agents: Vec::new(),
             side: None,
+            edit_request: None,
+            looping: None,
             vim: Self::load_vim(),
             statusline: crate::statusline::StatusLine::load(),
             effort: None,
@@ -2542,6 +2549,15 @@ impl App {
                     ),
                 ])],
             ),
+            Event::Context {
+                window,
+                total,
+                system,
+                tools,
+                user,
+                assistant,
+                tool_results,
+            } => self.show_context(window, total, system, tools, user, assistant, tool_results),
             Event::EffortChanged { level, sent } => {
                 self.effort = Some(level.clone());
                 self.note(if sent {
@@ -3313,6 +3329,7 @@ impl App {
             KeyCode::BackTab => self.send(Control::SetMode {
                 mode: self.mode.next(),
             }),
+            KeyCode::Char('g') if ctrl => self.request_edit(),
             KeyCode::Char('o') if ctrl => self.toggle_transcript(),
             KeyCode::Char('r') if ctrl => self.open_review(),
             KeyCode::Char('t') if ctrl => self.cycle_pane(),
@@ -5350,6 +5367,13 @@ impl App {
         if self.side.is_some() {
             left.push(sep());
             left.push(Span::styled("side chat", theme::accent()));
+        }
+        if let Some(l) = &self.looping {
+            left.push(sep());
+            left.push(Span::styled(
+                format!("loop {}", owl::every_text(l.every)),
+                theme::accent(),
+            ));
         }
         if let Some(label) = self.vim.label() {
             left.push(sep());

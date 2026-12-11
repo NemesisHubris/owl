@@ -150,6 +150,86 @@ fn restore(fullscreen: bool) {
     let _ = disable_raw_mode();
 }
 
+/// Hand the terminal back as `suspend` does, for a program that needs it (an editor).
+fn release_terminal(fullscreen: bool, alternate: bool) {
+    let mut out = std::io::stdout();
+    let _ = pop_keyboard_flags();
+    if fullscreen {
+        let _ = execute!(out, DisableMouseCapture);
+    }
+    if alternate {
+        let _ = execute!(out, LeaveAlternateScreen);
+    }
+    let _ = execute!(out, DisableBracketedPaste, DisableFocusChange, cursor::Show);
+    clear_agent_report(&mut out);
+    let _ = disable_raw_mode();
+}
+
+/// Take the terminal over again after [`release_terminal`].
+fn retake_terminal(fullscreen: bool, alternate: bool, mouse: bool) -> Result<()> {
+    let mut out = std::io::stdout();
+    enable_raw_mode()?;
+    execute!(out, EnableBracketedPaste, EnableFocusChange)?;
+    if alternate {
+        execute!(out, EnterAlternateScreen)?;
+    }
+    if fullscreen {
+        configure_mouse(&mut out, mouse)?;
+    }
+    push_keyboard_flags()?;
+    Ok(())
+}
+
+/// Open `text` in the user's editor (`$VISUAL`, else `$EDITOR`, else `vi`) and return what it
+/// was saved as. The file is private to the user and removed afterwards.
+fn external_edit(
+    fullscreen: bool,
+    alternate: bool,
+    mouse: bool,
+    text: &str,
+) -> std::result::Result<String, String> {
+    use std::io::Write;
+    let editor = ["VISUAL", "EDITOR"]
+        .iter()
+        .filter_map(|k| std::env::var(k).ok())
+        .find(|v| !v.trim().is_empty())
+        .unwrap_or_else(|| "vi".to_string());
+    let mut file = tempfile::Builder::new()
+        .prefix("owl-prompt-")
+        .suffix(".md")
+        .tempfile()
+        .map_err(|e| format!("couldn't make a file to edit in: {e}"))?;
+    file.write_all(text.as_bytes())
+        .and_then(|()| file.flush())
+        .map_err(|e| format!("couldn't write it: {e}"))?;
+    let path = file.path().to_path_buf();
+    release_terminal(fullscreen, alternate);
+    #[cfg(unix)]
+    let status = std::process::Command::new("sh")
+        .arg("-c")
+        .arg(format!("{editor} \"$1\""))
+        .arg("sh")
+        .arg(&path)
+        .status();
+    #[cfg(not(unix))]
+    let status = std::process::Command::new("cmd")
+        .arg("/C")
+        .arg(format!("{editor} \"{}\"", path.display()))
+        .status();
+    retake_terminal(fullscreen, alternate, mouse).map_err(|e| e.to_string())?;
+    match status {
+        Ok(s) if s.success() => {
+            std::fs::read_to_string(&path).map_err(|e| format!("couldn't read it back: {e}"))
+        }
+        Ok(s) => Err(format!(
+            "`{editor}` stopped with {s}, so the prompt is unchanged"
+        )),
+        Err(e) => Err(format!(
+            "couldn't start `{editor}`: {e} (set $VISUAL or $EDITOR)"
+        )),
+    }
+}
+
 /// Stop the process as the shell's job control expects (ctrl+z), with the terminal handed back as
 /// it was, and take it over again once `fg` continues it. `alternate` is whether the UI is on the
 /// alternate screen, the full-screen view's or an overlay's; `mouse` opts into mouse capture.
@@ -460,10 +540,23 @@ pub async fn run(
                 Some(u) = mods_rx.recv() => app.on_mod(u),
                 Some(u) = servers_rx.recv() => app.on_servers(u),
                 _ = tick.tick(), if app.animating() || toast => {}
-                _ = status_tick.tick(), if app.statusline.command().is_some() => app.refresh_statusline(),
+                _ = status_tick.tick(), if app.timer_wanted() => app.on_timer(),
             }
             while let Ok(e) = handle.events.try_recv() {
                 app.on_event(e);
+            }
+            if let Some(text) = app.edit_request.take() {
+                let alternate = view.is_some() || reviewing;
+                if view.is_none() && !reviewing {
+                    screen.clear_live()?;
+                }
+                let edited = external_edit(fullscreen, alternate, mouse, &text);
+                reported.clear();
+                last_frame = None;
+                screen.invalidate();
+                let (w, h) = size();
+                app.set_size(w, h);
+                app.edited(edited);
             }
             if let Some(exit) = app.exit.take() {
                 break exit;

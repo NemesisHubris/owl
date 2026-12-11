@@ -153,6 +153,8 @@ pub enum Control {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         rewind: Option<usize>,
     },
+    /// Ask for a breakdown of the context window (`/context`).
+    ContextReport,
     /// How hard the model thinks from now on: `off`, `minimal`, `low`, `medium`, `high`,
     /// `xhigh` or `max`.
     SetEffort {
@@ -442,6 +444,17 @@ pub enum Event {
     },
     TerseChanged {
         terse: bool,
+    },
+    /// What fills the context window, in estimated tokens (`/context`): the provider's own
+    /// total when it gave one, else the estimate; `window` is the model's limit.
+    Context {
+        window: u64,
+        total: u64,
+        system: u64,
+        tools: u64,
+        user: u64,
+        assistant: u64,
+        tool_results: u64,
     },
     /// The thinking level was set (`/effort`). `sent` is whether the provider takes a level;
     /// Lumo's own only thinks on or off, so there any level but `off` is on.

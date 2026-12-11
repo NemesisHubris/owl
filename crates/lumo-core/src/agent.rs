@@ -802,6 +802,10 @@ impl Agent {
                 self.set_effort(level);
                 Flow::Continue
             }
+            Some(Control::ContextReport) => {
+                self.context_report();
+                Flow::Continue
+            }
             Some(Control::SetTerse { terse }) => {
                 self.set_terse(terse);
                 Flow::Continue
@@ -974,6 +978,36 @@ impl Agent {
         }
     }
 
+    /// What fills the window, for `/context`.
+    fn context_report(&self) {
+        let of = |f: fn(&ChatMessage) -> bool| {
+            self.messages
+                .iter()
+                .filter(|m| f(m))
+                .map(compaction::message_tokens)
+                .sum::<u64>()
+        };
+        let tools: u64 = self
+            .tool_specs()
+            .iter()
+            .map(|t| compaction::tokens(&format!("{} {} {}", t.name, t.description, t.parameters)))
+            .sum();
+        self.emit(Event::Context {
+            window: self.window(),
+            // The provider's count already has the tool definitions in it; an estimate doesn't.
+            total: if self.reported.is_some() {
+                self.context_tokens()
+            } else {
+                self.context_tokens() + tools
+            },
+            system: of(|m| matches!(m, ChatMessage::System { .. })),
+            tools,
+            user: of(|m| matches!(m, ChatMessage::User { .. })),
+            assistant: of(|m| matches!(m, ChatMessage::Assistant { .. })),
+            tool_results: of(|m| matches!(m, ChatMessage::Tool { .. })),
+        });
+    }
+
     fn set_effort(&mut self, level: String) {
         let sent = self.cfg.provider.set_effort(&level);
         self.cfg.reasoning = level != "off";
@@ -1056,6 +1090,10 @@ impl Agent {
                     }
                     Some(Control::SetEffort { level }) => {
                         self.set_effort(level);
+                        continue;
+                    }
+                    Some(Control::ContextReport) => {
+                        self.context_report();
                         continue;
                     }
                     Some(Control::SetModel { model }) => {

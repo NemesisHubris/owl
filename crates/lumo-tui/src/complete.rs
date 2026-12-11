@@ -119,6 +119,37 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ),
     ("/vim", "[on | off]", "vim-style editing in the prompt"),
     (
+        "/import",
+        "[claude | codex]",
+        "copy skills, commands and MCP servers from another agent",
+    ),
+    (
+        "/resume-claude",
+        "[words | id]",
+        "carry on your latest Claude Code session in this folder",
+    ),
+    (
+        "/resume-codex",
+        "[words | id]",
+        "carry on your latest Codex session in this folder",
+    ),
+    ("/context", "", "what fills the context window"),
+    (
+        "/loop",
+        "[30s | 5m | 2h] <prompt>",
+        "send a prompt again every so often while the session is idle",
+    ),
+    (
+        "/history",
+        "",
+        "search the prompts you have sent and put one back",
+    ),
+    (
+        "/edit-prompt",
+        "",
+        "write the prompt in your own editor (ctrl+g)",
+    ),
+    (
         "/statusline",
         "[command | off]",
         "show a command's output as the status line",
@@ -591,6 +622,10 @@ pub const ALIASES: &[(&str, &str)] = &[
     ("/cost", "/usage"),
     ("/stats", "/usage"),
     ("/permissions", "/mode"),
+    ("/doctor", "/vet"),
+    ("/info", "/status"),
+    ("/session-info", "/status"),
+    ("/settings", "/config"),
 ];
 
 /// Commands, in `ordered` order, that start with `prefix`. All of them: the menu windows them to
