@@ -294,6 +294,120 @@ pub fn summary(questions: &[Question], answers: &[Answer]) -> String {
     parts.join(" · ")
 }
 
+/// `plan__exit`: in plan mode, the model says the plan is ready and the user decides whether to
+/// start (an Owl addition). Like `user__ask`, the engine handles the call itself.
+pub const PLAN_EXIT: &str = "plan__exit";
+
+pub struct ExitPlan;
+
+impl Tool for ExitPlan {
+    fn spec(&self) -> ToolSpec {
+        ToolSpec {
+            name: PLAN_EXIT.into(),
+            description: "Only in plan mode: call this once the plan is written out in your \
+                reply and ready to be carried out. The user chooses to start (with or without \
+                being asked before each change) or to keep planning. Don't call it to ask a \
+                question, and don't call it outside plan mode."
+                .into(),
+            parameters: json!({
+                "type": "object",
+                "properties": {
+                    "summary": {"type": "string", "description": "The plan in one sentence."}
+                }
+            }),
+        }
+    }
+
+    fn effect(&self) -> Effect {
+        Effect::Read
+    }
+
+    fn title(&self, args: &Value) -> String {
+        args.get("summary")
+            .and_then(Value::as_str)
+            .filter(|s| !s.trim().is_empty())
+            .map_or_else(|| "the plan is ready".into(), |s| s.trim().to_string())
+    }
+
+    /// Only reached where nobody can answer: the engine answers calls itself otherwise.
+    fn run<'a>(&'a self, _args: Value, _ctx: &'a ToolContext) -> BoxFuture<'a, ToolOutput> {
+        async {
+            ToolOutput::error("Nobody is here to approve a plan. Go on with what you were asked.")
+        }
+        .boxed()
+    }
+}
+
+/// The question the user is asked when the plan is ready.
+pub fn plan_question(args: &Value) -> Question {
+    let summary = args
+        .get("summary")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let choice = |id: &str, label: &str, description: &str| Choice {
+        id: id.into(),
+        label: label.into(),
+        description: Some(description.into()),
+    };
+    Question {
+        id: "plan".into(),
+        header: Some("Plan".into()),
+        prompt: match summary {
+            Some(s) => format!("Start on this plan? {s}"),
+            None => "Start on the plan above?".into(),
+        },
+        options: vec![
+            choice(
+                "auto",
+                "Yes, and edit files without asking",
+                "Switches to auto-edit: file edits go ahead, commands still ask",
+            ),
+            choice(
+                "ask",
+                "Yes, but ask before each change",
+                "Switches to ask: every edit and command asks first",
+            ),
+            choice(
+                "no",
+                "No, keep planning",
+                "Stays in plan mode; say what to change",
+            ),
+        ],
+        multiple: false,
+    }
+}
+
+/// What the user chose: the mode to switch to (if they said yes) and the text for the model.
+pub fn plan_outcome(answers: &[Answer]) -> (Option<&'static str>, String) {
+    let answer = answers.first();
+    match answer.and_then(|a| a.picked.first()).map(String::as_str) {
+        Some("auto") => (
+            Some("auto-edit"),
+            "The user approved the plan. The mode is now auto-edit: carry the plan out.".into(),
+        ),
+        Some("ask") => (
+            Some("ask"),
+            "The user approved the plan. The mode is now ask: carry the plan out; each edit and command asks first.".into(),
+        ),
+        _ => {
+            let note = answer
+                .and_then(|a| a.other.as_deref())
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+            (
+                None,
+                match note {
+                    Some(n) => format!(
+                        "The user did not approve the plan yet and says: {n}. Stay in plan mode and revise the plan."
+                    ),
+                    None => "The user did not approve the plan yet. Stay in plan mode; ask what they want changed or revise it.".into(),
+                },
+            )
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

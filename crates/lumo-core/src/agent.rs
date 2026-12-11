@@ -2769,6 +2769,9 @@ impl Agent {
         if view.name == crate::ask::NAME {
             return Prepared::Done(None, self.ask(&view, &args).await);
         }
+        if view.name == crate::ask::PLAN_EXIT {
+            return Prepared::Done(None, self.exit_plan(&view, &args).await);
+        }
         // Rules match on the title as the tool gives it (the command). A call that runs away
         // from the root (`cwd`) says where in its title, wherever it's shown, and isn't covered
         // by allow rules or "always": `git status` in another folder can be another repository.
@@ -3384,6 +3387,53 @@ impl Agent {
             crate::ask::summary(&questions, &answers),
         );
         finish(self, out);
+        false
+    }
+
+    /// `plan__exit`: the plan is ready; ask whether to start, and switch the mode if the answer is
+    /// yes. True if interrupted.
+    async fn exit_plan(&mut self, view: &ToolCallView, args: &Value) -> bool {
+        let finish = |me: &mut Self, out: ToolOutput| {
+            me.emit(Event::ToolFinished {
+                call: view.clone(),
+                output: out.clone(),
+                duration_ms: 0,
+            });
+            me.tool_result(view, &out, 0);
+        };
+        if self.mode != Mode::Plan {
+            finish(
+                self,
+                ToolOutput::error("Not in plan mode, so there is no plan to approve. Go on."),
+            );
+            return false;
+        }
+        let questions = vec![crate::ask::plan_question(args)];
+        self.notify_hooks("question", "Owl has a plan for you to look at");
+        self.emit(Event::Question {
+            call: view.clone(),
+            questions: questions.clone(),
+        });
+        let answers = loop {
+            let c = self.controls.recv().await;
+            match self.absorb(c) {
+                Flow::Interrupt => {
+                    let out = ToolOutput::error("interrupted by user before answering");
+                    self.tool_result(view, &out, 0);
+                    return true;
+                }
+                Flow::Answer { call_id, answers } if call_id == view.id => break answers,
+                _ => {}
+            }
+        };
+        let (mode, text) = crate::ask::plan_outcome(&answers);
+        match mode {
+            Some("auto-edit") => self.set_mode(Mode::AutoEdit),
+            Some("ask") => self.set_mode(Mode::Ask),
+            _ => {}
+        }
+        let summary = crate::ask::summary(&questions, &answers);
+        finish(self, ToolOutput::ok(text, summary));
         false
     }
 
@@ -4430,6 +4480,72 @@ mod tests {
             "Q: Which Jira project?\nA: \"ANDR\", in their own words: \"and IOS\"\n"
         );
         assert_eq!(output.summary, "ANDR, and IOS");
+    }
+
+    #[tokio::test]
+    async fn approving_a_plan_switches_the_mode_and_declining_keeps_plan_mode() {
+        for (pick, other, mode_after, said) in [
+            ("auto", None, Some(Mode::AutoEdit), "now auto-edit"),
+            ("ask", None, Some(Mode::Ask), "now ask"),
+            ("no", Some("split step 2"), None, "split step 2"),
+        ] {
+            let _home = lumo_tools::testing::test_home();
+            let root = tempfile::tempdir().unwrap();
+            let mut registry = Registry::builtin();
+            registry.register(Arc::new(crate::ask::ExitPlan));
+            let mut h = spawn(
+                AgentConfig {
+                    rate_limit_retries: 0,
+                    root: root.path().to_path_buf(),
+                    provider: Arc::new(MockProvider::instant()),
+                    model: "mock".into(),
+                    registry,
+                    mode: Mode::Plan,
+                    system_prompt: "sys".into(),
+                    reasoning: false,
+                    server_tools: vec![],
+                    hooks: Default::default(),
+                    permissions: crate::Rules::new(),
+                    harness: "lumo".into(),
+                    terse: false,
+                    reload: None,
+                    budget: None,
+                },
+                None,
+            )
+            .unwrap();
+            collect_until_idle(&mut h).await;
+            h.controls
+                .send(Control::send(
+                    r#"!tool plan__exit {"summary":"add the flag"}"#,
+                ))
+                .unwrap();
+            let mut changed = None;
+            let output = loop {
+                match h.events.recv().await.unwrap() {
+                    Event::ToolPending { .. } => panic!("a plan question needs no approval"),
+                    Event::Question { call, questions } => {
+                        assert!(questions[0].prompt.contains("add the flag"));
+                        h.controls
+                            .send(Control::Answer {
+                                call_id: call.id,
+                                answers: vec![crate::ask::Answer {
+                                    id: "plan".into(),
+                                    picked: vec![pick.into()],
+                                    other: other.map(String::from),
+                                }],
+                            })
+                            .unwrap();
+                    }
+                    Event::ModeChanged { mode } => changed = Some(mode),
+                    Event::ToolFinished { output, .. } => break output,
+                    _ => {}
+                }
+            };
+            assert!(!output.is_error);
+            assert!(output.content.contains(said), "{}", output.content);
+            assert_eq!(changed, mode_after);
+        }
     }
 
     #[tokio::test]

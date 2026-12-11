@@ -197,6 +197,7 @@ impl Setup {
         }));
         if self.ask {
             registry.register(Arc::new(lumo_core::ask::AskUser));
+            registry.register(Arc::new(lumo_core::ask::ExitPlan));
         }
         Ok(Built {
             context,
