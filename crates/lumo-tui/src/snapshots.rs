@@ -2385,6 +2385,8 @@ fn a_message_from_another_session_reaches_the_model_marked_as_theirs() {
         screen.contains("Held (1)") && screen.contains("  api [abc123]: and again"),
         "{screen}"
     );
+    // The report is a panel: esc closes it.
+    t.key(KeyCode::Esc, KeyModifiers::NONE);
     t.typ("/peers drop").key(KeyCode::Enter, KeyModifiers::NONE);
     assert!(t.text().contains("dropped 1 held message"));
     assert!(t.controls.try_recv().is_err());

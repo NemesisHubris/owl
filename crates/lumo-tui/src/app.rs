@@ -466,6 +466,12 @@ const REPORTS: &[&str] = &[
     "/extensions",
     "/agents",
     "/plugins",
+    "/peers",
+    "/tasks",
+    "/trust",
+    "/sandbox",
+    "/permissions",
+    "/info",
 ];
 const INIT_PROMPT_START: &str = "Look through this project and write an AGENTS.md";
 const RECAP_PROMPT_START: &str = "Recap this session in a few short lines";

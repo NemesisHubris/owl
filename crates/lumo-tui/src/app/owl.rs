@@ -1576,7 +1576,9 @@ impl App {
             ),
             theme::muted(),
         ));
-        self.commit(Kind::Other, lines);
+        // A report: a panel that closes with esc, like the other reports.
+        let picker = crate::picker::Picker::text("/context", lines);
+        self.picker = Some((PickerKind::Info, picker));
     }
 
     /// Run the `/statusline` command again, giving it what it can show.
