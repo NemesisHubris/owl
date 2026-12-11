@@ -2444,8 +2444,10 @@ fn peers_lists_this_session_and_the_others() {
     let screen = t.text();
     assert!(screen.contains("This session: demo ["), "{screen}");
     assert!(screen.contains("Other Lumo Code sessions (1):"), "{screen}");
+    // How long ago it started depends on how slow the machine is: the number is not checked.
     assert!(
-        screen.contains("[busy]  ·  api [abc123]  ·  /src/api  ·  started 0s ago"),
+        screen.contains("[busy]  ·  api [abc123]  ·  /src/api  ·  started ")
+            && screen.contains("s ago"),
         "{screen}"
     );
     assert!(
