@@ -344,6 +344,7 @@ mod tests {
         msgs.push(ChatMessage::Assistant {
             content: text,
             tool_calls: calls.clone(),
+            reasoning: None,
         });
         msgs.push(ChatMessage::Tool {
             tool_call_id: calls[0].id.clone(),

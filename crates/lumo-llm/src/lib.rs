@@ -50,6 +50,10 @@ pub enum ChatMessage {
         content: String,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         tool_calls: Vec<ToolCall>,
+        /// What the model thought before these tool calls, kept for the rest of the turn only:
+        /// DeepSeek's thinking mode wants it sent back with them. Never saved with the session.
+        #[serde(default, skip)]
+        reasoning: Option<String>,
     },
     Tool {
         tool_call_id: String,

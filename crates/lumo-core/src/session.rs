@@ -558,6 +558,7 @@ pub fn messages_from_entries(entries: &[Entry]) -> Vec<ChatMessage> {
                 msgs.push(ChatMessage::Assistant {
                     content: text(),
                     tool_calls,
+                    reasoning: None,
                 });
             }
             "tool_result" => {

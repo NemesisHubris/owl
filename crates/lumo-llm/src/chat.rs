@@ -112,6 +112,12 @@ impl ChatCompletions {
         }
     }
 
+    /// Whether this provider wants the model's earlier thinking sent back with its tool calls
+    /// (DeepSeek's thinking mode refuses a request that leaves it out).
+    fn replays_reasoning(&self) -> bool {
+        self.lumo.is_none() && (self.id == "deepseek" || self.url.contains("api.deepseek.com"))
+    }
+
     pub fn with_lumo(mut self, ext: LumoExtensions) -> Self {
         self.lumo = Some(ext);
         self
@@ -180,7 +186,13 @@ impl ChatCompletions {
         };
 
         let mut messages = Vec::new();
-        for m in &req.messages {
+        // Thinking is sent back only for the tool calls of the turn being answered.
+        let this_turn = req
+            .messages
+            .iter()
+            .rposition(|m| matches!(m, ChatMessage::User { .. }))
+            .unwrap_or(0);
+        for (at, m) in req.messages.iter().enumerate() {
             match m {
                 ChatMessage::System { content } => messages.push(text("system", content)?),
                 ChatMessage::User { content, images } if images.is_empty() => {
@@ -192,6 +204,7 @@ impl ChatCompletions {
                 ChatMessage::Assistant {
                     content,
                     tool_calls,
+                    ..
                 } if lumo_roles => {
                     if !content.is_empty() {
                         messages.push(text("assistant", content)?);
@@ -207,8 +220,15 @@ impl ChatCompletions {
                 ChatMessage::Assistant {
                     content,
                     tool_calls,
+                    reasoning,
                 } => {
                     let mut msg = json!({ "role": "assistant", "content": content });
+                    // DeepSeek's thinking mode wants the thinking behind these tool calls back.
+                    if let Some(r) = reasoning.as_ref().filter(|_| {
+                        at > this_turn && !tool_calls.is_empty() && self.replays_reasoning()
+                    }) {
+                        msg["reasoning_content"] = json!(r);
+                    }
                     if !tool_calls.is_empty() {
                         msg["tool_calls"] = tool_calls
                             .iter()
@@ -740,6 +760,7 @@ mod tests {
                         name: "filesystem__fs_read".into(),
                         arguments: r#"{"path":"a.rs"}"#.into(),
                     }],
+                    reasoning: None,
                 },
                 ChatMessage::Tool {
                     tool_call_id: "c1".into(),
@@ -1077,5 +1098,51 @@ mod tests {
             panic!("{evs:?}")
         };
         assert_eq!((u.cached_tokens(), u.other.is_empty()), (None, true));
+    }
+
+    #[test]
+    fn deepseek_gets_this_turns_thinking_back_with_its_tool_calls_and_nobody_else_does() {
+        let call = || ToolCall {
+            id: "c1".into(),
+            name: "fs__read".into(),
+            arguments: "{}".into(),
+        };
+        let messages = vec![
+            ChatMessage::user("one"),
+            ChatMessage::Assistant {
+                content: String::new(),
+                tool_calls: vec![call()],
+                reasoning: Some("old thought".into()),
+            },
+            ChatMessage::Tool {
+                tool_call_id: "c1".into(),
+                content: "x".into(),
+            },
+            ChatMessage::user("two"),
+            ChatMessage::Assistant {
+                content: String::new(),
+                tool_calls: vec![call()],
+                reasoning: Some("new thought".into()),
+            },
+        ];
+        let req = ChatRequest {
+            messages,
+            ..request()
+        };
+        let deepseek = ChatCompletions::new("deepseek", "https://api.deepseek.com", None);
+        let body = deepseek.build_body(&req, None).unwrap();
+        let text = body.to_string();
+        assert!(
+            text.contains("new thought") && !text.contains("old thought"),
+            "{text}"
+        );
+        let other = ChatCompletions::new("openai", "https://api.openai.com/v1", None);
+        assert!(
+            !other
+                .build_body(&req, None)
+                .unwrap()
+                .to_string()
+                .contains("thought")
+        );
     }
 }

@@ -368,8 +368,12 @@ impl Guard {
                 ChatMessage::Assistant {
                     content,
                     tool_calls,
+                    reasoning,
                 } => {
                     *content = self.mask(content)?;
+                    if let Some(r) = reasoning {
+                        *r = self.mask(r)?;
+                    }
                     for c in tool_calls {
                         c.arguments = self.mask_json(&c.arguments)?;
                     }
@@ -746,6 +750,7 @@ mod tests {
                         name: "fs__write".into(),
                         arguments: args.clone(),
                     }],
+                    reasoning: None,
                 },
             ],
             ..ask("")

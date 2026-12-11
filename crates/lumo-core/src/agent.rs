@@ -1371,6 +1371,7 @@ impl Agent {
             messages.push(ChatMessage::Assistant {
                 content: a.clone(),
                 tool_calls: vec![],
+                reasoning: None,
             });
             first = false;
         }
@@ -2401,9 +2402,12 @@ impl Agent {
                 body["usage"] = t;
             }
             self.record("assistant", body);
+            // The thinking behind tool calls is kept for the rest of the turn, in memory only.
+            let kept = (!calls.is_empty() && !reasoning.is_empty()).then(|| reasoning.clone());
             self.messages.push(ChatMessage::Assistant {
                 content: text,
                 tool_calls: calls.clone(),
+                reasoning: kept,
             });
             if let Some(tokens) = context {
                 self.reported = Some((tokens, self.messages.len()));
@@ -3164,6 +3168,7 @@ impl Agent {
         let Some(ChatMessage::Assistant {
             content,
             tool_calls,
+            ..
         }) = self.messages.last()
         else {
             return None;
@@ -3720,6 +3725,7 @@ mod tests {
         let answer = ChatMessage::Assistant {
             content: "a cat".into(),
             tool_calls: vec![],
+            reasoning: None,
         };
         // Stopped or failed before any answer: the model never saw it.
         let mut stopped = vec![user("what is this?")];
@@ -4112,6 +4118,7 @@ mod tests {
             ChatMessage::Assistant {
                 content: String::new(),
                 tool_calls: vec![call("a"), call("b")],
+                reasoning: None,
             },
             ChatMessage::Tool {
                 tool_call_id: "a".into(),

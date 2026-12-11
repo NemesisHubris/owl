@@ -157,6 +157,7 @@ pub fn message_tokens(m: &ChatMessage) -> u64 {
             ChatMessage::Assistant {
                 content,
                 tool_calls,
+                ..
             } => {
                 tokens(content)
                     + tool_calls
@@ -255,6 +256,7 @@ pub fn transcript(msgs: &[ChatMessage]) -> String {
             ChatMessage::Assistant {
                 content,
                 tool_calls,
+                ..
             } => {
                 if !content.trim().is_empty() {
                     parts.push(format!("Assistant: {content}"));
@@ -364,6 +366,7 @@ mod tests {
                 name: "fs__read".into(),
                 arguments: r#"{"path":"src/main.rs"}"#.into(),
             }],
+            reasoning: None,
         }
     }
 
@@ -388,6 +391,7 @@ mod tests {
         m.push(ChatMessage::Assistant {
             content: "Fixed it.".into(),
             tool_calls: vec![],
+            reasoning: None,
         });
         m
     }

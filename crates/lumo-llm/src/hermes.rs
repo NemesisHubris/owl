@@ -127,6 +127,7 @@ pub fn to_text_protocol(mut request: ChatRequest) -> ChatRequest {
             ChatMessage::Assistant {
                 content,
                 tool_calls,
+                ..
             } => {
                 let mut text = content;
                 for c in &tool_calls {
@@ -144,6 +145,7 @@ pub fn to_text_protocol(mut request: ChatRequest) -> ChatRequest {
                 out.push(ChatMessage::Assistant {
                     content: text,
                     tool_calls: vec![],
+                    reasoning: None,
                 });
             }
             ChatMessage::Tool {
@@ -283,6 +285,7 @@ mod tests {
                         name: "read".into(),
                         arguments: r#"{"path":"a"}"#.into(),
                     }],
+                    reasoning: None,
                 },
                 ChatMessage::Tool {
                     tool_call_id: "1".into(),
@@ -307,6 +310,7 @@ mod tests {
         let ChatMessage::Assistant {
             content,
             tool_calls,
+            ..
         } = &r.messages[2]
         else {
             panic!()
