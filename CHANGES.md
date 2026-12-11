@@ -273,3 +273,9 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - Plan mode ends with a choice: new tool `plan__exit` (engine-handled like `user__ask`, offered only where someone can answer, never to subagents). When the plan is ready the user picks to start with auto-edit, start with asking before each change, or keep planning; a yes switches the mode (`ask.rs`, `agent.rs`, `setup.rs`).
 - ↑ on an empty prompt while Owl works takes back the newest message waiting to be sent (queued ones first, then steering ones) and puts it in the prompt to edit. New `Control::Unqueue` and `Event::Unqueued`; a message with images stays where it is.
 - A rate-limit answer that carries a `Retry-After` header now says how long the service asks to wait (`lumo-llm/src/chat.rs`).
+
+## 2026-12-11: setup questions can be skipped; installer; workflow versions
+
+- First-run setup (`owl setup`): every question now ends with a Skip option that changes nothing. Skipping the first questions (how to reach a model, which provider) closes setup with a note to run `owl setup` later instead of failing; the sandbox, import and names-model questions have "Skip" in place of "Not now" (`onboarding.rs`, `main.rs`).
+- `install.sh` and `install.ps1` install the newest release, a pre-release included, when no version is named.
+- GitHub workflows use `actions/checkout@v7`, `actions/upload-artifact@v7` and `actions/download-artifact@v8`, which run on Node 24 (the old ones print a Node 20 deprecation warning).

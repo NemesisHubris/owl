@@ -16,6 +16,42 @@ use crate::{Cli, account, preferences};
 pub const OWN_KEY_HINT: &str = "Or use Lumo Code with your own API key for Claude, OpenAI, \
                                 OpenRouter or a local model: run `lumo setup`.";
 
+/// Setup was skipped from its first questions: nothing was chosen or saved.
+#[derive(Debug)]
+pub struct Skipped;
+
+impl std::fmt::Display for Skipped {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("setup skipped")
+    }
+}
+
+impl std::error::Error for Skipped {}
+
+/// What to say when setup is skipped.
+pub const SKIPPED_NOTE: &str =
+    "Setup skipped. Run `owl setup` when you want to choose how Owl reaches a model.";
+
+/// Whether `e` is the user skipping setup, not a failure.
+pub fn skipped(e: &anyhow::Error) -> bool {
+    e.is::<Skipped>()
+}
+
+/// `options` with a last one, Skip, which does nothing and carries on. `None` when it is picked.
+fn choose_or_skip(
+    ui: &mut impl Ui,
+    title: &str,
+    text: &str,
+    options: &[(&str, &str)],
+    default: usize,
+    skip: &str,
+) -> Result<Option<usize>> {
+    let mut all = options.to_vec();
+    all.push(("Skip", skip));
+    let at = ui.choose(title, text, &all, default)?;
+    Ok((at < options.len()).then_some(at))
+}
+
 /// A provider setup offers besides Lumo.
 struct Offer {
     name: &'static str,
@@ -169,20 +205,22 @@ fn safety(home: &Path, ui: &mut impl Ui) -> Result<()> {
         ),
     ];
     let text = "You can change this any time with shift+tab, or in /config.";
-    let mode =
-        ["ask", "auto-edit", "plan"][ui.choose("How careful should Owl be?", text, &options, 0)?];
-    lumo_tools::config::edit(home, |c| {
-        if mode == "ask" {
-            c.remove("mode");
-        } else {
-            c.insert("mode".into(), mode.into());
-        }
-    })
-    .map_err(anyhow::Error::msg)?;
+    let skip = "Leave it as it is (Owl asks before changes).";
+    if let Some(at) = choose_or_skip(ui, "How careful should Owl be?", text, &options, 0, skip)? {
+        let mode = ["ask", "auto-edit", "plan"][at];
+        lumo_tools::config::edit(home, |c| {
+            if mode == "ask" {
+                c.remove("mode");
+            } else {
+                c.insert("mode".into(), mode.into());
+            }
+        })
+        .map_err(anyhow::Error::msg)?;
+    }
     if let Ok(how) = lumo_tools::sandbox::available() {
         let options = [
             (
-                "Not now",
+                "Skip",
                 "Commands run as you, with your permission prompts as the only guard.",
             ),
             (
@@ -228,7 +266,9 @@ fn helper_models(home: &Path, ui: &mut impl Ui, picked: &Picked) -> Result<()> {
     let text = "Owl starts helper agents to search and read for you, and in auto mode a second \
                 model checks each action. They can use a smaller, cheaper model than the one \
                 you talk to. /config changes this later.";
-    if ui.choose("Which model should the helpers use?", text, &options, 0)? == 1 {
+    let title = "Which model should the helpers use?";
+    let skip = "Leave it as it is.";
+    if choose_or_skip(ui, title, text, &options, 0, skip)? == Some(1) {
         let model = ui.ask(
             "Helper model",
             "The name of a model your provider offers.",
@@ -263,7 +303,7 @@ fn import_setup(home: &Path, ui: &mut impl Ui) -> Result<()> {
                 yes.as_str(),
                 "Copies, never moves. Nothing of yours is changed or removed.",
             ),
-            ("Not now", "`/import` does it later."),
+            ("Skip", "`/import` does it later."),
         ];
         let title = format!("Bring your {} setup?", source.name());
         let text = format!(
@@ -339,9 +379,11 @@ async fn setup(home: &Path, ui: &mut impl Ui) -> Result<Picked> {
         ),
     ];
     let how = "How should Lumo Code reach a model?";
-    match ui.choose("Welcome to Lumo Code", how, &options, 0)? {
-        0 => proton(home, ui).await,
-        _ => own_key(home, ui).await,
+    let skip = "Close this and run `owl setup` when you are ready.";
+    match choose_or_skip(ui, "Welcome to Lumo Code", how, &options, 0, skip)? {
+        Some(0) => proton(home, ui).await,
+        Some(_) => own_key(home, ui).await,
+        None => Err(Skipped.into()),
     }
 }
 
@@ -377,7 +419,11 @@ fn lumo() -> Picked {
 
 async fn own_key(home: &Path, ui: &mut impl Ui) -> Result<Picked> {
     let options: Vec<_> = OFFERS.iter().map(|o| (o.label, o.detail)).collect();
-    let offer = &OFFERS[ui.choose("Which provider?", "", &options, 0)?];
+    let skip = "Close this and run `owl setup` when you are ready.";
+    let Some(at) = choose_or_skip(ui, "Which provider?", "", &options, 0, skip)? else {
+        return Err(Skipped.into());
+    };
+    let offer = &OFFERS[at];
     let from_env = crate::providers()?
         .get(offer.name)
         .and_then(|cfg| Some((cfg.api_key_env.clone()?, cfg.api_key()?)));
@@ -458,11 +504,15 @@ async fn own_key(home: &Path, ui: &mut impl Ui) -> Result<Picked> {
             ),
         ];
         let title = "Turn on privacy mode?";
-        let on = ui.choose(title, &privacy_note(offer.who), &options, 0)? == 0;
-        crate::privacy::remember(on);
-        let root = std::env::current_dir().unwrap_or_default();
-        if on && let Some(mb) = crate::privacy::model_to_offer(&root) {
-            offer_names_model(ui, mb).await?;
+        let skip = "Leave privacy mode as it is for now. `/privacy on` turns it on later.";
+        let answer = choose_or_skip(ui, title, &privacy_note(offer.who), &options, 0, skip)?;
+        if let Some(at) = answer {
+            let on = at == 0;
+            crate::privacy::remember(on);
+            let root = std::env::current_dir().unwrap_or_default();
+            if on && let Some(mb) = crate::privacy::model_to_offer(&root) {
+                offer_names_model(ui, mb).await?;
+            }
         }
     }
     Ok(Picked {
@@ -478,7 +528,7 @@ async fn offer_names_model(ui: &mut impl Ui, mb: u64) -> Result<()> {
     let download = format!("Download it ({mb} MB)");
     let options = [
         (
-            "Not now",
+            "Skip",
             "The patterns still catch emails, numbers and keys. `lumo privacy download-model` \
              adds the model later.",
         ),
@@ -531,8 +581,9 @@ fn pick_listed(ui: &mut impl Ui, ids: &[String], offer: &Offer, text: &str) -> R
     let default = ids.iter().position(|id| id == offer.model).unwrap_or(0);
     if ids.len() <= LISTED {
         let options: Vec<_> = ids.iter().map(|id| (id.as_str(), "")).collect();
-        let at = ui.choose("Which model?", text, &options, default)?;
-        return Ok(ids[at].clone());
+        let skip = "Use the suggested model; `/model` changes it later.";
+        let at = choose_or_skip(ui, "Which model?", text, &options, default, skip)?;
+        return Ok(ids[at.unwrap_or(default)].clone());
     }
     let text = format!(
         "{text}\n\n{} has {} models. Type the name of one; `/model` lists them later.",
@@ -933,6 +984,29 @@ mod tests {
             assert!(!saved.to_string().contains("sk-ant"));
             assert_eq!(config(home, "privacy.json")["enabled"], true);
             assert!(ui.asked.iter().any(|a| a.contains("privacy mode")));
+        });
+    }
+
+    #[test]
+    fn skip_is_the_last_option_of_each_question_and_changes_nothing() {
+        with_home(|home| {
+            // Skipping the first question ends setup, with nothing saved.
+            let mut ui = Script::new(&["3"]);
+            let e = block(setup(home, &mut ui)).unwrap_err();
+            assert!(skipped(&e));
+            assert!(!home.join("config.json").exists());
+            // Own key: skip the model menu (3 models listed: skip is 3) and the privacy question.
+            let mut ui = Script::new(&["2", "1", "sk-ant-secret", "3", "3"]);
+            let picked = block(setup(home, &mut ui)).unwrap();
+            assert_eq!(picked.model.as_deref(), Some("claude-sonnet-4-5"));
+            assert!(
+                !home.join("privacy.json").exists(),
+                "skipping the privacy question leaves the setting alone"
+            );
+            // Skipping the safety questions keeps the defaults.
+            let mut ui = Script::new(&["4", "1"]);
+            safety(home, &mut ui).unwrap();
+            assert!(config(home, "config.json").get("mode").is_none());
         });
     }
 

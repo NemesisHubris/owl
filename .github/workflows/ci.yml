@@ -17,7 +17,7 @@ jobs:
   rust:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Rust toolchain
         run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy && rustup default stable
       - name: Format
@@ -37,7 +37,7 @@ jobs:
     # The temp folder of a Windows runner has a short 8.3 name (RUNNER~1) that doesn't match its
     # real path, which trips path comparisons in tests; the runner's own temp folder doesn't.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Temp folder
         shell: bash
         run: |
@@ -58,7 +58,7 @@ jobs:
   deny:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check advisories sources

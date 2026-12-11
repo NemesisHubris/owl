@@ -27,7 +27,7 @@ jobs:
           - { os: windows-11-arm, target: aarch64-pc-windows-msvc }
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Rust toolchain
         run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }} && rustup default stable
       - name: Build
@@ -46,7 +46,7 @@ jobs:
           Compress-Archive target/${{ matrix.target }}/release/owl.exe dist/owl-${{ matrix.target }}.zip
           $h = (Get-FileHash dist/owl-${{ matrix.target }}.zip -Algorithm SHA256).Hash.ToLower()
           "$h  owl-${{ matrix.target }}.zip" | Out-File dist/owl-${{ matrix.target }}.zip.sha256 -Encoding ascii
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: owl-${{ matrix.target }}
           path: dist/*
@@ -55,7 +55,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true

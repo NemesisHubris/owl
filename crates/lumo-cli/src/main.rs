@@ -1283,9 +1283,13 @@ fn lumo_main() -> Result<()> {
         }
         Some(Command::Setup) => {
             return runtime()?.block_on(async {
-                onboarding::choose(&lumo_core::lumo_home(), !cli.inline, None)
-                    .await
-                    .map(|_| ())
+                match onboarding::choose(&lumo_core::lumo_home(), !cli.inline, None).await {
+                    Err(e) if onboarding::skipped(&e) => {
+                        eprintln!("{}", onboarding::SKIPPED_NOTE);
+                        Ok(())
+                    }
+                    other => other.map(|_| ()),
+                }
             });
         }
         Some(Command::Logout) => return runtime()?.block_on(account::logout()),
@@ -1957,15 +1961,25 @@ async fn run(mut cli: Cli, root: PathBuf) -> Result<()> {
     };
     let first_run = onboarding::first_run(&cli).await;
     if first_run {
-        let picked = onboarding::choose(&home, !cli.inline, None).await?;
-        apply_pick(&mut cli, picked);
+        match onboarding::choose(&home, !cli.inline, None).await {
+            Err(e) if onboarding::skipped(&e) => {
+                eprintln!("{}", onboarding::SKIPPED_NOTE);
+                return Ok(());
+            }
+            picked => apply_pick(&mut cli, picked?),
+        }
     }
     let account = match require_account(&cli).await {
         Err(e) if onboarding::can_offer(&cli) => {
             let why = format!("{e:#}");
             let why = why.trim_end_matches(onboarding::OWN_KEY_HINT).trim_end();
-            let picked = onboarding::choose(&home, !cli.inline, Some(why)).await?;
-            apply_pick(&mut cli, picked);
+            match onboarding::choose(&home, !cli.inline, Some(why)).await {
+                Err(e) if onboarding::skipped(&e) => {
+                    eprintln!("{}", onboarding::SKIPPED_NOTE);
+                    return Ok(());
+                }
+                picked => apply_pick(&mut cli, picked?),
+            }
             require_account(&cli).await?
         }
         other => other?,
