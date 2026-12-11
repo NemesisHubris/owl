@@ -223,3 +223,4 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - `/resume claude|codex` shows the last requests and the last reply it is about to hand to the model. 2026-12-11.
 - New `/release-notes` shows this file inside Owl, newest section first; the settings confirmation for the `config__set` tool no longer says "this this". 2026-12-11.
 - New provider presets: `xai` (https://api.x.ai/v1, key in `XAI_API_KEY`) and `mistral` (https://api.mistral.ai/v1, key in `MISTRAL_API_KEY`); no thinking-level field is sent to either. 2026-12-11.
+- Subagents in the bar open into a panel (`crates/lumo-tui/src/agentview.rs`): what the agent has done so far, a line to message a running agent, ctrl+s to stop it, ctrl+x to close it, esc to go back (`subagent::{stop, tell}` in lumo-core). 2026-12-11.

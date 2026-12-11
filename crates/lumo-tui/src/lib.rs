@@ -1,6 +1,7 @@
 //! Terminal UI: a client of the `lumo-core` event stream, with smart or terminal-native selection.
 //! Inline mode sends finished output to the terminal's own scrollback on request.
 
+mod agentview;
 mod app;
 mod ask;
 mod btw;

@@ -371,6 +371,8 @@ pub struct App {
     dashboard: Option<crate::dashboard::Dashboard>,
     /// The `/btw` side-question panel, while it is open.
     btw: Option<crate::btw::Btw>,
+    /// A subagent opened from the agent bar.
+    agent_view: Option<crate::agentview::AgentView>,
     /// A session picked in the dashboard, for the main loop to put on the screen.
     pub(crate) switch_to: Option<String>,
     /// Notes are held back while the settings panel applies what you chose.
@@ -590,6 +592,7 @@ impl App {
             orch: None,
             dashboard: None,
             btw: None,
+            agent_view: None,
             switch_to: None,
             quiet: false,
             command_counts: Vec::new(),
@@ -1312,6 +1315,7 @@ impl App {
         self.group.clear();
         self.folds.clear();
         self.agents.clear();
+        self.agent_view = None;
         self.usage = None;
         self.turn_started = None;
         self.handle_event(Event::Cleared);
@@ -3000,6 +3004,7 @@ impl App {
                     && (self.picker.is_some()
                         || self.servers.is_some()
                         || self.btw.is_some()
+                        || self.agent_view.is_some()
                         || self.asking.is_some()
                         || self.dashboard.is_some()) =>
             {
@@ -3012,6 +3017,18 @@ impl App {
         };
         if self.dashboard.is_some() {
             self.on_dashboard_input(ev);
+            return;
+        }
+        if self.agent_view.is_some() {
+            let outcome = match (&ev, self.agent_view.as_mut()) {
+                (TermEvent::Key(k), Some(v)) => v.on_key(*k),
+                (TermEvent::Paste(t), Some(v)) => {
+                    v.paste(t);
+                    crate::agentview::Outcome::Stay
+                }
+                _ => crate::agentview::Outcome::Stay,
+            };
+            self.agent_view_outcome(outcome);
             return;
         }
         if let Some(b) = self.btw.as_mut() {
@@ -4924,6 +4941,7 @@ impl App {
             Some(row) => {
                 row.ended = (!running).then(|| row.ended.unwrap_or_else(Instant::now));
                 row.status = status;
+                self.refresh_agent_view();
             }
             None => self.agents.push(AgentRow {
                 call,
@@ -5007,7 +5025,7 @@ impl App {
             ));
         }
         rows.push(Line::styled(
-            "   click an agent, or /agent N, to see what it did",
+            "   click an agent, or /agent N, to see it, message it, stop it or close it",
             theme::muted(),
         ));
         rows
@@ -5015,13 +5033,25 @@ impl App {
 
     /// Show what agent `n` of the bar did, from its own trace.
     pub fn open_agent(&mut self, n: usize) {
-        let Some(root) = self.info.as_ref().map(|i| i.root.clone()) else {
+        if self.info.is_none() {
             return self.note("/agent works once the session has started");
-        };
+        }
         let Some(row) = n.checked_sub(1).and_then(|i| self.agents.get(i)) else {
             return self.error(&format!("no agent {n} in the bar"));
         };
-        let title = format!("{} · {}", row.status.name, sanitize(&row.status.task));
+        let (call, index) = (row.call.clone(), row.status.index);
+        let lines = self.agent_lines(n - 1);
+        self.agent_view = Some(crate::agentview::AgentView::new(call, index, lines));
+    }
+
+    /// What agent `i` of the bar did, from its own trace, as lines.
+    fn agent_lines(&self, i: usize) -> Vec<Line<'static>> {
+        let Some(root) = self.info.as_ref().map(|i| i.root.clone()) else {
+            return vec![];
+        };
+        let Some(row) = self.agents.get(i) else {
+            return vec![];
+        };
         let at = row.status.root.as_deref().map(std::path::PathBuf::from);
         let text = row
             .status
@@ -5029,9 +5059,93 @@ impl App {
             .as_deref()
             .and_then(|id| lumo_core::subagent::transcript(at.as_deref().unwrap_or(&root), id))
             .unwrap_or_else(|| "It has not started yet.".to_string());
-        let lines: Vec<Line<'static>> = text.lines().map(|l| Line::raw(sanitize(l))).collect();
-        let picker = crate::picker::Picker::text(&title, lines);
-        self.picker = Some((owl::PickerKind::Info, picker));
+        text.lines().map(|l| Line::raw(sanitize(l))).collect()
+    }
+
+    /// The open agent panel shows what its agent has done by now.
+    fn refresh_agent_view(&mut self) {
+        let Some(v) = &self.agent_view else {
+            return;
+        };
+        let Some(i) = self
+            .agents
+            .iter()
+            .position(|r| r.call == v.call && r.status.index == v.index)
+        else {
+            return;
+        };
+        let lines = self.agent_lines(i);
+        if let Some(v) = self.agent_view.as_mut() {
+            v.set_lines(lines);
+        }
+    }
+
+    /// What was done in the agent panel.
+    fn agent_view_outcome(&mut self, outcome: crate::agentview::Outcome) {
+        use crate::agentview::Outcome as O;
+        let Some(v) = &self.agent_view else {
+            return;
+        };
+        let found = self
+            .agents
+            .iter()
+            .position(|r| r.call == v.call && r.status.index == v.index);
+        let Some(i) = found else {
+            self.agent_view = None;
+            return;
+        };
+        let (session, running, name, task) = {
+            let s = &self.agents[i].status;
+            (
+                s.session.clone(),
+                s.state == lumo_core::AgentState::Running,
+                s.name.clone(),
+                s.task.clone(),
+            )
+        };
+        match outcome {
+            O::Stay => {}
+            O::Back => self.agent_view = None,
+            O::Stop => {
+                let done = running && session.as_deref().is_some_and(lumo_core::subagent::stop);
+                if let Some(v) = self.agent_view.as_mut() {
+                    v.set_note(if done {
+                        "stopping it…"
+                    } else {
+                        "it is not running"
+                    });
+                }
+            }
+            O::Close => {
+                if running && let Some(id) = session.as_deref() {
+                    lumo_core::subagent::stop(id);
+                }
+                self.agents.remove(i);
+                self.agent_view = None;
+            }
+            O::Say(text) => {
+                let sent = running
+                    && session
+                        .as_deref()
+                        .is_some_and(|id| lumo_core::subagent::tell(id, &text));
+                if sent {
+                    if let Some(v) = self.agent_view.as_mut() {
+                        v.set_note("sent to the agent; it reads it before it answers");
+                    }
+                    self.refresh_agent_view();
+                } else {
+                    // Finished: the main agent takes the question, with what the agent was for.
+                    self.agent_view = None;
+                    self.submit_text(
+                        format!(
+                            "About the {name} agent that was asked \"{task}\" (it has finished; \
+                             its report is in this conversation): {text}"
+                        ),
+                        false,
+                    );
+                }
+            }
+        }
     }
 
     /// `/agents`: the agent files in reach, where each comes from, and what each may do in
@@ -5288,6 +5402,14 @@ impl App {
     /// of the terminal tall. Owl addition.
     pub fn panel_rows(&self, width: usize, height: usize) -> Option<Vec<Line<'static>>> {
         let h = (height * 3 / 5).clamp(10, 24);
+        if let Some(v) = &self.agent_view
+            && let Some(row) = self
+                .agents
+                .iter()
+                .find(|r| r.call == v.call && r.status.index == v.index)
+        {
+            return Some(v.render(&row.status, width, h));
+        }
         if let Some(b) = &self.btw {
             let waiting = if self.pending.is_some() {
                 Some("approve or deny a tool call")

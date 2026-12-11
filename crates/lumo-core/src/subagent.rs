@@ -33,6 +33,40 @@ pub(crate) fn status_text(status: &AgentStatus) -> String {
 pub(crate) fn parse_status(text: &str) -> Option<AgentStatus> {
     serde_json::from_str(text.strip_prefix(STATUS_MARK)?).ok()
 }
+/// The subagents running now, by session id, so the screen can stop one or send it a message.
+static LIVE: std::sync::Mutex<Vec<Live>> = std::sync::Mutex::new(Vec::new());
+
+struct Live {
+    id: String,
+    controls: tokio::sync::mpsc::UnboundedSender<Control>,
+    stopped: Arc<std::sync::atomic::AtomicBool>,
+}
+
+fn live() -> std::sync::MutexGuard<'static, Vec<Live>> {
+    LIVE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Stop the running subagent with this session id. `false` if it isn't running.
+pub fn stop(id: &str) -> bool {
+    let list = live();
+    let Some(a) = list.iter().find(|a| a.id == id) else {
+        return false;
+    };
+    a.stopped.store(true, std::sync::atomic::Ordering::SeqCst);
+    let _ = a.controls.send(Control::Interrupt);
+    let _ = a.controls.send(Control::Shutdown);
+    true
+}
+
+/// Send a message to the running subagent with this session id; it reads it before it answers.
+/// `false` if it isn't running.
+pub fn tell(id: &str, text: &str) -> bool {
+    live()
+        .iter()
+        .find(|a| a.id == id)
+        .is_some_and(|a| a.controls.send(Control::send(text)).is_ok())
+}
+
 /// What `agent__explore` is called as an agent, so no file can take the name.
 pub(crate) const EXPLORE_AGENT: &str = "explore";
 const MAX_TASKS: usize = 4;
@@ -185,6 +219,7 @@ pub(crate) async fn run_agent(
             }
         };
         let tag = n.map_or(String::new(), |n| format!("[{n}] "));
+        let stopped = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let (mut sent, mut id, mut head) = (false, None, None);
         let mut status = AgentStatus {
             index: n.unwrap_or(1),
@@ -211,6 +246,11 @@ pub(crate) async fn run_agent(
             match ev {
                 Event::Session { info } => {
                     status.session = Some(info.id.clone());
+                    live().push(Live {
+                        id: info.id.clone(),
+                        controls: h.controls.clone(),
+                        stopped: stopped.clone(),
+                    });
                     id = Some(info.id);
                     ctx.report(status_text(&status));
                 }
@@ -248,6 +288,13 @@ pub(crate) async fn run_agent(
             }
         }
         let _ = h.task.await;
+        if let Some(id) = &id {
+            live().retain(|a| &a.id != id);
+        }
+        // Stopped from the screen: the same as stopped with esc, as far as the main agent sees.
+        if stopped.load(std::sync::atomic::Ordering::SeqCst) {
+            run.interrupted = true;
+        }
         status.state = if run.interrupted {
             AgentState::Stopped
         } else if run.reply.is_empty() {
