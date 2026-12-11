@@ -1812,6 +1812,24 @@ mod approval_tests {
     }
 
     #[test]
+    fn a_question_mark_on_an_empty_prompt_opens_the_help_but_not_in_the_middle_of_text() {
+        let (mut app, _rx) = app();
+        press(&mut app, KeyCode::Char('?'));
+        assert!(
+            app.editor_text().is_empty(),
+            "the key opened help, not text"
+        );
+        let (_, live, _) = app.view(100, 30);
+        let screen: String = live.iter().map(|l| format!("{l}\n")).collect();
+        assert!(screen.contains("Custom commands"), "{screen}");
+        let (mut app, _rx) = self::app();
+        for c in "why?".chars() {
+            press(&mut app, KeyCode::Char(c));
+        }
+        assert_eq!(app.editor_text(), "why?");
+    }
+
+    #[test]
     fn t_takes_a_reason_for_saying_no_and_sends_it() {
         let make = app;
         let (mut app, mut rx) = make();

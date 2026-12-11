@@ -4022,6 +4022,18 @@ impl App {
         if self.vim.key(&mut self.editor, &k) {
             return;
         }
+        // Owl: `?` on an empty prompt opens the shortcuts (the help screen), as in Claude Code
+        // and Codex.
+        if k.code == KeyCode::Char('?')
+            && !ctrl
+            && !alt
+            && !self.running
+            && !self.shell_mode
+            && self.editor.is_empty()
+        {
+            self.command("/help");
+            return;
+        }
 
         if let Some(range) = selection
             && matches!(k.code, KeyCode::Backspace | KeyCode::Delete)
@@ -4351,6 +4363,7 @@ impl App {
         match name {
             "/help" => {
                 let keys = [
+                    ("?", "on an empty prompt: this help"),
                     ("@path", "attach a file or directory (tab completes)"),
                     (
                         "!command",

@@ -13,7 +13,7 @@ exit
 ╭─ Allow Bash? ─────────────────────────────────────────────────────────
 │ ⚠ this deletes files recursively without asking
 │ rm -rf target
-╰─ y yes  n no
+╰─ y yes  n no  t no, and say why
 
 ────────────────────────────────────────────────────────────────────────
 › waiting for your approval above

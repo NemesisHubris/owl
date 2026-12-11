@@ -16,7 +16,7 @@ exit
 │ 2 -     a - b
 │ 2 +     a + b
 │ 3   }
-╰─ y yes  a always allow Edit this session  n no
+╰─ y yes  a always allow Edit this session  n no  t no, and say why
 
 ────────────────────────────────────────────────────────────────────────
 › waiting for your approval above

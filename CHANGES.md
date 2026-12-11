@@ -269,3 +269,4 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - Sign-in, rate-limit and server errors from the model say what to do next; hitting the step limit says to send `continue`.
 - `/vet` (and `/doctor`) also checks the setup: whether git is installed, and whether the sandbox can start when it is turned on (`vet.rs`, new "Setup" group).
 - The approval box has a `t` key, "no, and say why": what is typed (enter sends, esc goes back) is sent to the model with the refusal (`app.rs`).
+- `?` on an empty prompt opens the help screen (listed in its keys); two of Proton's approval-box snapshots now show the new `t` key (`snapshots/*.snap`).
