@@ -192,6 +192,9 @@ impl Setup {
             registry.register(Arc::new(lumo_core::peers::ListPeers(place.clone())));
             registry.register(Arc::new(lumo_core::peers::SendToPeer(place)));
         }
+        registry.register(Arc::new(crate::doctools::Setup {
+            home: lumo_core::lumo_home(),
+        }));
         if self.ask {
             registry.register(Arc::new(lumo_core::ask::AskUser));
         }

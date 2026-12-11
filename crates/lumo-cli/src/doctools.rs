@@ -95,6 +95,70 @@ impl<C: Commands> Commands for WithDocTools<C> {
     }
 }
 
+/// `doctools__setup`: the model asks for the private install. It is an Execute tool, so the
+/// user sees the plan (what, where, how big) as a normal approval prompt and nothing is
+/// installed without a yes; `/doctools install` stays the same by hand.
+pub(crate) struct Setup {
+    pub(crate) home: PathBuf,
+}
+
+impl Setup {
+    fn full(args: &serde_json::Value) -> bool {
+        args.get("full").and_then(serde_json::Value::as_bool) == Some(true)
+    }
+}
+
+impl lumo_tools::Tool for Setup {
+    fn spec(&self) -> lumo_llm::ToolSpec {
+        lumo_llm::ToolSpec {
+            name: "doctools__setup".into(),
+            description: format!(
+                "Install the Python libraries the pdf, docx, xlsx and pptx skills use (pypdf, \
+                 python-docx, openpyxl, python-pptx and others) into a private folder, plus the \
+                 skills' helper scripts. The user is asked first and sees what is installed, where \
+                 and how big. Call it only when a document task needs a library that `{}` \
+                 does not have, never as a first step: reading Word, Excel and PowerPoint files \
+                 needs nothing installed. `full` adds markitdown (about 390 MB in all instead of 110).",
+                venv_python(&self.home).display()
+            ),
+            parameters: serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "full": { "type": "boolean", "description": "Also install markitdown" }
+                }
+            }),
+        }
+    }
+
+    fn effect(&self) -> lumo_tools::Effect {
+        lumo_tools::Effect::Execute
+    }
+
+    fn title(&self, args: &serde_json::Value) -> String {
+        let full = Self::full(args);
+        format!(
+            "install document libraries into {} (about {} MB from PyPI, exact versions, binary wheels only)",
+            base(&self.home).join("venv").display(),
+            if full { 390 } else { 110 }
+        )
+    }
+
+    fn run<'a>(
+        &'a self,
+        args: serde_json::Value,
+        _ctx: &'a lumo_tools::ToolContext,
+    ) -> futures::future::BoxFuture<'a, lumo_tools::ToolOutput> {
+        Box::pin(async move {
+            let (home, full) = (self.home.clone(), Self::full(&args));
+            match tokio::task::spawn_blocking(move || install(&home, full, true)).await {
+                Ok(Ok(lines)) => lumo_tools::ToolOutput::ok(lines.join("\n"), "installed"),
+                Ok(Err(e)) => lumo_tools::ToolOutput::error(e),
+                Err(e) => lumo_tools::ToolOutput::error(e.to_string()),
+            }
+        })
+    }
+}
+
 /// Write the helper scripts (validate, comments, tracked changes, recalculation, form filling,
 /// LibreOffice wrapper) where the skills expect them. They are embedded in the binary; see
 /// `lumo_core::doc_scripts`. Returns how many files were written.
