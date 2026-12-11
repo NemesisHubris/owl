@@ -523,7 +523,8 @@ events and non-`command` types are skipped with a warning.
   `user_prompt` (a turn's prompt, before it's recorded; `prompt`), `pre_tool` (`tool`, `args`),
   `post_tool` (`tool`, `args`, `output`), `turn_end` (`last_message`), `pre_compact` (before a
   summary replaces messages; `trigger`, `messages`), `session_end` (engine stop;
-  `session_path`, `messages`). `messages` are the conversation without the system prompt or
+  `session_path`, `messages`), `notification` (Owl is waiting for you: `kind` is `approval` or
+  `question`, plus `message`; runs in the background, can't answer or block; an Owl addition). `messages` are the conversation without the system prompt or
   image data. `match` filters tool events by tool name (`*` globs, `|` alternatives).
 - The command runs in the workspace root with the event as JSON on stdin (always `event` and
   `session_id`) and `LUMO_CODE`, `LUMO_ROOT`, `LUMO_HOOK_EVENT`, `LUMO_TOOL`, `LUMO_FILES` and

@@ -34,6 +34,10 @@ pub enum HookEvent {
     PreCompact,
     /// When the engine stops.
     SessionEnd,
+    /// When Owl is waiting for you: an approval to answer, or a question. The hook can't answer or
+    /// block; it is for a desktop notification or a sound. Its payload has `kind` (`approval` or
+    /// `question`) and `message`. Owl addition.
+    Notification,
 }
 
 impl HookEvent {
@@ -46,6 +50,7 @@ impl HookEvent {
             HookEvent::TurnEnd => "turn_end",
             HookEvent::PreCompact => "pre_compact",
             HookEvent::SessionEnd => "session_end",
+            HookEvent::Notification => "notification",
         }
     }
 
@@ -420,6 +425,9 @@ mod tests {
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].timeout_ms, Some(500));
         assert_eq!(skipped, ["unknown hook event `beforeReadFile`, skipped"]);
+        // Claude Code's name for the "waiting for you" event is accepted as it is.
+        let (n, _) = parse(json!({ "Notification": [{ "command": "n" }] })).unwrap();
+        assert_eq!(n[0].event, HookEvent::Notification);
 
         let (keyed, skipped) = parse(json!({
             "sessionStart": [{ "command": "b", "timeout": 30 }],

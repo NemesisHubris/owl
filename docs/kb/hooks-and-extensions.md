@@ -31,6 +31,7 @@ changing hooks or extensions, `/reload` picks them up in the running session.
   | `turn_end` | the agent has finished replying | `last_message` |
   | `pre_compact` | before older messages are [summarised](compaction.md) | `trigger`, `messages` |
   | `session_end` | you quit | `session_path`, `messages` |
+  | `notification` | Owl is waiting for you: an approval to answer, or a question (it can't answer or block; use it for a desktop notification or a sound) | `kind` (`approval` or `question`), `message` |
 
 - `match` (optional): which tools, by name, for `pre_tool` and `post_tool`. `*` matches
   anything and `|` separates alternatives, for example

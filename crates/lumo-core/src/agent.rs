@@ -2037,6 +2037,26 @@ impl Agent {
         out
     }
 
+    /// Run the `notification` hooks in the background: they say Owl is waiting for you, and must
+    /// never hold up the answer or change it.
+    fn notify_hooks(&self, kind: &str, message: &str) {
+        if !self.cfg.hooks.has(HookEvent::Notification) {
+            return;
+        }
+        let hooks = self.cfg.hooks.clone();
+        let root = self.cfg.root.clone();
+        let payload = hooks::payload(
+            HookEvent::Notification.name(),
+            self.session.id(),
+            json!({ "kind": kind, "message": message }),
+        );
+        tokio::spawn(async move {
+            let _ = hooks
+                .run(HookEvent::Notification, None, &root, payload)
+                .await;
+        });
+    }
+
     async fn turn_end_hooks(&mut self, active: bool) -> Option<String> {
         let last = self.messages.iter().rev().find_map(|m| match m {
             ChatMessage::Assistant { content, .. } => Some(content.clone()),
@@ -2863,6 +2883,7 @@ impl Agent {
                         args: lumo_tools::reveal_value(&view.args),
                         ..view.clone()
                     };
+                    self.notify_hooks("approval", &format!("approve {}?", shown.title));
                     self.emit(Event::ToolPending {
                         call: shown,
                         preview: tool.preview(&args, &ctx),
@@ -3289,6 +3310,7 @@ impl Agent {
                 return false;
             }
         };
+        self.notify_hooks("question", "Owl has a question for you");
         self.emit(Event::Question {
             call: view.clone(),
             questions: questions.clone(),
