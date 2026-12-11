@@ -369,7 +369,7 @@ fn install_kind(exe: &Path) -> &'static str {
 }
 
 /// How this binary was installed, when something other than `lumo update` should update it.
-fn managed_by(exe: &Path) -> Option<String> {
+pub(crate) fn managed_by(exe: &Path) -> Option<String> {
     let p = exe.to_string_lossy().replace('\\', "/");
     if p.contains("/Cellar/") || p.contains("/homebrew/") || p.contains("linuxbrew/") {
         return Some("Homebrew; update it with `brew upgrade lumo`".into());
@@ -617,11 +617,8 @@ pub async fn run(opts: Options) -> Result<()> {
         if opts.check {
             return crate::release_check::check_now().await;
         }
-        bail!(
-            "Owl does not update itself: Proton's releases would replace Owl with Lumo Code. \
-             `owl update --check` says whether a newer Owl release exists; install it with the \
-             line it prints, or rebuild Owl from its own source."
-        );
+        // Owl's own releases (never Proton's): only when `owl update` is run by hand.
+        return crate::release_check::install_now(opts.version.as_deref(), opts.force).await;
     }
     let exe = std::env::current_exe()?;
     let exe = exe.canonicalize().unwrap_or(exe);
@@ -977,7 +974,7 @@ fn old_path(exe: &Path) -> PathBuf {
 
 /// Swap the new binary in. The running one keeps working: on Unix it's unlinked but still open,
 /// and Windows allows renaming (not deleting) a running executable, so it's moved aside first.
-fn replace(new: &Path, exe: &Path) -> Result<()> {
+pub(crate) fn replace(new: &Path, exe: &Path) -> Result<()> {
     if cfg!(windows) {
         let old = old_path(exe);
         let _ = std::fs::remove_file(&old);
@@ -993,7 +990,7 @@ fn replace(new: &Path, exe: &Path) -> Result<()> {
 }
 
 /// The binary a Windows update moved aside, deletable once that lumo has exited.
-fn cleanup_old(exe: &Path) {
+pub(crate) fn cleanup_old(exe: &Path) {
     if cfg!(windows) {
         let _ = std::fs::remove_file(old_path(exe));
     }

@@ -1,11 +1,13 @@
-//! Owl's own release check: tells you when a newer Owl release exists, and nothing more.
+//! Owl's own releases: a check that tells you when a newer one exists, and `owl update`, which
+//! installs it when you run it by hand.
 //!
-//! It never downloads or replaces anything. Owl's releases are not signed, so a program that
-//! installed whatever the release page offered would trust that page completely; installing stays
-//! with `install.sh`, which checks the downloaded file's checksum. The check is off until
+//! Nothing here runs by itself except the check, and that only if turned on: it is off until
 //! `"update_check": true` is set in `~/.lumo/config.json` (it makes one request to GitHub, which
-//! sees your address), `owl update --check` runs it once on request, and `LUMO_NO_UPDATE_CHECK`
-//! switches it off whatever the config says.
+//! sees your address), and `LUMO_NO_UPDATE_CHECK` switches it off whatever the config says. A
+//! session never downloads or replaces anything. `owl update` does what `install.sh` does: it
+//! downloads the release's file for this system from GitHub over HTTPS, checks it against the
+//! `.sha256` file beside it, and swaps it in. Owl's releases are not signed, so the file and its
+//! checksum are trusted as far as the repository's GitHub account is.
 
 use std::path::Path;
 use std::time::Duration;
@@ -15,12 +17,13 @@ use serde::{Deserialize, Serialize};
 
 const API: &str = "https://api.github.com/repos/NemesisHubris/owl/releases?per_page=10";
 const PAGE: &str = "https://github.com/NemesisHubris/owl/releases";
-const INSTALL: &str = "https://raw.githubusercontent.com/NemesisHubris/owl/main/install.sh";
 const STATE_FILE: &str = "owl-update.json";
 const CURRENT: &str = env!("CARGO_PKG_VERSION");
 const EVERY_MS: u64 = 24 * 60 * 60 * 1000;
 /// More than a list of ten releases could need.
 const MAX_BYTES: usize = 2 * 1024 * 1024;
+/// More than any build of Owl will ever be.
+const MAX_ARCHIVE: usize = 300 * 1024 * 1024;
 
 #[derive(Default, Serialize, Deserialize)]
 struct State {
@@ -135,10 +138,7 @@ fn opted_in(home: &Path) -> bool {
 }
 
 fn message(latest: &str) -> String {
-    format!(
-        "Owl {latest} is out (you have {CURRENT}). Owl doesn't update itself: see {PAGE}, or \
-         run owl update --check for the install line (it checks the file's checksum)."
-    )
+    format!("Owl {latest} is out (you have {CURRENT}). Run `owl update` to install it: {PAGE}")
 }
 
 /// As an interactive session starts: say so if an earlier check found a newer release, and
@@ -177,9 +177,7 @@ pub async fn check_now() -> Result<()> {
     match latest {
         Some(l) if newer(&l, CURRENT) => {
             println!("Owl {l} is out (you have {CURRENT}). Release notes: {PAGE}");
-            println!("Owl doesn't update itself. To install it, run:");
-            println!("  curl -fsSL {INSTALL} | OWL_VERSION={l} sh");
-            println!("(On Windows, see the README. The installer checks the file's checksum.)");
+            println!("Run `owl update` to install it.");
         }
         Some(l) => println!("You have Owl {CURRENT}; the newest release is {l}. Nothing newer."),
         None => println!("You have Owl {CURRENT}; no release was found."),
@@ -187,9 +185,168 @@ pub async fn check_now() -> Result<()> {
     Ok(())
 }
 
+/// The release file for this system, from the target this build was made for.
+fn archive_name() -> String {
+    let target = env!("LUMO_TARGET");
+    if target.contains("windows") {
+        format!("owl-{target}.zip")
+    } else {
+        format!("owl-{target}.tar.gz")
+    }
+}
+
+/// The hash in a `.sha256` file (`<hash>  <name>`), when it is one and names `file`.
+fn checksum_for(text: &str, file: &str) -> Option<String> {
+    let mut words = text.split_whitespace();
+    let hash = words.next()?;
+    let named = words.next().map(|n| n.trim_start_matches('*'));
+    (hash.len() == 64
+        && hash.bytes().all(|b| b.is_ascii_hexdigit())
+        && named.is_none_or(|n| n == file))
+    .then(|| hash.to_ascii_lowercase())
+}
+
+/// Download `url` (HTTPS, at most `limit` bytes).
+async fn download(http: &reqwest::Client, url: &str, limit: usize) -> Result<Vec<u8>> {
+    let mut response = http
+        .get(url)
+        .send()
+        .await
+        .with_context(|| format!("couldn't reach {url}"))?;
+    if !response.status().is_success() {
+        bail!("{url}: GitHub answered {}", response.status());
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await? {
+        body.extend_from_slice(&chunk);
+        if body.len() > limit {
+            bail!("{url} is larger than expected");
+        }
+    }
+    Ok(body)
+}
+
+/// `owl update`: install the newest release (or `version`), when it is newer than this one or
+/// `force` says to. Nothing is changed unless the download's checksum matches and the new program
+/// runs.
+pub async fn install_now(version: Option<&str>, force: bool) -> Result<()> {
+    use sha2::Digest;
+    let exe = std::env::current_exe()?;
+    let exe = exe.canonicalize().unwrap_or(exe);
+    crate::update::cleanup_old(&exe);
+    if let Some(how) = crate::update::managed_by(&exe)
+        && !force
+    {
+        bail!(
+            "this owl ({}) was installed with {how}; use that, or pass --force",
+            exe.display()
+        );
+    }
+    let latest = match version {
+        Some(v) => v.trim_start_matches('v').to_string(),
+        None => fetch_latest().await?.context("no Owl release was found")?,
+    };
+    if core(&latest).is_none() {
+        bail!("`{latest}` isn't a version");
+    }
+    if version.is_none() && !newer(&latest, CURRENT) && !force {
+        println!("Owl {CURRENT} is up to date (the newest release is {latest}).");
+        return Ok(());
+    }
+    if version.is_some() && core(&latest) < core(CURRENT) && !force {
+        bail!(
+            "{latest} is older than this Owl ({CURRENT}); nothing was changed. To go back to it, \
+             run `owl update --version {latest} --force`"
+        );
+    }
+    let http = {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(300))
+            .user_agent("owl-update")
+            .https_only(true)
+            .redirect(reqwest::redirect::Policy::limited(5))
+            .build()?
+    };
+    let file = archive_name();
+    let base = format!("https://github.com/NemesisHubris/owl/releases/download/v{latest}");
+    eprintln!("Downloading Owl {latest} ({})...", env!("LUMO_TARGET"));
+    let sum = download(&http, &format!("{base}/{file}.sha256"), 4096).await?;
+    let want = checksum_for(&String::from_utf8_lossy(&sum), &file)
+        .context("the checksum file isn't a checksum; nothing was changed")?;
+    let archive = download(&http, &format!("{base}/{file}"), MAX_ARCHIVE).await?;
+    let got = hex::encode(sha2::Sha256::digest(&archive));
+    if got != want {
+        bail!(
+            "the download's checksum doesn't match (expected {want}, got {got}); nothing was changed"
+        );
+    }
+
+    let dir = exe.parent().context("owl has no folder")?;
+    // Unpack next to the program, so the swap stays on one filesystem.
+    let tmp = tempfile::Builder::new()
+        .prefix(".owl-update-")
+        .tempdir_in(dir)
+        .with_context(|| {
+            format!(
+                "can't write to {}; run the install command again, or update with the \
+                 permissions that folder needs",
+                dir.display()
+            )
+        })?;
+    let archive_path = tmp.path().join(&file);
+    std::fs::write(&archive_path, &archive)?;
+    let status = std::process::Command::new("tar")
+        .arg("-xf")
+        .arg(&archive_path)
+        .arg("-C")
+        .arg(tmp.path())
+        .status()
+        .context("couldn't run `tar` to unpack the update")?;
+    if !status.success() {
+        bail!("`tar` couldn't unpack {file}");
+    }
+    let bin = if cfg!(windows) { "owl.exe" } else { "owl" };
+    let new = tmp.path().join(bin);
+    if !new.is_file() {
+        bail!("{file} has no {bin}");
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o755))?;
+    }
+    let ran = std::process::Command::new(&new)
+        .arg("--version")
+        .output()
+        .context("the downloaded owl doesn't run on this machine")?;
+    if !ran.status.success() {
+        bail!("the downloaded owl doesn't run on this machine");
+    }
+    crate::update::replace(&new, &exe)?;
+    println!(
+        "Updated Owl {CURRENT} -> {latest} ({}). Open windows keep the old one until you restart them.",
+        String::from_utf8_lossy(&ran.stdout).trim()
+    );
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_checksum_file_is_read_only_when_it_is_one_for_this_file() {
+        let hash = "a".repeat(64);
+        let good = format!("{hash}  owl-x.tar.gz\n");
+        assert_eq!(checksum_for(&good, "owl-x.tar.gz"), Some(hash.clone()));
+        assert_eq!(checksum_for(&hash, "owl-x.tar.gz"), Some(hash.clone()));
+        assert_eq!(checksum_for(&good, "owl-y.tar.gz"), None);
+        assert_eq!(checksum_for("<html>not found</html>", "f"), None);
+        assert_eq!(checksum_for(&"g".repeat(64), "f"), None);
+        assert_eq!(checksum_for("", "f"), None);
+    }
 
     #[test]
     fn only_version_tags_count_and_the_highest_wins() {

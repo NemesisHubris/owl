@@ -16,25 +16,15 @@ use crate::{Cli, account, preferences};
 pub const OWN_KEY_HINT: &str = "Or use Lumo Code with your own API key for Claude, OpenAI, \
                                 OpenRouter or a local model: run `lumo setup`.";
 
-/// Setup was skipped from its first questions: nothing was chosen or saved.
-#[derive(Debug)]
-pub struct Skipped;
+/// The provider name that stands for "no model chosen yet": setup carries on with its other
+/// questions, and Owl starts without a model until `owl login` or `owl setup` picks one.
+pub const NO_MODEL: &str = "none";
 
-impl std::fmt::Display for Skipped {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("setup skipped")
+fn no_model() -> Picked {
+    Picked {
+        provider: NO_MODEL.into(),
+        model: None,
     }
-}
-
-impl std::error::Error for Skipped {}
-
-/// What to say when setup is skipped.
-pub const SKIPPED_NOTE: &str =
-    "Setup skipped. Run `owl setup` when you want to choose how Owl reaches a model.";
-
-/// Whether `e` is the user skipping setup, not a failure.
-pub fn skipped(e: &anyhow::Error) -> bool {
-    e.is::<Skipped>()
 }
 
 /// `options` with a last one, Skip, which does nothing and carries on. `None` when it is picked.
@@ -318,6 +308,11 @@ fn import_setup(home: &Path, ui: &mut impl Ui) -> Result<()> {
 }
 
 fn done_message(picked: &Picked) -> String {
+    if picked.provider == NO_MODEL {
+        return "No model is set up yet. Close Owl and run `owl login` to sign in to Lumo, or `owl setup` to \
+                choose another provider. Setup asks again on the next start until you do."
+            .into();
+    }
     let label = OFFERS
         .iter()
         .find(|o| o.name == picked.provider)
@@ -379,11 +374,11 @@ async fn setup(home: &Path, ui: &mut impl Ui) -> Result<Picked> {
         ),
     ];
     let how = "How should Lumo Code reach a model?";
-    let skip = "Close this and run `owl setup` when you are ready.";
+    let skip = "Choose later with `owl login` or `owl setup`.";
     match choose_or_skip(ui, "Welcome to Lumo Code", how, &options, 0, skip)? {
         Some(0) => proton(home, ui).await,
         Some(_) => own_key(home, ui).await,
-        None => Err(Skipped.into()),
+        None => Ok(no_model()),
     }
 }
 
@@ -419,9 +414,9 @@ fn lumo() -> Picked {
 
 async fn own_key(home: &Path, ui: &mut impl Ui) -> Result<Picked> {
     let options: Vec<_> = OFFERS.iter().map(|o| (o.label, o.detail)).collect();
-    let skip = "Close this and run `owl setup` when you are ready.";
+    let skip = "Choose later with `owl login` or `owl setup`.";
     let Some(at) = choose_or_skip(ui, "Which provider?", "", &options, 0, skip)? else {
-        return Err(Skipped.into());
+        return Ok(no_model());
     };
     let offer = &OFFERS[at];
     let from_env = crate::providers()?
@@ -990,11 +985,14 @@ mod tests {
     #[test]
     fn skip_is_the_last_option_of_each_question_and_changes_nothing() {
         with_home(|home| {
-            // Skipping the first question ends setup, with nothing saved.
+            // Skipping the first question leaves the model for later, with nothing saved.
             let mut ui = Script::new(&["3"]);
-            let e = block(setup(home, &mut ui)).unwrap_err();
-            assert!(skipped(&e));
+            let picked = block(setup(home, &mut ui)).unwrap();
+            assert_eq!(picked.provider, NO_MODEL);
             assert!(!home.join("config.json").exists());
+            // Skipping the provider list does the same.
+            let mut ui = Script::new(&["2", "6"]);
+            assert_eq!(block(setup(home, &mut ui)).unwrap().provider, NO_MODEL);
             // Own key: skip the model menu (3 models listed: skip is 3) and the privacy question.
             let mut ui = Script::new(&["2", "1", "sk-ant-secret", "3", "3"]);
             let picked = block(setup(home, &mut ui)).unwrap();

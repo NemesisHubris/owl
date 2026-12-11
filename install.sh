@@ -81,6 +81,11 @@ main() {
         *":$dir:"*) ;;
         *) say "Add $dir to your PATH to run it." ;;
     esac
+    # Another owl earlier in the PATH would be run instead of this one.
+    other=$(command -v owl 2>/dev/null || true)
+    if [ -n "$other" ] && [ "$other" != "$dir/owl" ]; then
+        say "Note: typing owl runs $other, not the one just installed."
+    fi
 }
 
 main "$@"

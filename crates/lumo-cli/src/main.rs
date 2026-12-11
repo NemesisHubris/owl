@@ -675,12 +675,12 @@ enum Command {
         #[command(subcommand)]
         action: Option<KeysAction>,
     },
-    /// Update lumo to the latest release (for installs from install.sh or install.ps1).
+    /// Update Owl to the newest release (for installs from install.sh or install.ps1).
     Update {
         /// Only say whether a newer release is available.
         #[arg(long)]
         check: bool,
-        /// Install this release instead of the latest, e.g. 0.2.0 (also to downgrade).
+        /// Install this release instead of the newest, e.g. 0.6.2-beta.1 (add --force to go back).
         #[arg(long, value_name = "VERSION")]
         version: Option<String>,
         /// Reinstall even if up to date, or if something else (Homebrew, cargo, the system
@@ -938,6 +938,25 @@ struct Chosen {
     shown_account: Option<lumo_tui::Account>,
 }
 
+/// The provider when setup was skipped: it has no model, and says how to get one.
+struct NoModel;
+
+impl Provider for NoModel {
+    fn id(&self) -> &str {
+        onboarding::NO_MODEL
+    }
+
+    fn stream(&self, _request: lumo_llm::ChatRequest) -> lumo_llm::EventRx {
+        let (tx, rx) = tokio::sync::mpsc::channel(1);
+        let _ = tx.try_send(Err(lumo_llm::LlmError::Config(
+            "no model is set up yet. Close Owl and run `owl login` to sign in to Lumo, or `owl setup` to \
+             choose another provider"
+                .into(),
+        )));
+        rx
+    }
+}
+
 /// Whether this run's model is Lumo's.
 fn uses_lumo(cli: &Cli) -> bool {
     matches!(cli.provider.as_deref(), None | Some("lumo"))
@@ -1018,6 +1037,15 @@ fn provider(cli: &Cli, account: Option<&lumo_auth::Account>) -> Result<Chosen> {
                 who,
                 plan: show.plan,
             }),
+        });
+    }
+    // Setup was skipped: Owl starts, and the first message says how to choose a model.
+    if name == onboarding::NO_MODEL {
+        return Ok(Chosen {
+            provider: Arc::new(NoModel),
+            model: "no model".into(),
+            via_account: false,
+            shown_account: None,
         });
     }
     let mut cfg = all
@@ -1283,13 +1311,9 @@ fn lumo_main() -> Result<()> {
         }
         Some(Command::Setup) => {
             return runtime()?.block_on(async {
-                match onboarding::choose(&lumo_core::lumo_home(), !cli.inline, None).await {
-                    Err(e) if onboarding::skipped(&e) => {
-                        eprintln!("{}", onboarding::SKIPPED_NOTE);
-                        Ok(())
-                    }
-                    other => other.map(|_| ()),
-                }
+                onboarding::choose(&lumo_core::lumo_home(), !cli.inline, None)
+                    .await
+                    .map(|_| ())
             });
         }
         Some(Command::Logout) => return runtime()?.block_on(account::logout()),
@@ -1961,25 +1985,15 @@ async fn run(mut cli: Cli, root: PathBuf) -> Result<()> {
     };
     let first_run = onboarding::first_run(&cli).await;
     if first_run {
-        match onboarding::choose(&home, !cli.inline, None).await {
-            Err(e) if onboarding::skipped(&e) => {
-                eprintln!("{}", onboarding::SKIPPED_NOTE);
-                return Ok(());
-            }
-            picked => apply_pick(&mut cli, picked?),
-        }
+        let picked = onboarding::choose(&home, !cli.inline, None).await?;
+        apply_pick(&mut cli, picked);
     }
     let account = match require_account(&cli).await {
         Err(e) if onboarding::can_offer(&cli) => {
             let why = format!("{e:#}");
             let why = why.trim_end_matches(onboarding::OWN_KEY_HINT).trim_end();
-            match onboarding::choose(&home, !cli.inline, Some(why)).await {
-                Err(e) if onboarding::skipped(&e) => {
-                    eprintln!("{}", onboarding::SKIPPED_NOTE);
-                    return Ok(());
-                }
-                picked => apply_pick(&mut cli, picked?),
-            }
+            let picked = onboarding::choose(&home, !cli.inline, Some(why)).await?;
+            apply_pick(&mut cli, picked);
             require_account(&cli).await?
         }
         other => other?,

@@ -42,7 +42,13 @@ function Install-Owl {
         Expand-Archive (Join-Path $tmp $file) -DestinationPath $tmp -Force
         $dir = if ($env:OWL_INSTALL_DIR) { $env:OWL_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\owl' }
         New-Item -ItemType Directory -Path $dir -Force | Out-Null
-        Copy-Item (Join-Path $tmp 'owl.exe') (Join-Path $dir 'owl.exe') -Force
+        # A running owl.exe can be renamed but not overwritten, so a reinstall moves it aside first.
+        $target = Join-Path $dir 'owl.exe'
+        if (Test-Path $target) {
+            Remove-Item "$target.old" -Force -ErrorAction SilentlyContinue
+            Rename-Item $target "$target.old" -Force
+        }
+        Copy-Item (Join-Path $tmp 'owl.exe') $target -Force
         Write-Host "Installed owl to $dir\owl.exe"
         if (($env:PATH -split ';') -notcontains $dir) { Write-Host "Add $dir to your PATH to run it." }
     } finally {
