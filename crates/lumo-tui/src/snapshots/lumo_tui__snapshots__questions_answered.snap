@@ -10,7 +10,7 @@ expression: t.text()
 [Context]   none yet · /memory /skills /extensions
 [Keys]      /help · @ files · ctrl+v image · shift+tab mode · ctrl+c exit
 
-✓ You answered Lumo's questions:
+✓ You answered Owl's questions:
   · Which Jira projects should the hunt watch? → LUMO · Lumo web (412 open),
     only bugs
   · Alert from which severity? → critical

@@ -101,14 +101,14 @@ fn changes_settings(words: &[&str]) -> Option<&'static str> {
     Some(match words {
         ["trust", ..] => "trusts project settings, which can then run commands",
         ["plugin", "add" | "install" | "update" | "remove" | "rm", ..] => {
-            "changes which plugins Lumo Code loads"
+            "changes which plugins Owl loads"
         }
         // `mcp add --project` also trusts the file it writes.
         [
             "mcp",
             "add" | "remove" | "enable" | "disable" | "login" | "logout",
             ..,
-        ] => "changes which MCP servers Lumo Code starts, or their sign-in",
+        ] => "changes which MCP servers Owl starts, or their sign-in",
         // Its page hands out the token that saves (and trusts) `hunt.json`.
         ["hunt", ..] => "runs or changes the hunt, which can run commands",
         ["keys", "create" | "delete", ..] | ["setup" | "login" | "logout", ..] => {

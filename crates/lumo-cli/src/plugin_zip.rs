@@ -220,7 +220,7 @@ fn plugin_root(top: &Path) -> Result<PathBuf> {
         return Ok(only.clone());
     }
     bail!(
-        "the archive has no {} at its top level, or in a single folder there, so it isn't a Lumo \
+        "the archive has no {} at its top level, or in a single folder there, so it isn't an Owl \
          Code plugin",
         plugins::MANIFEST
     )

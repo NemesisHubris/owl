@@ -683,7 +683,7 @@ pub fn remove(
     let Some(path) = found.file else {
         return Err(format!(
             "`{name}` is set up in Lumo Desktop, so remove it there; turning it off here \
-             (`owl mcp disable {name}`) hides it from Lumo Code"
+             (`owl mcp disable {name}`) hides it from Owl"
         ));
     };
     // Secrets first, and stop if one stays: removing the entry would forget which keys it used,
@@ -736,7 +736,7 @@ pub fn set_enabled(root: &Path, name: &str, on: bool) -> Result<String, String> 
         }
         crate::mcp::approve_desktop(s).map_err(|e| format!("{e:#}"))?;
         return Ok(format!(
-            "Turned {name} on: Lumo Code uses Lumo Desktop's server, which {}. Pointing it \
+            "Turned {name} on: Owl uses Lumo Desktop's server, which {}. Pointing it \
              elsewhere in Lumo Desktop asks again.",
             crate::mcp::desktop_summary(s)
         ));

@@ -417,7 +417,7 @@ pub fn auto_executed(resolved: &Path) -> Option<&'static str> {
         return Some("writes a login item, which runs at the next login");
     }
     if has(".lumo") {
-        return Some("writes Lumo Code's project settings, which can make it run commands");
+        return Some("writes Owl's project settings, which can make it run commands");
     }
     None
 }

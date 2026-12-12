@@ -230,7 +230,7 @@ impl Translator {
             {
                 "id": "mode",
                 "name": "Mode",
-                "description": "When Lumo asks before acting",
+                "description": "When Owl asks before acting",
                 "category": "mode",
                 "type": "select",
                 "currentValue": self.mode.as_str(),

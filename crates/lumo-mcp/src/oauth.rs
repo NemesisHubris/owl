@@ -150,7 +150,7 @@ pub(crate) async fn client(
 
 pub fn login_hint(server: &Server) -> String {
     let also = if server.desktop.is_some() {
-        " (Lumo Code doesn't use Lumo Desktop's sign-in)"
+        " (Owl doesn't use Lumo Desktop's sign-in)"
     } else {
         ""
     };
@@ -256,10 +256,10 @@ pub async fn login(
             )
             .map_err(|e| format!("couldn't set up sign-in: {e}"))?,
         None => {
-            m.register_client("Lumo Code", &redirect, &scope_refs)
+            m.register_client("Owl", &redirect, &scope_refs)
                 .await
                 .map_err(|e| {
-                    format!("the server doesn't let Lumo Code register for sign-in ({e}); give a clientId in mcp.json")
+                    format!("the server doesn't let Owl register for sign-in ({e}); give a clientId in mcp.json")
                 })?;
         }
     }
@@ -280,7 +280,7 @@ pub async fn login(
             let waiting = crate::app_link::Waiting::start(&url, port)?;
             let claimed = claim(scheme).map_err(|e| {
                 format!(
-                    "signing in to {} needs Lumo Code to open {scheme}:// links, but {e}",
+                    "signing in to {} needs Owl to open {scheme}:// links, but {e}",
                     server.display_name
                 )
             })?;
@@ -316,7 +316,7 @@ fn page(server: &str, outcome: Result<(), &str>) -> String {
             "ok",
             "Signed in",
             format!("Signed in to <em>{server}</em>"),
-            "<p>Lumo Code has what it needs and is finishing up in the terminal.</p>".to_string(),
+            "<p>Owl has what it needs and is finishing up in the terminal.</p>".to_string(),
         ),
         Err(why) => (
             "err",

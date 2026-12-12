@@ -1327,7 +1327,7 @@ impl Notifier {
     }
 
     fn text(&self, alerts: &[Alert]) -> String {
-        let mut out = format!("Lumo Code's hunt in {} found:\n", self.project);
+        let mut out = format!("Owl's hunt in {} found:\n", self.project);
         for a in alerts {
             let i = &a.incident;
             out.push_str(&format!(
@@ -1940,9 +1940,9 @@ pub async fn test(root: &Path) -> Result<()> {
     let n = Notifier::new(root, &cfg, &servers);
     let results = n
         .send_all(
-            &format!("[test] {} · Lumo Code hunt", n.project),
+            &format!("[test] {} · Owl hunt", n.project),
             &format!(
-                "This is a test alert from Lumo Code's hunt in {}.\n\nIf you can read this, \
+                "This is a test alert from Owl's hunt in {}.\n\nIf you can read this, \
                  alerts reach you here.\n",
                 n.project
             ),

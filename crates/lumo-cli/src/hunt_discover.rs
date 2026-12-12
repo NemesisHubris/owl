@@ -153,7 +153,7 @@ pub(crate) async fn tick(
 async fn send_digest(notifier: &Notifier, text: &str) -> bool {
     let subject = format!("[discover] {} · what people asked for", notifier.project);
     let body = format!(
-        "Lumo Code's hunt in {} grouped what people asked for into themes.\n\n{text}\
+        "Owl's hunt in {} grouped what people asked for into themes.\n\n{text}\
          `owl hunt themes` lists them; the hunt's page has a Discover view.\n",
         notifier.project
     );

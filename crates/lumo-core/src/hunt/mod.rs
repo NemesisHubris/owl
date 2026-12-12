@@ -1744,7 +1744,7 @@ pub fn setup_prompt(wanted: &str) -> String {
 }
 
 pub const TRIAGE_PROMPT: &str = "\
-You are the triage step of a Lumo Code hunt: Lumo Code watches this project's error trackers, \
+You are the triage step of an Owl hunt: Owl watches this project's error trackers, \
 dashboards and tickets in the background and tells the team when something needs attention. \
 You get the latest output of one source. Decide what in it is a real problem, how bad it is, \
 and where in the code it probably comes from.
@@ -2108,7 +2108,7 @@ pub fn triage_request(cfg: &Config, source: &Source, output: &str, state: &State
 }
 
 pub const FIX_PROMPT: &str = "\
-You are the fix step of a Lumo Code hunt. The hunt watches error trackers, dashboards and \
+You are the fix step of an Owl hunt. The hunt watches error trackers, dashboards and \
 tickets, and triage thought a code change in this repository might fix one of the problems it \
 found. You work unattended in a fresh git worktree of the repository, on a new branch. If you \
 propose a change, the hunt runs the tests, pushes the branch and opens a draft merge request \

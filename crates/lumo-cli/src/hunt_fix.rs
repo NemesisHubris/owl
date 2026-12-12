@@ -1151,7 +1151,7 @@ impl Fixer {
         )
         .await?;
         let body = format!(
-            "{description}\n\n---\n\nOpened by Lumo Code's hunt for incident `{}` ({}, {}: {}).{}{}",
+            "{description}\n\n---\n\nOpened by Owl's hunt for incident `{}` ({}, {}: {}).{}{}",
             incident.key,
             incident.severity.label(),
             incident.source,
@@ -1259,7 +1259,7 @@ fn answer<'a>(
     warning: Option<&str>,
 ) -> std::result::Result<&'a str, &'static str> {
     if guard.check(&call.name, &call.title).is_some() {
-        return Err("The fix agent may not change Lumo Code's settings.");
+        return Err("The fix agent may not change Owl's settings.");
     }
     if warning.is_some() {
         return Err(UNATTENDED);

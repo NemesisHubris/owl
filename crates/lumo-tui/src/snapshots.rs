@@ -229,7 +229,7 @@ fn yolo_shows_a_banner_and_warns_once() {
     let screen = t.text();
     assert!(screen.contains("⚠ YOLO"), "{screen}");
     assert_eq!(
-        screen.matches("can carry instructions").count(),
+        screen.matches("yolo mode: Owl edits files").count(),
         1,
         "{screen}"
     );
@@ -241,7 +241,7 @@ fn yolo_shows_a_banner_and_warns_once() {
     let screen = t.text();
     assert!(screen.contains("⚠ YOLO"), "{screen}");
     assert_eq!(
-        screen.matches("can carry instructions").count(),
+        screen.matches("yolo mode: Owl edits files").count(),
         1,
         "{screen}"
     );
@@ -697,7 +697,7 @@ fn skills_are_grouped_one_row_each() {
             skill(
                 Scope::Builtin,
                 "lumo-config",
-                "Set up Lumo Code itself. Preferred models, providers, mouse selection.",
+                "Set up Owl itself. Preferred models, providers, mouse selection.",
             ),
         ],
         templates: vec![Template {
@@ -1593,7 +1593,7 @@ fn rename_names_the_session_above_the_prompt_and_in_the_tab_title() {
     let mut t = Term::new(100, 20);
     assert_eq!(
         t.app.terminal_title().as_deref(),
-        Some("✦ Lumo · demo"),
+        Some("✦ Owl · demo"),
         "the folder, unnamed"
     );
     t.typ("/rename waveform fix");
@@ -1624,7 +1624,7 @@ fn rename_names_the_session_above_the_prompt_and_in_the_tab_title() {
     );
     assert_eq!(
         t.app.terminal_title().as_deref(),
-        Some("✦ Lumo · waveform fix")
+        Some("✦ Owl · waveform fix")
     );
 
     t.typ("/rename -");
@@ -1639,13 +1639,13 @@ fn rename_names_the_session_above_the_prompt_and_in_the_tab_title() {
             .lines()
             .any(|l| l.starts_with('─') && l.contains("waveform"))
     );
-    assert_eq!(t.app.terminal_title().as_deref(), Some("✦ Lumo · demo"));
+    assert_eq!(t.app.terminal_title().as_deref(), Some("✦ Owl · demo"));
 }
 
 #[test]
 fn the_tab_title_shows_whether_lumo_works_needs_you_or_waits() {
     let mut t = Term::new(80, 24);
-    // A terminal that reports focus, with Lumo in front.
+    // A terminal that reports focus, with Owl in front.
     t.app.on_input(crossterm::event::Event::FocusGained);
     assert_eq!(t.app.status(), crate::app::Status::Idle);
     t.event(Event::AssistantStart);
@@ -1654,7 +1654,7 @@ fn the_tab_title_shows_whether_lumo_works_needs_you_or_waits() {
     assert!(
         ["✧", "✦", "✶", "✷", "✸"]
             .iter()
-            .any(|s| title.starts_with(&format!("{s} Lumo · demo"))),
+            .any(|s| title.starts_with(&format!("{s} Owl · demo"))),
         "{title}"
     );
     let run = call("c1", "bash__run", "cargo test", Effect::Execute);
@@ -1663,7 +1663,7 @@ fn the_tab_title_shows_whether_lumo_works_needs_you_or_waits() {
         preview: None,
         warning: None,
     });
-    assert_eq!(t.app.terminal_title().as_deref(), Some("✱ Lumo · demo"));
+    assert_eq!(t.app.terminal_title().as_deref(), Some("✱ Owl · demo"));
     t.key(KeyCode::Char('y'), KeyModifiers::NONE);
     t.event(Event::ToolStarted {
         call: run,
@@ -1671,15 +1671,15 @@ fn the_tab_title_shows_whether_lumo_works_needs_you_or_waits() {
     });
     assert_eq!(t.app.status(), crate::app::Status::Working);
     t.event(Event::Idle);
-    assert_eq!(t.app.terminal_title().as_deref(), Some("✦ Lumo · demo"));
+    assert_eq!(t.app.terminal_title().as_deref(), Some("✦ Owl · demo"));
 
     // A turn that ends while the terminal is behind another window is unread until it's back.
     t.app.on_input(crossterm::event::Event::FocusLost);
     t.event(Event::AssistantStart);
     t.event(Event::Idle);
-    assert_eq!(t.app.terminal_title().as_deref(), Some("✺ Lumo · demo"));
+    assert_eq!(t.app.terminal_title().as_deref(), Some("✺ Owl · demo"));
     t.app.on_input(crossterm::event::Event::FocusGained);
-    assert_eq!(t.app.terminal_title().as_deref(), Some("✦ Lumo · demo"));
+    assert_eq!(t.app.terminal_title().as_deref(), Some("✦ Owl · demo"));
 
     // Watched, it's seen at once.
     t.event(Event::AssistantStart);
@@ -1694,7 +1694,7 @@ fn without_focus_reports_a_finished_turn_is_unread_until_a_key() {
     assert_eq!(t.app.status(), crate::app::Status::Idle, "not at startup");
     t.event(Event::AssistantStart);
     t.event(Event::Idle);
-    assert_eq!(t.app.terminal_title().as_deref(), Some("✺ Lumo · demo"));
+    assert_eq!(t.app.terminal_title().as_deref(), Some("✺ Owl · demo"));
     t.key(KeyCode::Char('x'), KeyModifiers::NONE);
     assert_eq!(t.app.status(), crate::app::Status::Idle);
 }
@@ -1727,7 +1727,7 @@ fn bang_switches_to_shell_mode_and_runs_the_command() {
     let screen = t.text();
     assert!(
         screen.lines().any(|l| l.starts_with("! ")
-            && l.contains("shell command · Lumo sees its output and replies")),
+            && l.contains("shell command · the model sees its output and replies")),
         "{screen}"
     );
     // A path is a command here, not a slash command.
@@ -2119,7 +2119,7 @@ fn skipped_or_interrupted_questions_show_what_was_asked() {
         duration_ms: 0,
     });
     let text = t.text();
-    assert!(text.contains("⊘ You skipped Lumo's questions"), "{text}");
+    assert!(text.contains("⊘ You skipped Owl's questions"), "{text}");
     assert!(
         text.contains("· Alert from which severity? (warning / critical)"),
         "{text}"
@@ -2132,7 +2132,7 @@ fn skipped_or_interrupted_questions_show_what_was_asked() {
     });
     t.event(Event::Interrupted);
     let text = t.text();
-    assert!(text.contains("⊘ You skipped Lumo's questions"), "{text}");
+    assert!(text.contains("⊘ You skipped Owl's questions"), "{text}");
     assert!(
         text.contains("· Alert from which severity? (warning / critical)"),
         "{text}"
@@ -2470,7 +2470,7 @@ fn peers_lists_this_session_and_the_others() {
     t.typ("/peers").key(KeyCode::Enter, KeyModifiers::NONE);
     let screen = t.text();
     assert!(screen.contains("This session: demo ["), "{screen}");
-    assert!(screen.contains("Other Lumo Code sessions (1):"), "{screen}");
+    assert!(screen.contains("Other Owl sessions (1):"), "{screen}");
     // How long ago it started depends on how slow the machine is: the number is not checked.
     assert!(
         screen.contains("[busy]  ·  api [abc123]  ·  /src/api  ·  started ")

@@ -1912,7 +1912,7 @@ impl Agent {
             self.emit(Event::Notice {
                 message: format!(
                     "{} no longer sent with each request, which keeps the conversation fast; \
-                     attach again if Lumo should look again",
+                     attach again if the model should look again",
                     if n == 1 {
                         "an earlier image is".to_string()
                     } else {

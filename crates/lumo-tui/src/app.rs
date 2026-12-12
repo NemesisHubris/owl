@@ -47,12 +47,12 @@ const RUNNING_TITLE_CHARS: usize = 160;
 const MEMORY_OFF: &str = "built-in memory is off (\"memory\": { \"builtin\": false } in config.json), \
                           so memory.md isn't read and there's nothing to add to; a plugin looks \
                           after memory instead";
-const YOLO_DISCLAIMER: &str = "yolo mode: Lumo edits files and runs commands without asking. Text it \
-                               reads (files, web pages, tool output, messages from other sessions) \
-                               can carry instructions meant to trick it into running something \
-                               harmful. Only a short list of destructive commands is still checked, \
-                               so watch what runs, and use yolo only in a project you can restore, \
-                               such as a clean git checkout, with no secrets in reach.";
+const YOLO_DISCLAIMER: &str = "yolo mode: Owl edits files and runs commands without asking, and none of its \
+                               own safety checks run. Text it reads (files, web pages, tool output, \
+                               messages from other sessions) can carry instructions meant to trick \
+                               it into running something harmful, and nothing will stop that. Use \
+                               yolo only in a project you can restore, such as a clean git \
+                               checkout, with no secrets in reach.";
 
 /// A tool call from a resumed session's history.
 struct PastTool {
@@ -1035,12 +1035,12 @@ impl App {
             out.push(Line::default());
             if others.is_empty() {
                 out.push(Line::styled(
-                    "No other Lumo Code session is running.",
+                    "No other Owl session is running.",
                     theme::muted(),
                 ));
             } else {
                 out.push(Line::styled(
-                    format!("Other Lumo Code sessions ({}):", others.len()),
+                    format!("Other Owl sessions ({}):", others.len()),
                     theme::bold(),
                 ));
             }
@@ -4302,7 +4302,7 @@ impl App {
         }
         if self.running {
             self.editor.set(&typed);
-            self.note("a shell command runs between turns: wait for Lumo, or press esc first");
+            self.note("a shell command runs between turns: wait for Owl, or press esc first");
             return;
         }
         self.shell_mode = false;
@@ -4315,7 +4315,7 @@ impl App {
 
     /// What to show in the conversation for a prompt that a command wrote, if it is one.
     fn prompt_label(text: &str) -> Option<&'static str> {
-        if text.starts_with("Below is a check of this Lumo Code setup.") {
+        if text.starts_with("Below is a check of this Owl setup.") {
             Some("/vet fix: fix the problems the setup check found")
         } else if text.starts_with(INIT_PROMPT_START) {
             Some("/init: write an AGENTS.md for this project")
@@ -4420,7 +4420,7 @@ impl App {
                     ("@path", "attach a file or directory (tab completes)"),
                     (
                         "!command",
-                        "run a shell command yourself; Lumo sees its output and replies",
+                        "run a shell command yourself; the model sees its output and replies",
                     ),
                     (
                         "ctrl+v",
@@ -4772,10 +4772,10 @@ impl App {
                 };
                 match lumo_tools::co_author::set(want) {
                     Ok(()) if want => self.note(format!(
-                        "sign on: Lumo's commits end with “{}”",
+                        "sign on: Owl's commits end with “{}”",
                         lumo_tools::co_author::TRAILER
                     )),
-                    Ok(()) => self.note("sign off: Lumo's commits don't credit Lumo"),
+                    Ok(()) => self.note("sign off: Owl's commits don't credit Lumo"),
                     Err(e) => self.error(&format!("can't change /sign: {e}")),
                 }
             }
@@ -4940,7 +4940,7 @@ impl App {
         }
         self.commit(Kind::Other, lines);
         self.note(
-            "Lumo adds to these with memory__remember; /remember <note> adds one yourself.              Both files are plain Markdown, so edit them freely. Changes apply from the next session.",
+            "Owl adds to these with memory__remember; /remember <note> adds one yourself.              Both files are plain Markdown, so edit them freely. Changes apply from the next session.",
         );
     }
 
@@ -4959,7 +4959,7 @@ impl App {
             Ok(_) => {
                 self.context = lumo_core::context::discover(&root);
                 self.note(format!(
-                    "saved to {} · Lumo reads it at the start of every session",
+                    "saved to {} · Owl reads it at the start of every session",
                     lumo_tools::memory::PROJECT_MEMORY
                 ));
             }
@@ -5012,7 +5012,7 @@ impl App {
                 let (title, place) = match scope {
                     Scope::Project => ("Project", format!(".lumo/{dir}")),
                     Scope::User => ("User", format!("~/.lumo/{dir}")),
-                    Scope::Builtin => ("Built-in", "ships with Lumo Code".to_string()),
+                    Scope::Builtin => ("Built-in", "ships with Owl".to_string()),
                 };
                 lines.push(Line::from(vec![
                     Span::styled(format!("{title} {noun}"), theme::bold()),
@@ -5954,7 +5954,7 @@ impl App {
                 TWINKLE[frame as usize % TWINKLE.len()]
             }
         };
-        Some(format!("{star} Lumo · {}", sanitize(&what)))
+        Some(format!("{star} Owl · {}", sanitize(&what)))
     }
 
     /// The open list or settings panel as rows for the bottom of the screen, a third to a half
@@ -7162,7 +7162,7 @@ impl App {
         } else if self.asking.is_some() {
             "answer the question above"
         } else if self.shell_mode {
-            "shell command · Lumo sees its output and replies · backspace to leave"
+            "shell command · the model sees its output and replies · backspace to leave"
         } else if self.running {
             "type to steer the agent…"
         } else {

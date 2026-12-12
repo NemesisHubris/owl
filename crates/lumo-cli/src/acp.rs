@@ -226,7 +226,7 @@ impl Server {
             },
             "agentInfo": {
                 "name": "lumo-code",
-                "title": "Lumo Code",
+                "title": "Owl",
                 "version": env!("CARGO_PKG_VERSION"),
             },
             "authMethods": [{
@@ -272,7 +272,7 @@ impl Server {
         } else {
             return Err(RpcError::new(
                 RpcError::AUTH_REQUIRED,
-                "Lumo Code with Lumo needs your Lumo account: sign in, or run `owl login` in a \
+                "Owl with Lumo needs your Lumo account: sign in, or run `owl login` in a \
                  terminal. Or run `owl setup` to use your own API key for another provider.",
             ));
         };

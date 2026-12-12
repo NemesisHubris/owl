@@ -173,7 +173,7 @@ impl Asking {
             String::new()
         };
         let header = (q.header.as_deref()).map_or(String::new(), |h| format!(" · {}", sanitize(h)));
-        let title = format!("╭─ Lumo asks{header}{count} ");
+        let title = format!("╭─ Owl asks{header}{count} ");
         let fill = width.saturating_sub(title.chars().count()).min(60);
         let mut lines = vec![Line::from(deco(
             format!("{title}{}", "─".repeat(fill)),
@@ -323,9 +323,9 @@ fn with_caret(line: Line<'static>, col: usize) -> Line<'static> {
 /// answers, or none given before an interrupt), each question shows with its options.
 pub fn block(questions: &[Question], answers: &[Answer], width: usize) -> Vec<Line<'static>> {
     let (mark, color, said) = if answers.is_empty() {
-        ("⊘", theme::warn(), "You skipped Lumo's questions")
+        ("⊘", theme::warn(), "You skipped Owl's questions")
     } else {
-        ("✓", theme::ok(), "You answered Lumo's questions:")
+        ("✓", theme::ok(), "You answered Owl's questions:")
     };
     let mut rows = vec![Line::from(vec![
         Span::styled(format!("{mark} "), Style::default().fg(color)),
@@ -424,7 +424,7 @@ mod tests {
             .iter()
             .map(crate::text::plain)
             .collect();
-        assert!(rows[0].starts_with("╭─ Lumo asks · Engine ─"), "{rows:#?}");
+        assert!(rows[0].starts_with("╭─ Owl asks · Engine ─"), "{rows:#?}");
         let at = rows
             .iter()
             .position(|r| r.contains("1. DuckDuckGo (Recommended)"))

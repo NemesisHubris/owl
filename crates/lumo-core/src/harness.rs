@@ -307,7 +307,7 @@ pub fn list(root: &Path) -> Vec<Harness> {
 /// how to work, after Microsoft's Freehand (github.com/microsoft/FreeHand). Its benchmarks found
 /// rule-free prompts helped frontier models and hurt weaker ones, so it isn't the default.
 const MINIMAL_PROMPT: &str = "\
-You are Lumo Code, a coding agent in the user's terminal.
+You are Owl, a coding agent in the user's terminal.
 
 What you have:
 - Tools: {{tools}}. Each tool's description says what it does.

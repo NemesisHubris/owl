@@ -10,7 +10,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 const REPEAT_THRESHOLD: usize = 3;
-const APPLY_OPENING: &str = "Below is an analysis of recent Lumo Code sessions";
+const APPLY_OPENING: &str = "Below is an analysis of recent Owl sessions";
 const SLOW_MS: u64 = 60_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -212,7 +212,7 @@ pub fn analyse(sessions: &[Vec<Entry>], since_ms: u64) -> Report {
 /// The report as Markdown, for people and for the agent that applies it.
 pub fn markdown(r: &Report, since: &str) -> String {
     let mut s = format!(
-        "# Lumo Code insights, last {since}\n\n{} sessions · {} prompts · {} tool calls · {} failed\n",
+        "# Owl insights, last {since}\n\n{} sessions · {} prompts · {} tool calls · {} failed\n",
         r.sessions, r.turns, r.tool_calls, r.tool_errors
     );
     if r.findings.is_empty() {

@@ -132,7 +132,7 @@ fn refuse_downgrade(version: &str, current: &str, pinned: bool, force: bool) -> 
     let older = !strictly_newer(version, current) && parse(version) != parse(current);
     if older && !(pinned && force) {
         bail!(
-            "{version} is older than this Lumo Code ({current}); nothing was changed. To go back \
+            "{version} is older than this Owl ({current}); nothing was changed. To go back \
              to it, run `owl update --version {version} --force`"
         );
     }
@@ -528,14 +528,14 @@ async fn update_from_source(exe: &Path, git_ref: &str, opts: &Options) -> Result
     };
     if opts.check {
         if behind {
-            println!("Lumo Code {CURRENT} is behind {git_ref} ({head}). Run `owl update`.");
+            println!("Owl {CURRENT} is behind {git_ref} ({head}). Run `owl update`.");
         } else {
-            println!("Lumo Code {CURRENT} ({head}) is the latest on {git_ref}.");
+            println!("Owl {CURRENT} ({head}) is the latest on {git_ref}.");
         }
         return Ok(());
     }
     if !behind && !opts.force {
-        println!("Lumo Code {CURRENT} ({head}) is the latest on {git_ref}.");
+        println!("Owl {CURRENT} ({head}) is the latest on {git_ref}.");
         return Ok(());
     }
 
@@ -563,15 +563,15 @@ async fn update_from_source(exe: &Path, git_ref: &str, opts: &Options) -> Result
         .arg("--version")
         .output()
         .await
-        .context("the freshly built lumo doesn't run on this machine")?;
+        .context("the freshly built owl doesn't run on this machine")?;
     if !ran.status.success() {
-        bail!("the freshly built lumo doesn't run on this machine; nothing was changed");
+        bail!("the freshly built owl doesn't run on this machine; nothing was changed");
     }
 
     replace(&new, exe)?;
     let version = String::from_utf8_lossy(&ran.stdout).trim().to_string();
     match built {
-        Built::Source(current) => println!("Updated Lumo Code {current} -> {head} ({version})."),
+        Built::Source(current) => println!("Updated Owl {current} -> {head} ({version})."),
         Built::Ci => println!("Replaced the CI build with one from {git_ref} ({head}): {version}."),
     }
     Ok(())
@@ -629,7 +629,7 @@ pub async fn run(opts: Options) -> Result<()> {
         && !opts.force
     {
         bail!(
-            "this lumo ({}) was installed with {how} (or pass --force)",
+            "this owl ({}) was installed with {how} (or pass --force)",
             exe.display()
         );
     }
@@ -668,14 +668,14 @@ pub async fn run(opts: Options) -> Result<()> {
 
     if opts.check {
         if strictly_newer(&latest, CURRENT) {
-            println!("Lumo Code {latest} is available (you have {CURRENT}). Run `owl update`.");
+            println!("Owl {latest} is available (you have {CURRENT}). Run `owl update`.");
         } else {
-            println!("Lumo Code {CURRENT} is up to date.");
+            println!("Owl {CURRENT} is up to date.");
         }
         return Ok(());
     }
     if !strictly_newer(&latest, CURRENT) && pinned.is_none() && !opts.force {
-        println!("Lumo Code {CURRENT} is up to date.");
+        println!("Owl {CURRENT} is up to date.");
         return Ok(());
     }
     refuse_downgrade(&latest, CURRENT, pinned.is_some(), opts.force)?;
@@ -689,7 +689,7 @@ pub async fn run(opts: Options) -> Result<()> {
         .with_context(|| format!("the signed {MANIFEST} for {latest} lists no {name}"))?
         .clone();
     eprintln!(
-        "Downloading Lumo Code {latest} for {target} from {}...",
+        "Downloading Owl {latest} for {target} from {}...",
         src.describe()
     );
     let archive = fetch(&http, &src, &name).await?;
@@ -738,14 +738,14 @@ pub async fn run(opts: Options) -> Result<()> {
     let ran = std::process::Command::new(&new)
         .arg("--version")
         .output()
-        .context("the downloaded lumo doesn't run on this machine")?;
+        .context("the downloaded owl doesn't run on this machine")?;
     if !ran.status.success() {
-        bail!("the downloaded lumo doesn't run on this machine");
+        bail!("the downloaded owl doesn't run on this machine");
     }
 
     replace(&new, &exe)?;
     println!(
-        "Updated Lumo Code {CURRENT} -> {latest} ({}).",
+        "Updated Owl {CURRENT} -> {latest} ({}).",
         String::from_utf8_lossy(&ran.stdout).trim()
     );
     Ok(())
@@ -851,7 +851,7 @@ enum Answer {
 
 fn ask(latest: &str) -> Answer {
     use std::io::{BufRead, Write};
-    eprintln!("Lumo Code {latest} is available (you have {CURRENT}).");
+    eprintln!("Owl {latest} is available (you have {CURRENT}).");
     eprint!(
         "Update now? [y] yes · [n] not now · [a] always, without asking · [s] skip this version: "
     );
@@ -900,7 +900,7 @@ pub async fn on_start(home: &Path) -> Option<String> {
     let exe = exe.canonicalize().unwrap_or(exe);
     if let Some(how) = managed_by(&exe) {
         return Some(format!(
-            "Lumo Code {latest} is available (you have {CURRENT}). This lumo was installed with {how}."
+            "Owl {latest} is available (you have {CURRENT}). This Owl was installed with {how}."
         ));
     }
     if policy == Policy::Ask {
@@ -912,7 +912,7 @@ pub async fn on_start(home: &Path) -> Option<String> {
                     config.insert("updates".into(), "auto".into());
                 }) {
                     Ok(()) => eprintln!(
-                        "New releases now install as Lumo Code starts. Set \"updates\" in {} to \
+                        "New releases now install as Owl starts. Set \"updates\" in {} to \
                          \"ask\" or \"off\" to change that.",
                         home.join("config.json").display()
                     ),
@@ -935,16 +935,16 @@ pub async fn on_start(home: &Path) -> Option<String> {
     .await;
     if let Err(e) = installed {
         return Some(format!(
-            "Couldn't update to Lumo Code {latest}: {e:#}. `owl update` tries again."
+            "Couldn't update to Owl {latest}: {e:#}. `owl update` tries again."
         ));
     }
     match restart(&exe) {
         Ok(()) => Some(format!(
-            "Lumo Code {latest} is installed; it starts the next time you run lumo."
+            "Owl {latest} is installed; it starts the next time you run owl."
         )),
         Err(e) => Some(format!(
-            "Lumo Code {latest} is installed, but couldn't restart into it ({e}); it starts the \
-             next time you run lumo."
+            "Owl {latest} is installed, but couldn't restart into it ({e}); it starts the \
+             next time you run owl."
         )),
     }
 }
@@ -978,13 +978,13 @@ pub(crate) fn replace(new: &Path, exe: &Path) -> Result<()> {
     if cfg!(windows) {
         let old = old_path(exe);
         let _ = std::fs::remove_file(&old);
-        std::fs::rename(exe, &old).context("couldn't move the running lumo aside")?;
+        std::fs::rename(exe, &old).context("couldn't move the running owl aside")?;
         if let Err(e) = std::fs::rename(new, exe) {
             let _ = std::fs::rename(&old, exe);
-            return Err(e).context("couldn't put the new lumo in place");
+            return Err(e).context("couldn't put the new owl in place");
         }
     } else {
-        std::fs::rename(new, exe).context("couldn't put the new lumo in place")?;
+        std::fs::rename(new, exe).context("couldn't put the new owl in place")?;
     }
     Ok(())
 }

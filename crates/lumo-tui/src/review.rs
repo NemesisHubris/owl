@@ -937,7 +937,7 @@ impl Review {
             ),
             Some(Confirm::Finish) => Line::styled(
                 format!(
-                    "Send {} to Lumo? y send · n discard · esc keep reviewing",
+                    "Send {} to the model? y send · n discard · esc keep reviewing",
                     match (self.comments.len(), self.reverted.len()) {
                         (0, r) => format!("a note about {r} reverted file(s)"),
                         (1, _) => "1 comment".to_string(),

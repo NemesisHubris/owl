@@ -461,7 +461,7 @@ fn clone(name: &str, source: &str, dir: &Path, project: bool) -> Result<()> {
     if !partial.join(plugins::MANIFEST).is_file() {
         let _ = std::fs::remove_dir_all(&partial);
         bail!(
-            "{url} has no {} at its top level, so it isn't a Lumo Code plugin",
+            "{url} has no {} at its top level, so it isn't an Owl plugin",
             plugins::MANIFEST
         );
     }

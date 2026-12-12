@@ -89,7 +89,7 @@ pub async fn forward(link: &str) -> Result<bool, String> {
         .get(&target)
         .send()
         .await
-        .map_err(|e| format!("couldn't reach the sign-in waiting in Lumo Code: {e}"))?;
+        .map_err(|e| format!("couldn't reach the sign-in waiting in Owl: {e}"))?;
     Ok(true)
 }
 

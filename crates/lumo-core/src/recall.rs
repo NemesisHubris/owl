@@ -180,7 +180,7 @@ impl Tool for SearchSessions {
     fn spec(&self) -> ToolSpec {
         ToolSpec {
             name: SEARCH.into(),
-            description: "Search this project's past Lumo Code sessions, and this one, word for \
+            description: "Search this project's past Owl sessions, and this one, word for \
                 word: what the user asked, what you said, the calls you made and what they \
                 returned, including what compaction cleared or summarised away. Every word of \
                 `query` must appear in a message (case-insensitive). Leave `query` out to list \
@@ -313,7 +313,7 @@ impl Tool for ReadSession {
     fn spec(&self) -> ToolSpec {
         ToolSpec {
             name: READ.into(),
-            description: "Read messages of one of this project's Lumo Code sessions word for \
+            description: "Read messages of one of this project's Owl sessions word for \
                 word, from message number `from` on (the numbers sessions__search gives). \
                 `session` is its id, a prefix of it, or `current` for this one: use that to get \
                 back a tool result compaction cleared, or what a summary left out. Long messages \

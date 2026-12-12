@@ -249,7 +249,7 @@ pub fn logout(root: &Path, name: &str) -> Result<()> {
     match (had, server.origin) {
         (true, _) => println!("Signed out of {}.", server.display_name),
         (false, Origin::Desktop) => println!(
-            "Lumo Code wasn't signed in to {}; Lumo Desktop's own sign-in is removed there.",
+            "Owl wasn't signed in to {}; Lumo Desktop's own sign-in is removed there.",
             server.display_name
         ),
         (false, _) => println!("Wasn't signed in to {}.", server.display_name),

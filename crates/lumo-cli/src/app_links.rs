@@ -20,7 +20,7 @@ pub async fn open(link: &str) -> Result<()> {
         .await
         .map_err(anyhow::Error::msg)?
     {
-        bail!("no sign-in in Lumo Code is waiting for this link; run `owl mcp login` again");
+        bail!("no sign-in in Owl is waiting for this link; run `owl mcp login` again");
     }
     Ok(())
 }
@@ -80,7 +80,7 @@ mod imp {
     pub fn claim(scheme: &str) -> Result<Box<dyn Send>, String> {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         let apps = dirs::data_dir()
-            .ok_or("there's no data directory to add Lumo Code's entry to")?
+            .ok_or("there's no data directory to add Owl's entry to")?
             .join("applications");
         let mime = format!("x-scheme-handler/{scheme}");
         std::fs::create_dir_all(&apps)
@@ -217,6 +217,6 @@ mod imp {
 #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 mod imp {
     pub fn claim(_: &str) -> Result<Box<dyn Send>, String> {
-        Err("Lumo Code can't open app links on this system".into())
+        Err("Owl can't open app links on this system".into())
     }
 }

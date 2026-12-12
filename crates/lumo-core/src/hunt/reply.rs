@@ -257,7 +257,7 @@ impl State {
 // ------------------------------------------------------------------------------ the reply agent
 
 pub const REPLY_PROMPT: &str = "\
-You are the reply step of a Lumo Code hunt. Someone reported a problem or asked a question in a \
+You are the reply step of an Owl hunt. Someone reported a problem or asked a question in a \
 thread the hunt watches, and the team wants it answered there, but only when the answer is \
 right. Look the answer up, then write the reply, or say you aren't sure.
 
@@ -514,11 +514,11 @@ mod tests {
         let ok = parse_reply(
             r#"{"confident": true, "reply": "Settings scroll on small screens is fixed in 1.4; see https://proton.me/support/memory.",
                 "why": "found the fix", "sources": ["https://proton.me/support/memory", "applications/lumo/src/Settings.tsx"]}"#,
-            "_Drafted with Lumo Code_",
+            "_Drafted with Owl_",
         )
         .unwrap();
         assert_eq!(ok.status, ReplyStatus::Drafted);
-        assert!(ok.text.ends_with("_Drafted with Lumo Code_"));
+        assert!(ok.text.ends_with("_Drafted with Owl_"));
         let unsure = parse_reply(
             r#"{"confident": false, "reply": null, "why": "nothing in the docs"}"#,
             "",

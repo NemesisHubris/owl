@@ -900,7 +900,7 @@ mod tests {
         let loader = LoadSkill {
             skills: vec![SkillInfo {
                 name: "lumo-config".into(),
-                description: "configure Lumo".into(),
+                description: "configure Owl".into(),
                 dir: PathBuf::new(),
                 builtin: BUILTIN_SKILLS[0],
             }],
@@ -1314,12 +1314,7 @@ mod tests {
             (builtin.scope, builtin.info.name.as_str()),
             (Scope::Builtin, "lumo-config")
         );
-        assert!(
-            builtin
-                .info
-                .description
-                .starts_with("Set up Lumo Code itself")
-        );
+        assert!(builtin.info.description.starts_with("Set up Owl itself"));
         assert!(builtin.info.builtin.iter().any(|(f, _)| *f == "plugins.md"));
         let dashboard = &cx.skills[4];
         assert_eq!(

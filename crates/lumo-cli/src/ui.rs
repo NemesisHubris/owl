@@ -59,7 +59,7 @@ fn send(message: &Message) -> Result<()> {
     use std::io::{BufRead, BufReader, Write};
     let Some(path) = std::env::var_os("LUMO_SOCKET") else {
         bail!(
-            "no Lumo Code session to send to: $LUMO_SOCKET is set inside one, for its plugins, hooks and commands"
+            "no Owl session to send to: $LUMO_SOCKET is set inside one, for its plugins, hooks and commands"
         );
     };
     let mut stream = std::os::unix::net::UnixStream::connect(&path)

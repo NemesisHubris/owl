@@ -1019,12 +1019,12 @@ async fn require_account(cli: &Cli) -> Result<Option<(lumo_auth::Account, Option
     let terminal = std::io::stdin().is_terminal() && std::io::stderr().is_terminal();
     if cli.print.is_some() || !terminal {
         bail!(
-            "Lumo Code with Lumo needs your Lumo account: run `owl login` first. For CI, set \
+            "Owl with Lumo needs your Lumo account: run `owl login` first. For CI, set \
              LUMO_API_KEY to a key from `owl keys create`. {}",
             onboarding::OWN_KEY_HINT
         );
     }
-    eprintln!("Lumo Code with Lumo needs your Lumo account, so let's sign in first.\n");
+    eprintln!("Owl with Lumo needs your Lumo account, so let's sign in first.\n");
     account::login(false).await?;
     eprintln!();
     let signed_in = account::signed_in()
@@ -1445,7 +1445,7 @@ fn lumo_main() -> Result<()> {
                     Some(McpAction::Disable { name }) => mcp::set_enabled(&root, name, false),
                     Some(McpAction::Serve { server }) => match server.as_str() {
                         "proton-mail" => proton_mail::serve().await,
-                        other => bail!("Lumo Code has no MCP server `{other}`; it has proton-mail"),
+                        other => bail!("Owl has no MCP server `{other}`; it has proton-mail"),
                     },
                 }
             });
@@ -1803,7 +1803,7 @@ fn trust(root: &std::path::Path, yes: bool) -> Result<()> {
             if !std::io::stdin().is_terminal() {
                 bail!("not a terminal; pass --yes to trust without asking");
             }
-            eprint!("Use it in Lumo Code, with its saved credentials? [y/N] ");
+            eprint!("Use it in Owl, with its saved credentials? [y/N] ");
             let mut answer = String::new();
             std::io::stdin().read_line(&mut answer)?;
             if !answer.trim().eq_ignore_ascii_case("y") {
@@ -1831,7 +1831,7 @@ fn trust(root: &std::path::Path, yes: bool) -> Result<()> {
         if let Some(why) = lumo_core::trust::refusal(root, &path) {
             // Trust would follow the link to a file trusted elsewhere, or to one that isn't here.
             println!(
-                "── {} ──\nNot trusted: it {why}, which Lumo never trusts. Make it a regular file \
+                "── {} ──\nNot trusted: it {why}, which Owl never trusts. Make it a regular file \
                  in this project, then run `owl trust` again.\n",
                 path.display()
             );

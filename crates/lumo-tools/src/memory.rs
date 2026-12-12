@@ -47,7 +47,7 @@ pub fn append(
     let before = std::fs::read(path).ok();
     let mut text = match &before {
         Some(b) => String::from_utf8_lossy(b).into_owned(),
-        None => "# Memory\n\nNotes Lumo Code keeps across sessions. Edit freely.\n\n".into(),
+        None => "# Memory\n\nNotes Owl keeps across sessions. Edit freely.\n\n".into(),
     };
     if !text.is_empty() && !text.ends_with('\n') {
         text.push('\n');

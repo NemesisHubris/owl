@@ -273,7 +273,7 @@ pub fn unavailable_section(servers: &[(String, Unavailable)]) -> Option<String> 
                      needs signing in again"
                 ),
                 Unavailable::AwaitingApproval => format!(
-                    "waiting for the user to approve it for Lumo Code: `owl trust`, or \
+                    "waiting for the user to approve it for Owl: `owl trust`, or \
                      `owl mcp enable {name}`"
                 ),
                 Unavailable::Disabled => {

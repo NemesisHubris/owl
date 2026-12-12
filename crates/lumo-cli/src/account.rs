@@ -100,7 +100,7 @@ fn signed_out_if_ended<T>(result: Result<T>) -> Result<T> {
 /// Replace this machine's API key when it has less than this left.
 const KEY_MARGIN_DAYS: i64 = 30;
 
-const RETIRED_SIGN_IN: &str = "Lumo Code now signs in to Proton as an app for your platform, so \
+const RETIRED_SIGN_IN: &str = "Owl now signs in to Proton as an app for your platform, so \
                                your saved sign-in no longer works. Sign in again with `owl login`.";
 
 pub(crate) fn open_browser(url: &str) -> bool {
@@ -566,8 +566,8 @@ async fn keys_delete_inner(which: &str) -> Result<Vec<String>> {
         account.api_key = None;
         store::save(&home(), &account)?;
         out.push(
-            "That was this machine's key, so a lumo that's running with it can't reach Lumo any \
-             more; lumo makes a new one next time it starts."
+            "That was this machine's key, so an Owl that's running with it can't reach Lumo any \
+             more; Owl makes a new one next time it starts."
                 .into(),
         );
     }

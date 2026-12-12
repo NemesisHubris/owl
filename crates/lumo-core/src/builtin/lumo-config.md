@@ -1,6 +1,6 @@
 ---
 name: lumo-config
-description: Set up Lumo Code itself - preferred models, providers, mouse selection, config.json, plugins, hooks, MCP servers, extension tools and hunts
+description: Set up Owl itself - preferred models, providers, mouse selection, config.json, plugins, hooks, MCP servers, extension tools and hunts
 ---
 
 # Setting up Lumo Code

@@ -246,7 +246,7 @@ fn vet_with(
         };
         let known = r.findings.iter().any(|f| w.contains(&f.message));
         let fix = if w.contains("environment variable") {
-            "set it in the shell Lumo starts from, or turn the server off in /mcp"
+            "set it in the shell Owl starts from, or turn the server off in /mcp"
         } else if w.contains("lumo trust") {
             "review the file, then run `owl trust`"
         } else {
@@ -300,7 +300,7 @@ fn config(r: &mut Report, home: &Path, root: &Path) {
                     Level::Problem,
                     Area::Config,
                     format!("{} isn't valid JSON: {e}", path.display()),
-                    "fix the syntax; until then Lumo ignores the file or won't start",
+                    "fix the syntax; until then Owl ignores the file or won't start",
                     &path,
                 );
                 continue;
@@ -332,7 +332,7 @@ fn config(r: &mut Report, home: &Path, root: &Path) {
                 )
             } else {
                 (
-                    format!("{} has `{key}`, which Lumo doesn't read", path.display()),
+                    format!("{} has `{key}`, which Owl doesn't read", path.display()),
                     "check the spelling against the lumo-config skill, or remove it",
                 )
             };
@@ -642,7 +642,7 @@ fn installed(command: &str) -> bool {
 
 /// The report as Markdown, for the agent `/vet fix` hands it to.
 pub fn markdown(r: &Report) -> String {
-    let mut s = String::from("# Lumo Code setup check\n\n");
+    let mut s = String::from("# Owl setup check\n\n");
     for (area, line) in &r.checked {
         s.push_str(&format!("- {}: {line}\n", area.title()));
     }
@@ -669,7 +669,7 @@ pub fn markdown(r: &Report) -> String {
 /// What the agent is asked to do with a report under `/vet fix`.
 pub fn fix_prompt(r: &Report) -> String {
     format!(
-        "Below is a check of this Lumo Code setup. Fix what it found.\n\n\
+        "Below is a check of this Owl setup. Fix what it found.\n\n\
          - Problems and warnings: read the file first, then make the smallest change that fixes \
            it. Keep every other setting in a config file as it is.\n\
          - Tidy items that remove something (unused or hidden skills, empty folders): don't \
@@ -826,7 +826,7 @@ mod tests {
         let m = messages(&r);
         assert!(
             m.iter()
-                .any(|m| m.contains("has `theem`, which Lumo doesn't read")),
+                .any(|m| m.contains("has `theem`, which Owl doesn't read")),
             "{m:?}"
         );
         assert!(

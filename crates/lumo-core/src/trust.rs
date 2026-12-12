@@ -83,7 +83,7 @@ pub fn is_trusted_in(root: &Path, path: &Path) -> bool {
 pub fn untrusted_warning(root: &Path, path: &Path, off: &str) -> String {
     match refusal(root, path) {
         Some(why) => format!(
-            "{} {why}, which Lumo never trusts, so {off}: make it a regular file in this \
+            "{} {why}, which Owl never trusts, so {off}: make it a regular file in this \
              project, review it, then run `owl trust`",
             path.display()
         ),
@@ -97,7 +97,7 @@ pub fn untrusted_warning(root: &Path, path: &Path, off: &str) -> String {
 pub fn trust(path: &Path) -> std::io::Result<()> {
     if let Some(why) = unfit(path) {
         return Err(std::io::Error::other(format!(
-            "{} {why}, which Lumo never trusts",
+            "{} {why}, which Owl never trusts",
             path.display()
         )));
     }

@@ -1494,7 +1494,7 @@ impl Search {
         let line = match &self.confirm {
             Some(Confirm::Finish) => Line::styled(
                 format!(
-                    "Send {} to Lumo? y send · n discard · esc keep searching",
+                    "Send {} to the model? y send · n discard · esc keep searching",
                     match self.notes.len() {
                         1 => "1 note".to_string(),
                         n => format!("{n} notes"),

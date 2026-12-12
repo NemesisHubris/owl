@@ -551,7 +551,7 @@ fn normal(s: &str) -> String {
 // ------------------------------------------------------------------------------ the lens
 
 pub const DISCOVER_PROMPT: &str = "\
-You are the discover step of a Lumo Code hunt. Besides watching for what broke, the hunt reads \
+You are the discover step of an Owl hunt. Besides watching for what broke, the hunt reads \
 what people ask for (feature requests, feedback, reviews, support questions) and what \
 competitors announce, to find what's worth building. You get the new items from one source. \
 Group each item into a theme, a need people have, or say it's noise.
@@ -1222,7 +1222,7 @@ impl State {
 // ------------------------------------------------------------------------------ briefs
 
 pub const BRIEF_PROMPT: &str = "\
-You are the brief writer of a Lumo Code hunt. The hunt groups what people ask for into themes, \
+You are the brief writer of an Owl hunt. The hunt groups what people ask for into themes, \
 and this theme has enough evidence for a person to decide whether to build it. Write the parts \
 of a short brief that need judgement; the hunt adds the evidence itself, with its links, so \
 don't repeat it.
@@ -1343,7 +1343,7 @@ pub fn parse_brief(reply: &str) -> Result<BriefParts, String> {
 /// every link in it is one a source returned.
 pub fn brief_markdown(t: &Theme, parts: &BriefParts, project: &str, now: u64) -> String {
     let mut out = format!(
-        "# {}\n\nA brief from Lumo Code's hunt in {project}, theme `{}`, written {} with {} \
+        "# {}\n\nA brief from Owl's hunt in {project}, theme `{}`, written {} with {} \
          signals from {}. A proposal for a person to bet on or drop: \
          `owl hunt theme {} bet` or `… drop`.\n\n",
         t.title,
