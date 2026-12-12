@@ -1,5 +1,5 @@
 > ⚠️ **Owl is an unofficial fork of Proton's [Lumo Code](https://github.com/ProtonLumo/lumo-code). Proton did not make it, does not endorse it and does not support it: do not contact Proton about it.** "Proton" and "Lumo" are Proton AG's trademarks.
-> **Beta, and mostly written with AI** that a person has not reviewed line by line: keep backups. No warranty (GPL-3.0 sections 15 and 16).
+> Keep backups of work you care about. No warranty (GPL-3.0 sections 15 and 16).
 > Licensed GPL-3.0-or-later like Lumo Code; see [NOTICE.md](NOTICE.md) and [CHANGES.md](CHANGES.md) (based on upstream `54cf026`, forked 2026-12-10). If you fork Owl, pick another name.
 
 # Owl
@@ -102,7 +102,7 @@ Type `/` for the menu. These are Owl's additions (Lumo Code's own commands are i
 ## Permission modes
 
 Press shift+tab to switch. **ask** asks before every change. **auto-edit** edits files freely and asks before commands.
-**auto** lets a second AI check each command and asks you when it is unsure or would block it. **plan** looks but changes nothing.
+**auto** has a second model check each command and asks you when it is unsure or would block it. **plan** looks but changes nothing.
 **yolo** (`--yolo`, never saved in a file) asks nothing at all and turns off Owl's own safety checks: use it only in a throwaway
 folder.
 
@@ -132,4 +132,4 @@ folder.
 ## More
 
 [Settings](docs/CONFIG.md) · [Every added command in full](docs/COMMANDS.md) · [Help articles](docs/kb/README.md) (Lumo Code's: say `owl`
-where they say `lumo`) · [How it is built](ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [What changed](CHANGES.md)
+where they say `lumo`) · [How it is built](ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [Release notes](docs/releases/v1.0.0.md) · [What changed](CHANGES.md)

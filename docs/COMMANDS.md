@@ -151,7 +151,6 @@ New provider presets: `gemini`, `deepseek`, `groq`.
 
 Said plainly, so nothing here surprises you:
 
-- No release, no installer yet (see Status).
 - The sandbox works on Linux (bubblewrap); the macOS one is untested. It does not cover the file tools; hooks, MCP servers, extensions and mods are covered only when added with `/sandbox also`. The per-host network list works on Linux only (the macOS sandbox is all or nothing).
 - The privacy guard finds patterns (emails, phones, cards, keys, birth dates after "born", street addresses, home-folder names). It finds names of people, places and companies only with the optional English-only model. It does not hide a secret with no known shape, or a name in another language.
 - Pasting copied files and ctrl+b are tested on Linux only.

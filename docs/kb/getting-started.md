@@ -1,21 +1,13 @@
 # Install Owl and run it for the first time
 
 Owl runs in your terminal. It is built for Linux (x86_64 and arm64), macOS (Apple silicon and
-Intel) and Windows (x64 and arm64), but **there is no release yet**: the installers in the
-repository (`install.sh`, `install.ps1`) are ready for the day there is one, and until then Owl
-is built from source. Owl can talk to Proton's Lumo (a Proton plan that includes the Lumo API,
+Intel) and Windows (x64 and arm64). Owl can talk to Proton's Lumo (a Proton plan that includes the Lumo API,
 with the official sign-in), or to your own API key for Claude, OpenAI, OpenRouter, Gemini,
 DeepSeek, Groq, xAI or Mistral, or a model on your computer (Ollama, LM Studio).
 
 ## Install
 
-### Build from source
-
-Build in a container, so the build scripts of the libraries never run on your computer. The
-exact command is in the top-level README under "Build and run". The result is one program,
-`owl`. Copy it somewhere on your PATH, for example `~/.local/bin`.
-
-### When there is a release
+### Install a release
 
 On macOS and Linux:
 
@@ -27,11 +19,17 @@ On Windows, in PowerShell: `irm https://raw.githubusercontent.com/NemesisHubris/
 
 The installer downloads the release for your computer, checks it against the checksum file next
 to it, and puts `owl` in `~/.local/bin` (`%LOCALAPPDATA%\Programs\owl` on Windows). Options,
-set before the command: `OWL_VERSION=0.7.0` for a particular release and `OWL_INSTALL_DIR` for
+set before the command: `OWL_VERSION=1.0.0` for a particular release and `OWL_INSTALL_DIR` for
 another folder. Owl does not update itself and never installs Proton's Lumo Code over itself.
 
 Install [Git for Windows](https://git-scm.com/download/win) too on Windows: Owl runs commands in
 Git Bash when it is there, and models write better bash than PowerShell.
+
+### Build from source
+
+Build in a container, so the build scripts of the libraries never run on your computer. The
+exact command is in [docs/BUILD.md](../BUILD.md). The result is one program,
+`owl`. Copy it somewhere on your PATH, for example `~/.local/bin`.
 
 ## First run
 

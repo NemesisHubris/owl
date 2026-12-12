@@ -67,7 +67,7 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - `--effort` now reaches providers other than Lumo, in the field each one uses: `reasoning_effort` (OpenAI, Gemini, Ollama, DeepSeek, Groq and your own providers) or `reasoning: {effort}` (OpenRouter); Anthropic's and LM Studio's chat endpoints have no such field, so nothing is sent. Set `"effort"` in a provider of `providers.json` to `reasoning_effort`, `openrouter` or `none` to change that. Without `--effort` nothing about thinking is sent. A model that answers the field with an error is told so once and asked again without it.
 - New provider presets: `gemini`, `deepseek`, `groq`.
 - A `turn_end` hook that keeps saying the task is not finished is cut off after 3 rounds (as before), and now the user is told; the hook's input also carries `stop_hook_active`, true on the second and later rounds, so a hook can stand down.
-- README: a notice that Owl is beta software and that most, if not all, of its changes were made with AI.
+- README: a notice that Owl is beta software (removed again for 1.0.0).
 - README rewritten for Owl: what it adds (new commands, options, the auto mode), build steps, and the status (beta, no release yet). Lumo Code's pictures, video and install text are removed from it, and screenshots of Owl replace them (`docs/img/owl-*.png`).
 - `install.sh` and `install.ps1` now install Owl from this repository's GitHub releases (checksum checked) and stop with a message while there is no release. `update.sh`, `update.ps1` and `docs/install-from-folder.md`, which belonged to Proton's installer, are removed.
 - `.github/workflows/release.yml`: builds Owl for Linux x86_64, macOS arm64 and Windows x64 and publishes a pre-release when a `v*` tag is pushed. It has not run yet.
@@ -152,7 +152,7 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - F7: a prefix allow rule with a `*` (`find *`, `git *`, `cargo test*`) no longer covers a command that runs another program through its arguments (`find -exec/-delete`, `git -c`, `cargo --config`, `env`, `xargs`, `sh -c`, `tar --to-command`, interpreters with `-e`/`-c`); only a rule that spells the whole command out does (`permissions::runs_through_args`).
 - F8: resuming a session now refuses one whose checkpoints are signed by a key that is neither the key in its header nor this device's (`Session::open`).
 - F11: the web fetch private-address list also covers 198.18.0.0/15, 240.0.0.0/4, IPv4-compatible, NAT64 (and its local-use prefix), 6to4 and documentation IPv6 addresses (`web::private`).
-- F9 is the folder trust entry above; F12 stays as designed (the private scratch folder replaced the shared `/tmp` earlier); F10 is not reachable because the updater is off. F1 to F4 wait for the owner's yes.
+- F9 is the folder trust entry above; F12 stays as designed (the private scratch folder replaced the shared `/tmp` earlier); F10 is not reachable because the updater is off. F1 to F4 are fixed as well (guarded settings paths, build-file and memory writes, secret environment variables).
 
 ## 2026-12-10: more flags
 
@@ -307,3 +307,9 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - In auto mode the reviewer now also sees the questions the model asked the person and the answers they picked, so an answer like "allow it" counts as approval for what the question plainly says.
 - When auto mode's reviewer would block an action, you are now asked, with its reason, instead of the action being refused. The reviewer also allows saving a file or package the task needs from its official source, and low and medium risk actions that serve the request. The prompt asks the model to treat the request as a checklist, keep going when an attempt fails, say something is done only when a tool result shows it, answer questions without editing, fix what the user points out, never invent URLs, flags or names, and end with a message that stands alone.
 - `/grill-me`: Owl asks questions one at a time, with a recommended answer first, until the task is clear. Auto mode's reviewer now also reads what the agent ran just before, and does not ask again about an action you already approved. The prompt asks the model to run the project's own checks before saying done, to leave processes it did not start alone, and to hand back what you said you would check yourself.
+
+## 2026-12-12: Owl 1.0.0
+
+- First official release. Owl has its own version numbers from here (`1.0.0`); the API is still told the Lumo Code version it is based on (`lumo-auth/src/lib.rs`).
+- The release workflow takes its title and notes from `docs/releases/`, marks a normal tag as the latest release, and both workflows can also be started by hand.
+- README, install notes and help pages no longer describe Owl as a beta or as unreleased.

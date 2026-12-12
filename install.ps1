@@ -2,9 +2,9 @@
 #
 #   irm https://raw.githubusercontent.com/NemesisHubris/owl/main/install.ps1 | iex
 #
-# It installs the newest release, a beta included. Not tested on Windows yet.
+# It installs the newest release. Not tested on Windows yet.
 #
-#   $env:OWL_VERSION       release to install, e.g. 0.6.2-beta.1 (default: the newest)
+#   $env:OWL_VERSION       release to install, e.g. 1.0.0 (default: the newest)
 #   $env:OWL_INSTALL_DIR   where to put owl.exe (default: %LOCALAPPDATA%\Programs\owl)
 
 $ErrorActionPreference = 'Stop'

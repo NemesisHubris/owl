@@ -86,7 +86,7 @@ Choose **Always Allow**. To avoid this altogether, add `"lumoDesktop": false` to
 
 **Owl keeps asking about a command**
 In ask, auto-edit and auto mode, some commands, such as `rm -rf` and `git push --force`, are always
-checked, and so is anything after the agent has read from the web. In auto mode a second AI
+checked, and so is anything after the agent has read from the web. In auto mode a second model
 decides first. Yolo mode never asks. See [Permission modes and approvals](permissions.md).
 
 **"no model “…”"**

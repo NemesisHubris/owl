@@ -47,9 +47,13 @@ pub fn client_id_retired(client_id: &str) -> bool {
     RETIRED_CLIENT_IDS.contains(&client_id) && client_id != self::client_id()
 }
 
-/// Version sent with the client ID in `x-pm-appversion`: this release of Lumo Code.
+/// The Lumo Code release this build is based on. Owl has its own version numbers, but the API is
+/// told this one.
+const UPSTREAM_VERSION: &str = "0.6.2";
+
+/// Version sent with the client ID in `x-pm-appversion`.
 pub fn app_version() -> String {
-    std::env::var("LUMO_APP_VERSION").unwrap_or_else(|_| env!("CARGO_PKG_VERSION").into())
+    std::env::var("LUMO_APP_VERSION").unwrap_or_else(|_| UPSTREAM_VERSION.into())
 }
 
 /// Root of the Proton API, as seen by the Lumo web app. `LUMO_API_URL` may pick another Proton

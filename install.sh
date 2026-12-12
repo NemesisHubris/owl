@@ -3,10 +3,10 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/NemesisHubris/owl/main/install.sh | sh
 #
-# It installs the newest release, a beta included.
+# It installs the newest release.
 #
 # Environment:
-#   OWL_VERSION       release to install, e.g. 0.6.2-beta.1 (default: the newest)
+#   OWL_VERSION       release to install, e.g. 1.0.0 (default: the newest)
 #   OWL_INSTALL_DIR   where to put `owl` (default: ~/.local/bin)
 #   OWL_DOWNLOAD_URL  folder holding the release files, instead of GitHub (for testing)
 #
