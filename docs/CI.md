@@ -26,7 +26,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Install Owl
-        run: curl -fsSL https://raw.githubusercontent.com/NemesisHubris/owl/main/install.sh | OWL_VERSION=1.0.0 OWL_INSTALL_DIR="$HOME/.local/bin" sh
+        run: curl -fsSL https://raw.githubusercontent.com/NemesisHubris/owl/main/install.sh | OWL_VERSION=0.6.2-beta.1 OWL_INSTALL_DIR="$HOME/.local/bin" sh
       - name: Review
         env:
           # Use the key of the provider you set up; see `owl --help`, section Environment.

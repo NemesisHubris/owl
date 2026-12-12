@@ -310,6 +310,6 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 
 ## 2026-12-12: Owl 1.0.0
 
-- First official release. Owl has its own version numbers from here (`1.0.0`); the API is still told the Lumo Code version it is based on (`lumo-auth/src/lib.rs`).
+- Version `1.0.0`, prepared as the first official release. Owl has its own version numbers from here; the API is still told the Lumo Code version it is based on (`lumo-auth/src/lib.rs`).
 - The release workflow takes its title and notes from `docs/releases/`, marks a normal tag as the latest release, and both workflows can also be started by hand.
 - README, install notes and help pages no longer describe Owl as a beta or as unreleased.

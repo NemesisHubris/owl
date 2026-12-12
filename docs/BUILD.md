@@ -3,7 +3,7 @@
 ## Windows
 
 In PowerShell: `irm https://raw.githubusercontent.com/NemesisHubris/owl/main/install.ps1 | iex`. To install a particular version
-instead of the newest, set `$env:OWL_VERSION = '1.0.0'` first (on Linux and macOS: `OWL_VERSION=1.0.0 sh install.sh`).
+instead of the newest, set `$env:OWL_VERSION = '0.6.2-beta.1'` first (on Linux and macOS: `OWL_VERSION=0.6.2-beta.1 sh install.sh`).
 Each release has a checksum beside each file on the [Releases page](https://github.com/NemesisHubris/owl/releases).
 
 ## Build it yourself

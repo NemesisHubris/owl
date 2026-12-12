@@ -19,7 +19,7 @@ On Windows, in PowerShell: `irm https://raw.githubusercontent.com/NemesisHubris/
 
 The installer downloads the release for your computer, checks it against the checksum file next
 to it, and puts `owl` in `~/.local/bin` (`%LOCALAPPDATA%\Programs\owl` on Windows). Options,
-set before the command: `OWL_VERSION=1.0.0` for a particular release and `OWL_INSTALL_DIR` for
+set before the command: `OWL_VERSION=0.6.2-beta.1` for a particular release and `OWL_INSTALL_DIR` for
 another folder. Owl does not update itself and never installs Proton's Lumo Code over itself.
 
 Install [Git for Windows](https://git-scm.com/download/win) too on Windows: Owl runs commands in
