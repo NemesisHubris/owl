@@ -485,6 +485,7 @@ const REPORTS: &[&str] = &[
     "/info",
 ];
 const INIT_PROMPT_START: &str = "Look through this project and write an AGENTS.md";
+const GRILL_PROMPT_START: &str = "Interview me about this task until";
 const RECAP_PROMPT_START: &str = "Recap this session in a few short lines";
 
 /// The part of the screen that's redrawn.
@@ -4339,6 +4340,8 @@ impl App {
     fn prompt_label(text: &str) -> Option<&'static str> {
         if text.starts_with("Below is a check of this Owl setup.") {
             Some("/vet fix: fix the problems the setup check found")
+        } else if text.starts_with(GRILL_PROMPT_START) {
+            Some("/grill-me: Owl asks questions until the task is clear")
         } else if text.starts_with(INIT_PROMPT_START) {
             Some("/init: write an AGENTS.md for this project")
         } else if text.starts_with("Review the pending changes in this project") {

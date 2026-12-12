@@ -95,6 +95,11 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
         "write an AGENTS.md for this project (notes Owl reads every time)",
     ),
     (
+        "/grill-me",
+        "[subject]",
+        "Owl asks you questions, one at a time, until the task is clear",
+    ),
+    (
         "/code-review",
         "[focus]",
         "look for bugs in your current changes (changes nothing)",

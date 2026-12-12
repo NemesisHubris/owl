@@ -381,6 +381,14 @@ impl App {
             "/copy" => self.copy_reply(arg),
             "/export" => self.export(arg),
             "/init" => self.submit_text(INIT_PROMPT.to_string(), false),
+            "/grill-me" => {
+                let text = if arg.is_empty() {
+                    GRILL_PROMPT.to_string()
+                } else {
+                    format!("{GRILL_PROMPT}\n\nThe subject: {arg}")
+                };
+                self.submit_text(text, false)
+            }
             "/goal" if arg.is_empty() => match &self.goal {
                 Some(g) => self.note(format!(
                     "goal: {} · {} of {} reviews used · /goal off drops it",
@@ -2436,6 +2444,13 @@ impl App {
         self.commit(Kind::Other, lines);
     }
 }
+
+const GRILL_PROMPT: &str = "Interview me about this task until we understand it the same way, \
+before you change anything. Go through the decisions one at a time, in the order they depend on each \
+other. For each one, ask a single question with user__ask, put your recommended answer first, and \
+wait for my answer. If the code, the docs or a quick search can answer a question, look there \
+instead of asking. When nothing is left open, write the agreed plan in a few lines and ask whether \
+to start.";
 
 const INIT_PROMPT: &str = "Look through this project and write an AGENTS.md at its root for \
 future sessions. First read the README, the build and package files, the CI configuration and any \

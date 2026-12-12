@@ -58,6 +58,7 @@ Type `/` for the menu. These are Owl's additions (Lumo Code's own commands are i
 | `/rewind` | Go back to before one of your messages, undoing the code, the chat, or both. |
 | `/plan [task]` | Plan first, read-only, then choose whether to start. |
 | `/goal <goal>` | Keep working until a check says the goal is met. |
+| `/grill-me [subject]` | Owl asks you questions, one at a time, until the task is clear. |
 | `/loop [5m] <prompt>` | Send a prompt again every so often. |
 | `/effort [level]` | How hard the model thinks. |
 | `/model add\|remove\|restore` | Add your own model names to the list, or hide ones you don't want. |

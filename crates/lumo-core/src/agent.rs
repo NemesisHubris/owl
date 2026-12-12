@@ -962,6 +962,26 @@ impl Agent {
         (self.mode == Mode::Auto).then(|| Arc::new(self.user_messages()))
     }
 
+    /// The last few calls the agent made, one line each, for the reviewer.
+    fn recent_actions(&self) -> Vec<String> {
+        let mut calls: Vec<String> = (self.messages.iter())
+            .filter_map(|m| match m {
+                ChatMessage::Assistant { tool_calls, .. } => Some(tool_calls),
+                _ => None,
+            })
+            .flatten()
+            .map(|c| {
+                format!(
+                    "{}: {}",
+                    c.name,
+                    c.arguments.split_whitespace().collect::<Vec<_>>().join(" ")
+                )
+            })
+            .collect();
+        let keep = calls.len().saturating_sub(6);
+        calls.split_off(keep)
+    }
+
     async fn review(
         &mut self,
         call_id: &str,
@@ -989,7 +1009,14 @@ impl Agent {
                 .auto_model
                 .clone()
                 .unwrap_or_else(|| self.model.clone()),
-            messages: auto_review::request(&users, tool, args, flag, &auto_review::marker()),
+            messages: auto_review::request(
+                &users,
+                &self.recent_actions(),
+                tool,
+                args,
+                flag,
+                &auto_review::marker(),
+            ),
             tools: Vec::new(),
             server_tools: Vec::new(),
             reasoning: false,
@@ -3037,6 +3064,13 @@ impl Agent {
                                 && let Some((key, fingerprint)) = &pin
                             {
                                 crate::pins::pin(key, fingerprint);
+                            }
+                            // The person approved this exact action: auto mode does not ask its
+                            // reviewer about it again until they write something new.
+                            if self.mode == Mode::Auto {
+                                let said = self.user_messages().len();
+                                self.auto_cache
+                                    .insert(format!("{}\n{}", view.name, args), said);
                             }
                             self.record("approval", json!({ "call_id": call.id, "decision": "approved", "by": "user", "always": always }));
                             break;
