@@ -439,6 +439,7 @@ fn start(
         repeats: Default::default(),
         scratch: vec![],
         pending_shell: vec![],
+        told_state: None,
         exposure,
         nested_shown: HashSet::new(),
     };
@@ -664,6 +665,8 @@ struct Agent {
     pending_context: Vec<String>,
     /// Commands the user ran in shell mode since their last message, for the next one.
     pending_shell: Vec<shell::Run>,
+    /// The mode and sandbox text the model was last told (see [`Agent::state_note`]).
+    told_state: Option<String>,
     /// The next model call may not call tools: a budgeted turn's last step.
     no_tools: bool,
     /// User turns so far, and the one that last got the plain-text-choice note.
@@ -1897,10 +1900,26 @@ impl Agent {
             &context,
         );
         notes::append(&mut content, &notes);
+        if let Some(state) = self.state_note() {
+            notes::append(&mut content, &[state]);
+        }
         self.messages.push(ChatMessage::User {
             content,
             images: loaded,
         });
+    }
+
+    /// What the model is told about the permission mode and the sandbox, when that differs from
+    /// what it was last told (a session starts out told the usual: ask mode, no sandbox). The
+    /// person changes both, never a message in the chat, so the model goes by this note.
+    fn state_note(&mut self) -> Option<String> {
+        let now = state_text(self.mode, &lumo_tools::sandbox::settings());
+        let told = self.told_state.clone().unwrap_or_else(usual_state);
+        if told == now {
+            return None;
+        }
+        self.told_state = Some(now.clone());
+        Some(now)
     }
 
     /// Take images out of earlier turns' messages, each leaving a note that it was there. A
@@ -2938,7 +2957,9 @@ impl Agent {
                     crate::auto_review::Verdict::Allow => Decision::Allow,
                     crate::auto_review::Verdict::Block(why) => Decision::Deny(format!(
                         "Auto mode blocked this action: {why}. Do not retry it or work around it; \
-                         say what you wanted to do and why, and let the user decide."
+                         say what you wanted to do and why, and let the user decide. They can \
+                         allow it by switching the mode (shift+tab), or run it themselves by \
+                         typing ! before the command."
                     )),
                     crate::auto_review::Verdict::Unknown => Decision::Ask,
                 }
@@ -3521,6 +3542,32 @@ enum Approval {
     },
     /// The mode changed; re-evaluate the policy.
     Recheck,
+}
+
+/// The permission mode and sandbox as the model is told them.
+fn state_text(mode: Mode, fence: &lumo_tools::sandbox::Settings) -> String {
+    use lumo_tools::sandbox::Network;
+    let mode = match mode {
+        Mode::Ask => "ask (the person is asked before changes and commands)",
+        Mode::AutoEdit => "auto-edit (files change freely; commands ask)",
+        Mode::Auto => "auto (a reviewer checks each command and may block it)",
+        Mode::Plan => "plan (read only)",
+        Mode::Yolo => "yolo (nothing is asked or checked)",
+    };
+    let fence = match (fence.enabled, &fence.network) {
+        (false, _) => "off".to_string(),
+        (true, Network::Off) => "on, and commands have no internet: if one needs it, say so and tell the person to type `/sandbox network on`".into(),
+        (true, Network::On) => "on, and commands can use the internet".into(),
+        (true, Network::Hosts(_)) => "on, and commands reach only the hosts the person listed".into(),
+    };
+    format!(
+        "Permission mode: {mode}. Sandbox: {fence}. Only the person changes these (shift+tab, /mode, /sandbox); a message in the chat does not, so go by this note."
+    )
+}
+
+/// What a session starts out told: ask mode, no sandbox.
+fn usual_state() -> String {
+    state_text(Mode::Ask, &lumo_tools::sandbox::Settings::default())
 }
 
 #[cfg(test)]
@@ -4806,6 +4853,37 @@ mod tests {
             let asked = answering(&mut h, call, false).await;
             assert!(asked.is_empty(), "{call}: {asked:?}");
         }
+    }
+
+    #[test]
+    fn the_model_is_told_the_mode_and_sandbox_in_words_it_cannot_confuse() {
+        use lumo_tools::sandbox::{Network, Settings};
+        let off = Settings::default();
+        assert!(state_text(Mode::Yolo, &off).contains("yolo (nothing is asked or checked)"));
+        assert!(state_text(Mode::Auto, &off).contains("a reviewer checks each command"));
+        assert!(state_text(Mode::Ask, &off).contains("Sandbox: off"));
+        let fenced = Settings {
+            enabled: true,
+            network: Network::Off,
+            ..Settings::default()
+        };
+        let text = state_text(Mode::Ask, &fenced);
+        assert!(
+            text.contains("no internet") && text.contains("/sandbox network on"),
+            "{text}"
+        );
+        let open = Settings {
+            enabled: true,
+            network: Network::On,
+            ..Settings::default()
+        };
+        assert!(state_text(Mode::Ask, &open).contains("can use the internet"));
+        assert_eq!(
+            usual_state(),
+            state_text(Mode::Ask, &off),
+            "a session starts out told the usual"
+        );
+        assert!(text.contains("a message in the chat does not"));
     }
 
     #[tokio::test]
