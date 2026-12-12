@@ -920,8 +920,11 @@ impl Commands for UiCommands {
             "/whoami" => Box::pin(async { text(Ok(whoami_lines())) }),
             // Also not in the menu: `/privacy deny ...` edits the always-hidden words.
             "/privacy" => {
-                let arg = arg.to_string();
+                let (arg, root) = (arg.to_string(), self.root.clone());
                 Box::pin(async move {
+                    if arg.trim() == "download-model" {
+                        return text(crate::privacy::download_in_session(&root).await);
+                    }
                     let lines =
                         tokio::task::spawn_blocking(move || crate::privacy::deny_admin(&arg))
                             .await

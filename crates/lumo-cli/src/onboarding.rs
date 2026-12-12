@@ -17,7 +17,7 @@ pub const OWN_KEY_HINT: &str = "Or use Lumo Code with your own API key for Claud
                                 OpenRouter or a local model: run `lumo setup`.";
 
 /// The provider name that stands for "no model chosen yet": setup carries on with its other
-/// questions, and Owl starts without a model until `owl login` or `owl setup` picks one.
+/// questions, and Owl starts without a model until `/login` or `/setup` picks one.
 pub const NO_MODEL: &str = "none";
 
 fn no_model() -> Picked {
@@ -48,8 +48,6 @@ struct Offer {
     label: &'static str,
     /// Under the label in the menu.
     detail: &'static str,
-    /// Who sees the requests, for the privacy note.
-    who: &'static str,
     /// Where to make a key; `None` for a model on this machine, which needs none.
     keys_at: Option<&'static str>,
     /// Suggested when the provider's models can't be listed.
@@ -61,7 +59,6 @@ const OFFERS: &[Offer] = &[
         name: "anthropic",
         label: "Claude (Anthropic)",
         detail: "Claude models, with an Anthropic API key.",
-        who: "Anthropic",
         keys_at: Some("https://console.anthropic.com/settings/keys"),
         model: "claude-sonnet-4-5",
     },
@@ -69,7 +66,6 @@ const OFFERS: &[Offer] = &[
         name: "openai",
         label: "OpenAI",
         detail: "GPT models, with an OpenAI API key.",
-        who: "OpenAI",
         keys_at: Some("https://platform.openai.com/api-keys"),
         model: "gpt-5",
     },
@@ -77,7 +73,6 @@ const OFFERS: &[Offer] = &[
         name: "openrouter",
         label: "OpenRouter",
         detail: "Many providers' models with one key.",
-        who: "OpenRouter and the provider behind the model",
         keys_at: Some("https://openrouter.ai/settings/keys"),
         model: "anthropic/claude-sonnet-4.5",
     },
@@ -85,7 +80,6 @@ const OFFERS: &[Offer] = &[
         name: "ollama",
         label: "Ollama",
         detail: "A model running on this computer. No key, and nothing leaves it.",
-        who: "",
         keys_at: None,
         model: "qwen3",
     },
@@ -93,7 +87,6 @@ const OFFERS: &[Offer] = &[
         name: "lmstudio",
         label: "LM Studio",
         detail: "A model running on this computer. No key, and nothing leaves it.",
-        who: "",
         keys_at: None,
         model: "",
     },
@@ -116,7 +109,7 @@ pub fn can_offer(cli: &Cli) -> bool {
 
 /// Whether to start this run with the choice: it could ask, and nobody is signed in.
 pub async fn first_run(cli: &Cli) -> bool {
-    can_offer(cli) && account::signed_in().await.is_none()
+    can_offer(cli) && !onboarded() && account::signed_in().await.is_none()
 }
 
 /// The key `lumo setup` saved for `provider`.
@@ -145,197 +138,49 @@ pub async fn choose(home: &Path, full_screen: bool, notice: Option<&str>) -> Res
              providers`)."
         );
     }
-    if full_screen {
+    let picked = if full_screen {
         let mut ui = Screen(Welcome::new());
         if let Some(n) = notice {
             ui.notice(n);
         }
         let picked = setup(home, &mut ui).await;
-        if let Ok(p) = &picked {
-            extras(home, &mut ui, p).await?;
-        }
         drop(ui);
         if let Ok(p) = &picked {
             eprintln!("{}", done_message(p));
         }
-        picked
+        picked?
     } else {
         if let Some(n) = notice {
             eprintln!("{}\n", fill(n));
         }
         let picked = setup(home, &mut Lines).await?;
-        extras(home, &mut Lines, &picked).await?;
         eprintln!("\n{}\n", fill(&done_message(&picked)));
-        Ok(picked)
-    }
+        picked
+    };
+    // Whatever was chosen, even Skip: this introduction is shown once.
+    mark_onboarded(home);
+    Ok(picked)
 }
 
-/// The rest of setting up, after a provider is chosen: which models the helpers use, and bringing
-/// the setup of another coding agent along. Each can be changed later in `/config` and `/import`.
-async fn extras(home: &Path, ui: &mut impl Ui, picked: &Picked) -> Result<()> {
-    helper_models(home, ui, picked)?;
-    safety(home, ui)?;
-    import_setup(home, ui)?;
-    names_model_step(ui).await
-}
-
-/// The last question of setup, for whichever way the model was chosen (or skipped): the names
-/// model, when privacy mode is on and nothing has asked about it yet. Setup never leaves the
-/// question to a prompt in the terminal after it.
-async fn names_model_step(ui: &mut impl Ui) -> Result<()> {
-    use crate::privacy::{ModelAnswer, already_asked, remember_model_answer};
-    if already_asked() {
-        return Ok(());
-    }
-    let root = std::env::current_dir().unwrap_or_default();
-    let on = crate::privacy::config(&root)
+/// Whether the introduction has been shown (`"onboarded"` in `config.json`).
+pub fn onboarded() -> bool {
+    std::fs::read(lumo_core::lumo_home().join("config.json"))
         .ok()
-        .and_then(|c| c.enabled)
-        .unwrap_or(false);
-    match crate::privacy::model_to_offer(&root) {
-        Some(mb) if on => offer_names_model(ui, mb).await,
-        _ => remember_model_answer(&ModelAnswer::NotNow),
-    }
+        .and_then(|raw| serde_json::from_slice::<serde_json::Value>(&raw).ok())
+        .and_then(|c| c.get("onboarded")?.as_bool())
+        .unwrap_or(false)
 }
 
-/// How much Owl may do without asking, and whether commands it starts run in the sandbox.
-fn safety(home: &Path, ui: &mut impl Ui) -> Result<()> {
-    let options = [
-        (
-            "Ask before changes (recommended)",
-            "Owl asks before it edits a file or runs a command. Reading is free.",
-        ),
-        (
-            "Edit files freely, ask before commands",
-            "Faster for everyday work; commands still need your yes.",
-        ),
-        (
-            "Auto: a second check decides commands",
-            "Edits files freely. Each command is first judged by a second model call, and Owl \
-             asks you only when unsure.",
-        ),
-        (
-            "Read only",
-            "Owl may look and plan, and changes nothing until you switch mode.",
-        ),
-    ];
-    let text = "You can change this any time with shift+tab, or in /config.";
-    let skip = "Leave it as it is (Owl asks before changes).";
-    if let Some(at) = choose_or_skip(ui, "How careful should Owl be?", text, &options, 0, skip)? {
-        let mode = ["ask", "auto-edit", "auto", "plan"][at];
-        lumo_tools::config::edit(home, |c| {
-            if mode == "ask" {
-                c.remove("mode");
-            } else {
-                c.insert("mode".into(), mode.into());
-            }
-        })
-        .map_err(anyhow::Error::msg)?;
-    }
-    if let Ok(how) = lumo_tools::sandbox::available() {
-        let options = [
-            (
-                "Skip",
-                "Commands run as you, with your permission prompts as the only guard.",
-            ),
-            (
-                "Turn the sandbox on",
-                "Commands Owl starts can only write inside the project and have no network. /sandbox or /config turns it off.",
-            ),
-        ];
-        let text = format!("This computer can sandbox commands ({how}).");
-        if ui.choose("Run commands in a sandbox?", &text, &options, 0)? == 1 {
-            lumo_tools::sandbox::set(Some(true), None).map_err(anyhow::Error::msg)?;
-        }
-    }
-    Ok(())
-}
-
-/// The model for subagents and for the auto-mode reviewer. With Lumo, its small model does both;
-/// with another provider the user may name a cheaper one.
-fn helper_models(home: &Path, ui: &mut impl Ui, picked: &Picked) -> Result<()> {
-    let set = |model: &str| -> Result<()> {
-        lumo_tools::config::edit(home, |c| {
-            for key in ["subagent_model", "auto_model"] {
-                c.entry(key).or_insert_with(|| model.into());
-            }
-        })
-        .map_err(anyhow::Error::msg)
-    };
-    if picked.provider == "lumo" {
-        return set("lumo-lite");
-    }
-    let Some(main) = &picked.model else {
-        return Ok(());
-    };
-    let options = [
-        (
-            "Same as the main model",
-            "Simple. Helpers cost as much as your own questions.",
-        ),
-        (
-            "Choose a cheaper model for them",
-            "Helpers only search and read, and the auto-mode reviewer checks actions: a smaller model is usually enough.",
-        ),
-    ];
-    let text = "Owl starts helper agents to search and read for you, and in auto mode a second \
-                model checks each action. They can use a smaller, cheaper model than the one \
-                you talk to. /config changes this later.";
-    let title = "Which model should the helpers use?";
-    let skip = "Leave it as it is.";
-    if choose_or_skip(ui, title, text, &options, 0, skip)? == Some(1) {
-        let model = ui.ask(
-            "Helper model",
-            "The name of a model your provider offers.",
-            "Model",
-            false,
-            main,
-        )?;
-        let model = model.trim();
-        if !model.is_empty() {
-            set(model)?;
-        }
-    }
-    Ok(())
-}
-
-/// Offer to copy skills, commands, instructions and MCP servers from Claude Code or Codex, when
-/// they are installed and have something Owl does not.
-fn import_setup(home: &Path, ui: &mut impl Ui) -> Result<()> {
-    use lumo_core::import::{Source, apply, plan};
-    let Some(user) = std::env::var_os("HOME").map(std::path::PathBuf::from) else {
-        return Ok(());
-    };
-    for source in [Source::Claude, Source::Codex] {
-        let found = plan(source, &user, home);
-        let n = found.new_items();
-        if n == 0 {
-            continue;
-        }
-        let yes = format!("Yes, copy {n} item{}", if n == 1 { "" } else { "s" });
-        let options = [
-            (
-                yes.as_str(),
-                "Copies, never moves. Nothing of yours is changed or removed.",
-            ),
-            ("Skip", "`/import` does it later."),
-        ];
-        let title = format!("Bring your {} setup?", source.name());
-        let text = format!(
-            "{} is installed here. Owl can copy its skills, commands, instructions and MCP servers.",
-            source.name()
-        );
-        if ui.choose(&title, &text, &options, 0)? == 0 {
-            apply(&found, home);
-        }
-    }
-    Ok(())
+fn mark_onboarded(home: &Path) {
+    let _ = lumo_tools::config::edit(home, |c| {
+        c.insert("onboarded".into(), true.into());
+    });
 }
 
 fn done_message(picked: &Picked) -> String {
     if picked.provider == NO_MODEL {
-        return "No model is set up yet. Close Owl and run `owl login` to sign in to Lumo, or `owl setup` to \
-                choose another provider. Setup asks again on the next start until you do."
+        return "Setup skipped. In Owl, /login signs in to Lumo and /setup uses your own key. \
+                The safety mode, sandbox and privacy are in /config."
             .into();
     }
     let label = OFFERS
@@ -344,10 +189,12 @@ fn done_message(picked: &Picked) -> String {
         .map_or("Lumo", |o| o.label);
     match &picked.model {
         Some(model) => format!(
-            "Lumo Code will use {model} through {label}. `/model` changes the model, and `lumo \
-             setup` switches provider."
+            "Owl will use {model} through {label}. /model changes the model, /setup switches \
+             provider, and /config has the safety mode, sandbox and privacy."
         ),
-        None => "Lumo Code will use Lumo. `lumo setup` switches provider.".into(),
+        None => "Owl will use Lumo. /setup switches provider, and /config has the safety mode, \
+                 sandbox and privacy."
+            .into(),
     }
 }
 
@@ -374,8 +221,6 @@ trait Ui {
     fn notice(&mut self, text: &str);
     async fn models(&mut self, provider: &str, key: Option<String>) -> Result<Vec<String>>;
     async fn sign_in(&mut self) -> Result<SignedIn>;
-    /// Privacy mode's name-finding model.
-    async fn download_model(&mut self) -> Result<()>;
 }
 
 /// How signing in to Proton went.
@@ -399,7 +244,7 @@ async fn setup(home: &Path, ui: &mut impl Ui) -> Result<Picked> {
         ),
     ];
     let how = "How should Lumo Code reach a model?";
-    let skip = "Choose later with `owl login` or `owl setup`.";
+    let skip = "Choose later: /login or /setup inside Owl.";
     match choose_or_skip(ui, "Welcome to Lumo Code", how, &options, 0, skip)? {
         Some(0) => proton(home, ui).await,
         Some(_) => own_key(home, ui).await,
@@ -439,7 +284,7 @@ fn lumo() -> Picked {
 
 async fn own_key(home: &Path, ui: &mut impl Ui) -> Result<Picked> {
     let options: Vec<_> = OFFERS.iter().map(|o| (o.label, o.detail)).collect();
-    let skip = "Choose later with `owl login` or `owl setup`.";
+    let skip = "Choose later: /login or /setup inside Owl.";
     let Some(at) = choose_or_skip(ui, "Which provider?", "", &options, 0, skip)? else {
         return Ok(no_model());
     };
@@ -511,99 +356,10 @@ async fn own_key(home: &Path, ui: &mut impl Ui) -> Result<Picked> {
     }
     preferences::save_provider(home, offer.name, Some(&model))?;
 
-    if offer.keys_at.is_some() {
-        let options = [
-            (
-                "Turn on privacy mode (recommended)",
-                "Mask personal data before requests leave this computer. `/privacy off` turns it \
-                 off.",
-            ),
-            (
-                "Leave it off",
-                "Send text as written. `/privacy on` turns it on later.",
-            ),
-        ];
-        let title = "Turn on privacy mode?";
-        let skip = "Leave privacy mode as it is for now. `/privacy on` turns it on later.";
-        let answer = choose_or_skip(ui, title, &privacy_note(offer.who), &options, 0, skip)?;
-        let root = std::env::current_dir().unwrap_or_default();
-        let on = match answer {
-            Some(at) => {
-                let on = at == 0;
-                crate::privacy::remember(on);
-                on
-            }
-            // Skip leaves the setting alone: the model is still worth offering if it is on.
-            None => crate::privacy::config(&root)
-                .ok()
-                .and_then(|c| c.enabled)
-                .unwrap_or(false),
-        };
-        match crate::privacy::model_to_offer(&root) {
-            Some(mb) if on => offer_names_model(ui, mb).await?,
-            // Setup asked about privacy; the session mustn't ask about the model on its own.
-            _ => crate::privacy::remember_model_answer(&crate::privacy::ModelAnswer::NotNow)?,
-        }
-    }
     Ok(Picked {
         provider: offer.name.into(),
         model: Some(model),
     })
-}
-
-/// Privacy mode's patterns can't tell that `Ada Lovelace` is a person; a model can. Asked here so
-/// the session doesn't stop to ask in the terminal after the welcome.
-async fn offer_names_model(ui: &mut impl Ui, mb: u64) -> Result<()> {
-    use crate::privacy::{ModelAnswer, remember_model_answer};
-    let download = format!("Download it ({mb} MB)");
-    let options = [
-        (
-            "Skip",
-            "The patterns still catch emails, numbers and keys. `lumo privacy download-model` \
-             adds the model later.",
-        ),
-        (
-            download.as_str(),
-            "It runs on this computer. Downloaded once, and checked against checksums built into \
-             Lumo Code.",
-        ),
-        ("Don't ask again", ""),
-    ];
-    let text = "Privacy mode's patterns catch emails, card numbers, keys and the like, but not \
-                names or places. A model that runs on this computer can.";
-    let answer = match ui.choose("Also mask names and places?", text, &options, 0)? {
-        0 => ModelAnswer::NotNow,
-        1 => match ui.download_model().await {
-            Ok(()) => ModelAnswer::Downloaded,
-            Err(e) => {
-                let options = [(
-                    "Continue without it",
-                    "`lumo privacy download-model` tries again.",
-                )];
-                ui.choose(
-                    "Couldn't download the model",
-                    &format!("{e:#}"),
-                    &options,
-                    0,
-                )?;
-                ModelAnswer::NotNow
-            }
-        },
-        _ => ModelAnswer::Never,
-    };
-    remember_model_answer(&answer)
-}
-
-fn privacy_note(who: &str) -> String {
-    format!(
-        "Requests go straight to {who}. They aren't encrypted to Lumo, and {who}'s terms decide \
-         what's kept, for how long, and whether it's used for training. Requests carry your \
-         messages and the code and files the agent reads.\n\n\
-         Privacy mode masks personal data on your computer before anything is sent: email \
-         addresses, phone numbers, card and bank numbers, IP addresses, and secrets such as API \
-         keys. Replies come back with the real values. It can't catch everything, so be careful \
-         what you share, and keep secrets out of what the agent reads."
-    )
 }
 
 /// A model from the provider's list: a menu, or typed by name for a long list.
@@ -758,14 +514,6 @@ impl Ui for Screen {
         self.0.pause();
         sign_in_here().await
     }
-
-    async fn download_model(&mut self) -> Result<()> {
-        let status = std::sync::Mutex::default();
-        let work = crate::privacy::download_quietly(&status);
-        self.0
-            .wait_with("Downloading the model…", &status, work)
-            .await?
-    }
 }
 
 /// Plain lines on stderr, for `--inline`.
@@ -899,10 +647,6 @@ impl Ui for Lines {
     async fn sign_in(&mut self) -> Result<SignedIn> {
         sign_in_here().await
     }
-
-    async fn download_model(&mut self) -> Result<()> {
-        crate::privacy::download_model_here().await
-    }
 }
 
 #[cfg(test)]
@@ -963,10 +707,6 @@ mod tests {
                 Some(why) => SignedIn::WithoutApi(why.into()),
             })
         }
-        async fn download_model(&mut self) -> Result<()> {
-            self.asked.push("download".into());
-            Ok(())
-        }
     }
 
     fn config(home: &Path, file: &str) -> serde_json::Value {
@@ -1012,8 +752,10 @@ mod tests {
             assert_eq!(saved["provider"], "anthropic");
             assert_eq!(saved["model"], "claude-sonnet-4-5");
             assert!(!saved.to_string().contains("sk-ant"));
-            assert_eq!(config(home, "privacy.json")["enabled"], true);
-            assert!(ui.asked.iter().any(|a| a.contains("privacy mode")));
+            assert!(
+                !ui.asked.iter().any(|a| a.contains("privacy")),
+                "setup is only about how to reach a model"
+            );
         });
     }
 
@@ -1028,60 +770,10 @@ mod tests {
             // Skipping the provider list does the same.
             let mut ui = Script::new(&["2", "6"]);
             assert_eq!(block(setup(home, &mut ui)).unwrap().provider, NO_MODEL);
-            // Own key: skip the model menu (3 models listed: skip is 3) and the privacy question.
-            let mut ui = Script::new(&["2", "1", "sk-ant-secret", "3", "3"]);
+            // Own key: skip the model menu (3 models listed: skip is 3).
+            let mut ui = Script::new(&["2", "1", "sk-ant-secret", "3"]);
             let picked = block(setup(home, &mut ui)).unwrap();
             assert_eq!(picked.model.as_deref(), Some("claude-sonnet-4-5"));
-            assert!(
-                !home.join("privacy.json").exists(),
-                "skipping the privacy question leaves the setting alone"
-            );
-            // Skipping the safety questions keeps the defaults.
-            let mut ui = Script::new(&["5", "1"]);
-            safety(home, &mut ui).unwrap();
-            assert!(config(home, "config.json").get("mode").is_none());
-        });
-    }
-
-    #[test]
-    fn the_names_model_is_offered_with_privacy_mode_and_not_asked_again() {
-        with_home(|home| {
-            let mut ui = Script::new(&["2", "1", "sk-ant-secret", "", "", "2"]);
-            block(setup(home, &mut ui)).unwrap();
-            assert!(ui.asked.iter().any(|a| a == "download"));
-            assert_eq!(config(home, "privacy.json")["ml"], serde_json::json!({}));
-
-            let mut ui = Script::new(&["2", "1", "sk-ant-secret", "", ""]);
-            block(setup(home, &mut ui)).unwrap();
-            assert!(
-                !ui.asked.iter().any(|a| a.contains("names and places")),
-                "once the model is set up, it isn't offered"
-            );
-        });
-    }
-
-    #[test]
-    fn skipping_the_privacy_question_still_offers_the_names_model_when_privacy_is_on() {
-        with_home(|home| {
-            std::fs::write(home.join("privacy.json"), r#"{"enabled": true}"#).unwrap();
-            let mut ui = Script::new(&["2", "1", "sk-ant-secret", "", "3", "1"]);
-            block(setup(home, &mut ui)).unwrap();
-            assert!(
-                ui.asked.iter().any(|a| a.contains("names and places")),
-                "asked: {:?}",
-                ui.asked
-            );
-            assert!(!ui.asked.iter().any(|a| a == "download"));
-        });
-    }
-
-    #[test]
-    fn declining_privacy_mode_is_remembered() {
-        with_home(|home| {
-            let mut ui = Script::new(&["2", "1", "sk-ant-secret", "1", "2"]);
-            let picked = block(setup(home, &mut ui)).unwrap();
-            assert_eq!(picked.model.as_deref(), Some("claude-opus-4-5"));
-            assert_eq!(config(home, "privacy.json")["enabled"], false);
         });
     }
 
@@ -1206,56 +898,5 @@ mod tests {
         assert_eq!(number("2", 2, 0), Some(1));
         assert_eq!(number("3", 2, 0), None);
         assert_eq!(number("zero", 2, 0), None);
-    }
-
-    #[test]
-    fn lumo_sets_its_small_model_for_helpers_without_overriding_a_choice() {
-        with_home(|home| {
-            let mut ui = Script::new(&[]);
-            helper_models(home, &mut ui, &lumo()).unwrap();
-            let saved = config(home, "config.json");
-            assert_eq!(saved["subagent_model"], "lumo-lite");
-            assert_eq!(saved["auto_model"], "lumo-lite");
-            lumo_tools::config::edit(home, |c| {
-                c.insert("subagent_model".into(), "lumo-max".into());
-            })
-            .unwrap();
-            helper_models(home, &mut ui, &lumo()).unwrap();
-            assert_eq!(config(home, "config.json")["subagent_model"], "lumo-max");
-            assert!(ui.asked.is_empty(), "no question for Lumo");
-        });
-    }
-
-    #[test]
-    fn another_provider_may_name_a_cheaper_helper_model() {
-        with_home(|home| {
-            let picked = Picked {
-                provider: "anthropic".into(),
-                model: Some("claude-sonnet-4-5".into()),
-            };
-            let mut same = Script::new(&["1"]);
-            helper_models(home, &mut same, &picked).unwrap();
-            assert!(!home.join("config.json").exists());
-            let mut cheaper = Script::new(&["2", "claude-haiku-4-5"]);
-            helper_models(home, &mut cheaper, &picked).unwrap();
-            let saved = config(home, "config.json");
-            assert_eq!(saved["subagent_model"], "claude-haiku-4-5");
-            assert_eq!(saved["auto_model"], "claude-haiku-4-5");
-        });
-    }
-
-    #[test]
-    fn the_careful_choice_is_saved_and_ask_leaves_the_default() {
-        with_home(|home| {
-            let mut ui = Script::new(&["2", "1"]);
-            safety(home, &mut ui).unwrap();
-            assert_eq!(config(home, "config.json")["mode"], "auto-edit");
-            let mut ui = Script::new(&["3", "1"]);
-            safety(home, &mut ui).unwrap();
-            assert_eq!(config(home, "config.json")["mode"], "auto");
-            let mut ui = Script::new(&["1", "1"]);
-            safety(home, &mut ui).unwrap();
-            assert!(config(home, "config.json").get("mode").is_none());
-        });
     }
 }

@@ -2751,3 +2751,31 @@ fn the_agent_bar_shows_each_agent_until_it_has_been_done_a_while_and_a_click_ope
     }
     assert!(at(&mut t).contains("+2 more"), "{}", at(&mut t));
 }
+
+#[test]
+fn a_command_that_takes_text_says_what_to_type_and_some_list_their_words() {
+    let mut t = Term::new(100, 24);
+    t.typ("/btw ");
+    let screen = t.text();
+    assert!(screen.contains("<question>"), "{screen}");
+    t.key(KeyCode::Char('u'), KeyModifiers::CONTROL);
+    t.typ("/effort ");
+    let screen = t.text();
+    for level in ["no extra thinking", "minimal", "medium"] {
+        assert!(screen.contains(level), "{screen}");
+    }
+}
+
+#[test]
+fn the_working_line_has_a_blank_line_above_and_below() {
+    let mut t = Term::new(100, 20);
+    t.event(Event::AssistantStart);
+    let text = t.text();
+    let lines: Vec<&str> = text.lines().collect();
+    let at = lines
+        .iter()
+        .position(|l| l.contains(" · 0s") || l.contains(" · 1s"))
+        .unwrap_or_else(|| panic!("no working line:\n{text}"));
+    assert!(lines[at - 1].trim().is_empty(), "{text}");
+    assert!(lines[at + 1].trim().is_empty(), "{text}");
+}

@@ -15,6 +15,11 @@ const MAX_FILES: usize = 50_000;
 /// commands and prompt templates) the `LAST` ones.
 pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("/help", "", "keys and commands"),
+    (
+        "/setup",
+        "",
+        "choose how Owl reaches a model: sign in to Lumo or use your own key (Owl restarts)",
+    ),
     // This conversation.
     (
         "/model",
@@ -73,7 +78,7 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     (
         "/keybindings",
         "",
-        "the shortcuts, and the keys you added in keybindings.json",
+        "the shortcuts, and the keys you added in config.json",
     ),
     (
         "/permissions",

@@ -383,7 +383,13 @@ impl Picker {
         }
         // The "more" line sits right under the list; the rest is pinned to the bottom.
         out.push(Line::styled(more, theme::muted()));
-        while out.len() + (bottom - 2) < height {
+        // A page of text is as tall as its text, not the screen; a list keeps its height so the
+        // screen doesn't jump as the filter narrows it.
+        if self.text.is_none() {
+            while out.len() + (bottom - 2) < height {
+                out.push(Line::default());
+            }
+        } else {
             out.push(Line::default());
         }
         if !self.note.is_empty() {

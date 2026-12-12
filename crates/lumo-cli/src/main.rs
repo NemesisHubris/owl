@@ -949,8 +949,7 @@ impl Provider for NoModel {
     fn stream(&self, _request: lumo_llm::ChatRequest) -> lumo_llm::EventRx {
         let (tx, rx) = tokio::sync::mpsc::channel(1);
         let _ = tx.try_send(Err(lumo_llm::LlmError::Config(
-            "no model is set up yet. Close Owl and run `owl login` to sign in to Lumo, or `owl setup` to \
-             choose another provider"
+            "no model is set up yet. Type /login to sign in to Lumo, or /setup to use your own key"
                 .into(),
         )));
         rx
@@ -1973,6 +1972,7 @@ fn apply_pick(cli: &mut Cli, picked: onboarding::Picked) {
 
 async fn run(mut cli: Cli, root: PathBuf) -> Result<()> {
     let home = lumo_core::lumo_home();
+    let full_screen = !cli.inline;
     // Before anything starts, so an update can restart into the new lumo.
     let update_notice = if cli.print.is_none()
         && cli.provider.as_deref() != Some("mock")
@@ -1987,6 +1987,9 @@ async fn run(mut cli: Cli, root: PathBuf) -> Result<()> {
     if first_run {
         let picked = onboarding::choose(&home, !cli.inline, None).await?;
         apply_pick(&mut cli, picked);
+    } else if onboarding::can_offer(&cli) && account::signed_in().await.is_none() {
+        // Introduced before and still no model: start anyway; /login and /setup are in the app.
+        cli.provider = Some(onboarding::NO_MODEL.into());
     }
     let account = match require_account(&cli).await {
         Err(e) if onboarding::can_offer(&cli) => {
@@ -2208,7 +2211,9 @@ async fn run(mut cli: Cli, root: PathBuf) -> Result<()> {
         Ok(lumo_tui::Exit::CtrlC) => "ctrl_c",
         Ok(lumo_tui::Exit::Hangup) => "hangup",
         Ok(lumo_tui::Exit::Stopped) => "stopped",
-        Ok(lumo_tui::Exit::Relaunch(_) | lumo_tui::Exit::Cd(_)) => "relaunch",
+        Ok(lumo_tui::Exit::Relaunch(_) | lumo_tui::Exit::Cd(_) | lumo_tui::Exit::Setup) => {
+            "relaunch"
+        }
         Err(_) => "error",
     };
     tally.end(&usage, exit);
@@ -2224,6 +2229,12 @@ async fn run(mut cli: Cli, root: PathBuf) -> Result<()> {
     usage.finish(telemetry::FLUSH).await;
     if let Ok(lumo_tui::Exit::Relaunch(id)) = &result {
         relaunch(id.clone(), false)?;
+    }
+    if let Ok(lumo_tui::Exit::Setup) = &result {
+        // Owl: `/setup` asks how to reach a model with the screen closed, then starts again.
+        finish_worktree().await;
+        onboarding::choose(&home, full_screen, None).await?;
+        relaunch(None, false)?;
     }
     if let Ok(lumo_tui::Exit::Cd(dir)) = &result {
         // Owl: `/cd` starts again in the new folder, without the flags tied to the old one.

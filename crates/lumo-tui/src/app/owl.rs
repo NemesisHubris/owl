@@ -327,6 +327,13 @@ impl App {
             "/resume-claude" => self.resume_command("/resume", &format!("claude {arg}")),
             "/resume-codex" => self.resume_command("/resume", &format!("codex {arg}")),
             "/new" => self.relaunch(None),
+            "/setup" => {
+                if self.running {
+                    self.error("a turn is running: press esc to stop it first");
+                } else {
+                    self.exit = Some(crate::Exit::Setup);
+                }
+            }
             "/edit-prompt" => self.request_edit(),
             "/loop" => self.loop_command(arg),
             "/history" => self.pick_history(),
@@ -530,7 +537,7 @@ impl App {
     /// file.
     fn keybindings_command(&mut self) {
         let mut rows: Vec<Line<'static>> = vec![Line::styled(
-            "Shortcuts · add keys in ~/.lumo/keybindings.json, e.g. {\"editor\": \"ctrl+e\"}",
+            "Shortcuts · add keys under \"keybindings\" in ~/.lumo/config.json, e.g. {\"editor\": \"ctrl+e\"}",
             theme::muted(),
         )];
         for (name, usual, what) in crate::keymap::ACTIONS {
@@ -1876,6 +1883,88 @@ impl App {
 
     /// `/effort [off | minimal | low | medium | high | xhigh | max]`: how hard the model
     /// thinks, from the next request on.
+    /// The words some more commands take, listed as you type after the command (Owl addition).
+    /// The one in force is marked, so the menu starts on it and a quick enter changes nothing.
+    pub(super) fn owl_arg_options(&self, cmd: &str) -> Option<Vec<(&'static str, String, bool)>> {
+        let list = |rows: &[(&'static str, &str, bool)]| {
+            Some(
+                rows.iter()
+                    .map(|(n, d, now)| (*n, d.to_string(), *now))
+                    .collect(),
+            )
+        };
+        match cmd {
+            "/sandbox" => {
+                let s = lumo_tools::sandbox::settings();
+                let net = matches!(s.network, lumo_tools::sandbox::Network::On);
+                list(&[
+                    ("on", "run the model's commands in the sandbox", s.enabled),
+                    (
+                        "off",
+                        "run them as you, with your permission prompts",
+                        !s.enabled,
+                    ),
+                    ("network on", "let sandboxed commands use the network", net),
+                    ("network off", "no network for sandboxed commands", !net),
+                ])
+            }
+            "/vim" => list(&[
+                ("on", "vim-style editing in the prompt", self.vim.on),
+                ("off", "normal editing", !self.vim.on),
+            ]),
+            "/effort" => {
+                let now = self.effort.as_deref().unwrap_or("");
+                list(&[
+                    ("off", "no extra thinking", now == "off"),
+                    ("minimal", "a little", now == "minimal"),
+                    ("low", "light thinking", now == "low"),
+                    ("medium", "balanced", now == "medium"),
+                    ("high", "think hard", now == "high"),
+                    ("xhigh", "think harder", now == "xhigh"),
+                    ("max", "as much as the model allows", now == "max"),
+                ])
+            }
+            "/music" => list(&[("list", "the tracks you can pick", false)]),
+            _ => None,
+        }
+    }
+
+    /// A command that takes something typed (a question, a folder, a name): show what, in the
+    /// menu slot, as soon as the command and a space are typed. The row holds the slot and takes
+    /// no keys, so enter still runs what was typed (Owl addition).
+    pub(super) fn usage_hint(
+        &self,
+        text: &str,
+        cmd: &str,
+        start: usize,
+        end: usize,
+    ) -> Option<Popup> {
+        if start != end {
+            return None;
+        }
+        let (args, help) = complete::COMMANDS
+            .iter()
+            .find(|(n, a, _)| *n == cmd && !a.is_empty())
+            .map(|(_, a, h)| ((*a).to_string(), (*h).to_string()))
+            .or_else(|| {
+                self.extra_commands()
+                    .iter()
+                    .find(|c| c.name == cmd && !c.args.is_empty())
+                    .map(|c| (c.args.to_string(), c.help.to_string()))
+            })?;
+        let item = complete::Item {
+            label: args,
+            detail: help,
+            insert: String::new(),
+        };
+        Some(Popup::new(
+            vec![item],
+            (start, end),
+            PopupKind::Command,
+            text,
+        ))
+    }
+
     pub(super) fn effort_command(&mut self, arg: &str) {
         const LEVELS: [&str; 7] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
         let level = arg.to_ascii_lowercase();

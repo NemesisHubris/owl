@@ -1,6 +1,6 @@
 //! `lumo privacy`: set up and try out the privacy guard.
 
-use std::io::{BufRead, IsTerminal, Read, Write};
+use std::io::{IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -56,14 +56,14 @@ pub fn config(root: &Path) -> Result<PrivacyConfig, String> {
 /// it starts on when `forced` (`--privacy`) or the saved choice says so. If the user's own
 /// `privacy.json` can't be loaded, `--privacy` stops with the error; otherwise the guard starts
 /// on with the default settings, since the broken file may be the one that switched it on.
-/// `interactive` when someone at a terminal can be offered the name-finding model.
+/// The names model is not offered here: `/privacy download-model` fetches it.
 pub async fn guard(
     provider: Arc<dyn Provider>,
     root: &Path,
     forced: bool,
-    interactive: bool,
+    _interactive: bool,
 ) -> Result<Arc<dyn Provider>> {
-    let (mut cfg, on, loaded) = match config(root) {
+    let (cfg, on, _loaded) = match config(root) {
         Ok(cfg) => {
             let on = forced || cfg.enabled.unwrap_or(false);
             (cfg, on, true)
@@ -84,12 +84,6 @@ pub async fn guard(
             (cfg, true, false)
         }
     };
-    if on && interactive && loaded {
-        // A failed download shouldn't stop the session: the patterns still work.
-        if let Err(e) = offer_model(&mut cfg).await {
-            eprintln!("warning: couldn't set up the model: {e:#}");
-        }
-    }
     Ok(Arc::new(
         lumo_llm::PrivacyProvider::new(provider, &cfg, on).on_change(remember),
     ))
@@ -207,49 +201,8 @@ async fn fetch_model(name: &str) -> Result<()> {
     Ok(())
 }
 
-/// What the model and its runtime add up to, in MB, if setup should offer them: the guard has
-/// no model set up, and nobody said not to ask.
-pub fn model_to_offer(root: &Path) -> Option<u64> {
-    let cfg = config(root).ok()?;
-    if !models::CAN_LOAD_RUNTIME || cfg.ml.is_some() || cfg.never_ask_about_model {
-        return None;
-    }
-    let spec = models::find(models::DEFAULT_MODEL)?;
-    let rt = models::runtime().map_or(0, |r| r.download_size);
-    Some((spec.files.iter().map(|f| f.size).sum::<u64>() + rt) / 1_000_000)
-}
-
-/// Setup asked about the model this run, so the session doesn't ask again.
-static ASKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// Whether setup already asked about the model this run.
-pub fn already_asked() -> bool {
-    ASKED.load(std::sync::atomic::Ordering::Relaxed)
-}
-
-/// What setup was told about the model.
-pub enum ModelAnswer {
-    NotNow,
-    Never,
-    /// Downloaded and turned on.
-    Downloaded,
-}
-
-pub fn remember_model_answer(answer: &ModelAnswer) -> Result<()> {
-    ASKED.store(true, std::sync::atomic::Ordering::Relaxed);
-    match answer {
-        ModelAnswer::NotNow => Ok(()),
-        ModelAnswer::Never => set_user_key("never_ask_about_model", serde_json::json!(true)),
-        ModelAnswer::Downloaded => set_user_key("ml", serde_json::json!({})),
-    }
-}
-
-/// Download the default model, showing how it's going in the terminal.
-pub async fn download_model_here() -> Result<()> {
-    fetch_model(models::DEFAULT_MODEL).await
-}
-
-/// Download the default model with `status` saying how it's going, for setup's spinner.
+/// Download the default model with `status` saying how it's going, with nothing printed (it runs
+/// inside the screen).
 pub async fn download_quietly(status: &std::sync::Mutex<String>) -> Result<()> {
     let set = |line: String| *status.lock().unwrap() = line;
     let show = |file: &str, got: u64, size: u64| {
@@ -261,6 +214,24 @@ pub async fn download_quietly(status: &std::sync::Mutex<String>) -> Result<()> {
     };
     download(models::DEFAULT_MODEL, &set, show).await?;
     Ok(())
+}
+
+/// `/privacy download-model` inside a session: fetch the model, switch it on unless an `ml`
+/// section is already there, and say what happened in lines for the screen.
+pub async fn download_in_session(root: &Path) -> Result<Vec<String>> {
+    let status = std::sync::Mutex::default();
+    download_quietly(&status).await?;
+    let mut lines = vec!["The names-and-places model is downloaded (English only).".to_string()];
+    if config(root).map(|c| c.ml.is_some()).unwrap_or(false) {
+        return Ok(lines);
+    }
+    set_user_key("ml", serde_json::json!({}))?;
+    lines.push(
+        "Sessions started from now on use it whenever privacy mode is on (/privacy on); this \
+         session keeps the patterns only."
+            .into(),
+    );
+    Ok(lines)
 }
 
 /// Fetch what's missing, saying what with `say` and how far each file got with `show`. Whether
@@ -432,120 +403,6 @@ pub fn deny_admin(arg: &str) -> Result<Vec<String>> {
         }
         _ => bail!("usage: /privacy deny list | add <word or phrase> | remove <word or phrase>"),
     }
-}
-
-/// When the guard is turned on without the name-finding model set up, offer it once: patterns
-/// can't tell that `Ada Lovelace` is a person. Only asks on a terminal, and never again if told.
-/// Updates `cfg` if the model was downloaded.
-pub async fn offer_model(cfg: &mut PrivacyConfig) -> Result<()> {
-    if !models::CAN_LOAD_RUNTIME
-        || cfg.ml.is_some()
-        || cfg.never_ask_about_model
-        || ASKED.load(std::sync::atomic::Ordering::Relaxed)
-        || !std::io::stdin().is_terminal()
-        || !std::io::stderr().is_terminal()
-    {
-        return Ok(());
-    }
-    let name = models::DEFAULT_MODEL;
-    let Some(spec) = models::find(name) else {
-        return Ok(());
-    };
-    let mut mb: u64 = spec.files.iter().map(|f| f.size).sum();
-    if let Some(rt) = models::runtime() {
-        mb += rt.download_size;
-    }
-    eprintln!(
-        "Privacy guard: patterns catch emails, cards, keys and the like, but not names or places.\n\
-         A model that runs on this computer can ({} MB, downloaded once; later updates of lumo \
-         don't fetch it again).",
-        mb / 1_000_000
-    );
-    let answer = choose(
-        "Download it now?",
-        &[
-            ("yes", "download it and mask names and places"),
-            ("not now", "ask again next time"),
-            ("never", "don't ask again"),
-        ],
-    )?;
-    match answer {
-        "yes" => {
-            fetch_model(name).await?;
-            set_user_key("ml", serde_json::json!({}))?;
-            cfg.ml = Some(Default::default());
-        }
-        "never" => {
-            set_user_key("never_ask_about_model", serde_json::json!(true))?;
-            eprintln!("Won't ask again. `lumo privacy download-model` sets it up any time.");
-        }
-        _ => {}
-    }
-    Ok(())
-}
-
-/// A question with a few answers, picked with the arrow keys (or the first letter) and enter.
-/// Owl addition: Lumo Code asked for typed words here. Falls back to a typed answer if the
-/// terminal can't be switched to raw mode. Esc or ctrl-c means the last-but-one answer, "not now".
-fn choose<'a>(question: &str, options: &[(&'a str, &str)]) -> Result<&'a str> {
-    use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
-    use crossterm::{cursor, execute, terminal};
-    let mut at = 0usize;
-    let draw = |at: usize, first: bool| {
-        let mut err = std::io::stderr();
-        if !first {
-            let _ = execute!(err, cursor::MoveUp(options.len() as u16 + 1));
-        }
-        let _ = execute!(err, terminal::Clear(terminal::ClearType::FromCursorDown));
-        eprint!("{question}  (↑↓ choose · enter confirm)\r\n");
-        for (n, (name, what)) in options.iter().enumerate() {
-            let mark = if n == at { "❯" } else { " " };
-            eprint!("  {mark} {name:<8} {what}\r\n");
-        }
-        let _ = err.flush();
-    };
-    if terminal::enable_raw_mode().is_err() {
-        eprint!(
-            "{question} [{}]: ",
-            options.iter().map(|o| o.0).collect::<Vec<_>>().join("/")
-        );
-        let _ = std::io::stderr().flush();
-        let mut line = String::new();
-        std::io::stdin().lock().read_line(&mut line)?;
-        let line = line.trim().to_lowercase();
-        return Ok(options
-            .iter()
-            .find(|o| o.0 == line || (line.len() == 1 && o.0.starts_with(&line)))
-            .map_or(options[1].0, |o| o.0));
-    }
-    draw(at, true);
-    let picked = loop {
-        let Ok(Event::Key(k)) = event::read() else {
-            continue;
-        };
-        if k.kind == KeyEventKind::Release {
-            continue;
-        }
-        match k.code {
-            KeyCode::Up | KeyCode::Char('k') => at = at.saturating_sub(1),
-            KeyCode::Down | KeyCode::Char('j') => at = (at + 1).min(options.len() - 1),
-            KeyCode::Enter => break options[at].0,
-            KeyCode::Esc => break options[1].0,
-            KeyCode::Char('c') if k.modifiers.contains(KeyModifiers::CONTROL) => {
-                break options[1].0;
-            }
-            KeyCode::Char(c) => {
-                if let Some(n) = options.iter().position(|o| o.0.starts_with(c)) {
-                    at = n;
-                }
-            }
-            _ => {}
-        }
-        draw(at, false);
-    };
-    let _ = terminal::disable_raw_mode();
-    eprintln!();
-    Ok(picked)
 }
 
 /// Print `text` (or stdin) as the guard would send it.

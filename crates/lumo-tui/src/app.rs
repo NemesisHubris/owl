@@ -373,7 +373,7 @@ pub struct App {
     dashboard: Option<crate::dashboard::Dashboard>,
     /// The `/btw` side-question panel, while it is open.
     btw: Option<crate::btw::Btw>,
-    /// Extra keys for the global shortcuts (`keybindings.json`).
+    /// Extra keys for the global shortcuts (`keybindings` in config.json).
     keymap: crate::keymap::Keymap,
     /// `/terminal-setup` is waiting for the next enter key, to say what the terminal sent.
     key_probe: bool,
@@ -2219,22 +2219,35 @@ impl App {
             rows.push(("Account", row));
         }
         rows.extend([
-            ("Model", {
-                let mut row = vec![
-                    Span::raw(info.model.clone()),
-                    sep(),
-                    Span::styled(info.provider.clone(), theme::muted()),
-                    sep(),
-                    lock,
-                ];
-                if info.harness != lumo_core::harness::DEFAULT {
-                    row.extend([
+            (
+                "Model",
+                if info.provider == "none" {
+                    // Setup was skipped: say how to get one.
+                    vec![
+                        Span::styled("none yet", Style::default().fg(theme::warn())),
                         sep(),
-                        Span::styled(format!("{} harness", info.harness), theme::accent()),
-                    ]);
-                }
-                row
-            }),
+                        Span::styled(
+                            "/login signs in to Lumo · /setup uses your own key",
+                            theme::muted(),
+                        ),
+                    ]
+                } else {
+                    let mut row = vec![
+                        Span::raw(info.model.clone()),
+                        sep(),
+                        Span::styled(info.provider.clone(), theme::muted()),
+                        sep(),
+                        lock,
+                    ];
+                    if info.harness != lumo_core::harness::DEFAULT {
+                        row.extend([
+                            sep(),
+                            Span::styled(format!("{} harness", info.harness), theme::accent()),
+                        ]);
+                    }
+                    row
+                },
+            ),
             (
                 "Privacy",
                 vec![if info.privacy_guard {
@@ -2242,7 +2255,7 @@ impl App {
                         if info.privacy_ml {
                             "Advanced Privacy mode on".to_string()
                         } else {
-                            "Privacy mode on".to_string()
+                            "Privacy mode on · /privacy download-model also finds names".to_string()
                         },
                         Style::default().fg(theme::ok()),
                     )
@@ -3741,11 +3754,24 @@ impl App {
         };
         let options: Vec<(&str, String, bool)> = match cmd {
             "/mode" | "/permissions" => modes(self.mode.as_str()),
-            "/privacy" => onoff(
-                info.is_some_and(|i| i.privacy_guard),
-                "mask emails, cards, keys and names before sending",
-                "send text as it is",
-            ),
+            "/privacy" => {
+                let mut v = onoff(
+                    info.is_some_and(|i| i.privacy_guard),
+                    "mask emails, cards, keys and names before sending",
+                    "send text as it is",
+                );
+                v.push((
+                    "report",
+                    "what was hidden so far this session".to_string(),
+                    false,
+                ));
+                v.push((
+                    "download-model",
+                    "get the names-and-places finder: English only, about 117 MB".to_string(),
+                    false,
+                ));
+                v
+            }
             "/terse" => onoff(
                 info.is_some_and(|i| i.terse),
                 "short replies, saves tokens",
@@ -3816,7 +3842,10 @@ impl App {
                 v.push(("off", "close the side pane".to_string(), false));
                 v
             }
-            _ => return None,
+            _ => match self.owl_arg_options(cmd) {
+                Some(options) => options,
+                None => return self.usage_hint(text, cmd, start, end),
+            },
         };
         let query = text[start..cursor].to_lowercase();
         let options: Vec<_> = options
@@ -4533,12 +4562,16 @@ impl App {
                     "on" => self.send(Control::SetPrivacy { on: true }),
                     "off" => self.send(Control::SetPrivacy { on: false }),
                     "report" => self.send(Control::PrivacyReport),
+                    "download-model" => {
+                        self.note("downloading the names-and-places model (about 117 MB)…");
+                        self.privacy_deny("download-model");
+                    }
                     a if a == "deny" || a.starts_with("deny ") => {
                         let rest = a.strip_prefix("deny").unwrap_or("").trim().to_string();
                         self.privacy_deny(&rest);
                     }
                     _ => self.error(
-                        "use /privacy on, off, report, deny list|add|remove <word>, or /privacy to switch",
+                        "use /privacy on, off, report, download-model, deny list|add|remove <word>, or /privacy to switch",
                     ),
                 }
             }
@@ -7023,7 +7056,8 @@ impl App {
         let mut live = vec![Line::default()];
         if self.running && self.pending.is_none() && self.asking.is_none() {
             let secs = self.turn_started.map_or(0.0, |t| t.elapsed().as_secs_f64());
-            live.pop();
+            // A blank line above and below, so the working line stands apart from the output
+            // above it and from the prompt below it (Owl addition).
             live.push(Line::from(vec![
                 Span::styled(format!("{spin} "), theme::accent()),
                 Span::styled(
@@ -7051,6 +7085,7 @@ impl App {
                     theme::muted(),
                 ),
             ]));
+            live.push(Line::default());
         }
 
         let text = self.editor.text();

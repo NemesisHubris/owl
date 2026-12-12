@@ -57,7 +57,7 @@ const SETTABLE: &[(&str, &str)] = &[
         "a model name, or \"default\" for the same as the main model",
     ),
     ("effort", "off, minimal, low, medium, high, xhigh or max"),
-    ("mode", "ask, auto-edit or plan (never yolo)"),
+    ("mode", "ask, auto-edit, auto or plan (never yolo)"),
     (
         "compact_at",
         "a share such as 70%, a token count such as 100k, or \"default\"",
@@ -84,7 +84,7 @@ fn check(key: &str, value: &str) -> Result<Option<Value>, String> {
             Err(format!("`{key}` takes a model name without spaces"))
         }
         "effort" => choice(&["off", "minimal", "low", "medium", "high", "xhigh", "max"]),
-        "mode" => choice(&["ask", "auto-edit", "plan"]),
+        "mode" => choice(&["ask", "auto-edit", "auto", "plan"]),
         "mouse_selection" => choice(&["smart", "classic"]),
         "compact_at" if value == "default" => Ok(None),
         "compact_at" => {

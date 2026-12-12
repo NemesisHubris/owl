@@ -1,7 +1,7 @@
-//! `keybindings.json`: other keys for Owl's global shortcuts. Each action keeps its usual key,
+//! `keybindings` in `config.json`: other keys for Owl's global shortcuts. Each action keeps its usual key,
 //! and the keys you add press it too. Only keys with ctrl or alt (or a function key, or
 //! shift+tab) can be added, so typing is never taken over, and ctrl+c, ctrl+d and esc can't be
-//! used. The file is `$LUMO_HOME/keybindings.json`: `{"editor": "ctrl+e", "pane": ["f2", "alt+p"]}`.
+//! used. They are the `"keybindings"` object in `$LUMO_HOME/config.json`: `{"editor": "ctrl+e", "pane": ["f2", "alt+p"]}`.
 //! Owl addition.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -109,31 +109,40 @@ pub struct Keymap {
 }
 
 impl Keymap {
-    /// Read `keybindings.json` in `home`. A missing file is no bindings; a bad entry is skipped
+    /// Read the `"keybindings"` object of `config.json` in `home`; a `keybindings.json` there is
+    /// still read when `config.json` has none. No settings is no bindings; a bad entry is skipped
     /// and listed in `problems`.
     pub fn load(home: &Path) -> Keymap {
         let mut map = Keymap::default();
-        let path = home.join("keybindings.json");
-        let raw = match std::fs::read_to_string(&path) {
-            Ok(r) => r,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return map,
-            Err(e) => {
-                map.problems
-                    .push(format!("can't read {}: {e}", path.display()));
-                return map;
-            }
-        };
-        let value: serde_json::Value = match serde_json::from_str(&raw) {
-            Ok(v) => v,
-            Err(e) => {
-                map.problems
-                    .push(format!("{} isn't valid JSON: {e}", path.display()));
-                return map;
+        let in_config = std::fs::read_to_string(home.join("config.json"))
+            .ok()
+            .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+            .and_then(|c| c.get("keybindings").cloned());
+        let value = if let Some(v) = in_config {
+            v
+        } else {
+            let path = home.join("keybindings.json");
+            let raw = match std::fs::read_to_string(&path) {
+                Ok(r) => r,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return map,
+                Err(e) => {
+                    map.problems
+                        .push(format!("can't read {}: {e}", path.display()));
+                    return map;
+                }
+            };
+            match serde_json::from_str(&raw) {
+                Ok(v) => v,
+                Err(e) => {
+                    map.problems
+                        .push(format!("{} isn't valid JSON: {e}", path.display()));
+                    return map;
+                }
             }
         };
         let Some(object) = value.as_object() else {
             map.problems
-                .push("keybindings.json must be an object: {\"editor\": \"ctrl+e\"}".into());
+                .push("keybindings must be an object: {\"editor\": \"ctrl+e\"}".into());
             return map;
         };
         for (name, keys) in object {
@@ -240,6 +249,16 @@ mod tests {
         );
         let other = key(KeyCode::Char('z'), KeyModifiers::NONE);
         assert_eq!(map.translate(&other), other);
+        // The same object inside config.json wins over the old file.
+        std::fs::write(
+            d.path().join("config.json"),
+            r#"{"keybindings": {"editor": "ctrl+h"}}"#,
+        )
+        .unwrap();
+        let map = Keymap::load(d.path());
+        assert!(map.problems.len() <= 1, "{:?}", map.problems);
+        assert_eq!(map.yours.len(), 1);
+        std::fs::remove_file(d.path().join("config.json")).unwrap();
         // No file, no bindings; a broken file is reported, never fatal.
         assert!(Keymap::load(&d.path().join("missing")).is_empty());
         std::fs::write(d.path().join("keybindings.json"), "{").unwrap();

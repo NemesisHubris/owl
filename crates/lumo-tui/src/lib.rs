@@ -375,6 +375,8 @@ pub enum Exit {
     Relaunch(Option<String>),
     /// `/cd`: start Owl again in this folder, as a new session.
     Cd(std::path::PathBuf),
+    /// `/setup`: close the screen, ask how to reach a model, then start Owl again.
+    Setup,
 }
 
 /// Resolves when the terminal hangs up (SIGHUP on Unix); never elsewhere.
