@@ -5,8 +5,10 @@ Owl keeps your own settings in one file: `$LUMO_HOME/config.json` (`~/.lumo/conf
 | Key | Values | What it does | Easier way to set it |
 |---|---|---|---|
 | `provider`, `model` | provider name, model name | The default provider and model for a new session. | `/model` |
-| `subagent_model` | model name | The model the `agent__explore` subagent uses. | the `/config` panel, or `--subagent-model` |
-| `auto_model` | model name | The model that reviews actions in auto mode. | the `/config` panel, or `--auto-model` |
+| `subagent_model` | model name | The model subagents use: helpers Owl hands one job (the built-in `agent__explore`, or an agent from a file), each working alone in a fresh context and reporting back. | the `/config` panel, or `--subagent-model` |
+| `auto_model` | model name | The model that checks each command in auto mode, for the session and for its subagents. | the `/config` panel, or `--auto-model` |
+| `custom_models` | a list of model names | Models you added to the `/model` list, for a service that does not list its own. | `/model add <name>` |
+| `hidden_models` | a list of model names | Models left out of the `/model` list. The one in use always shows. | `/model remove <name>`, `/model restore` |
 | `mode` | `"auto-edit"` or `"plan"` (`"ask"` is the default; `"yolo"` is never read from here) | The permission mode a new session starts in. `--mode` wins. | the `/config` panel |
 | `terse` | `true` (default) or `false` | Ask the model for short replies. | `/terse`, or the `/config` panel |
 | `details` | `"compact"` (default), `"regular"` or `"full"` | How much of each tool call shows. | `/details`, or the `/config` panel |
@@ -25,7 +27,7 @@ Owl keeps your own settings in one file: `$LUMO_HOME/config.json` (`~/.lumo/conf
 | `plugins` | one entry per plugin | Which plugins are enabled and where they come from. | `owl plugin …` |
 | `telemetry` | `false` | Nothing is sent. (Owl never sends usage data, so this changes nothing in Owl.) | – |
 
-Other files in the same folder: `providers.json` (your own providers), `mcp.json` (MCP servers), `permissions.json` (what is allowed and blocked), `AGENTS.md` (instructions for every project), `memory.md`, and the `skills/` and `prompts/` folders.
+Other files in the same folder: `providers.json` (the services you added: `/setup` adds one, `/provider` lists and removes them), `mcp.json` (MCP servers), `permissions.json` (what is allowed and blocked), `AGENTS.md` (instructions for every project), `memory.md`, and the `skills/` and `prompts/` folders.
 
 Environment variables win over the file where both exist (`LUMO_HOME`, `LUMO_SUBAGENT_MODEL`, `LUMO_AUTO_MODEL`, `OWL_SANDBOX`).
 

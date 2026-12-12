@@ -817,7 +817,7 @@ mod tests {
                 provider,
                 model: "mock".into(),
                 registry,
-                mode: Mode::Yolo,
+                mode: Mode::AutoEdit,
                 system_prompt: "sys".into(),
                 reasoning: false,
                 server_tools: vec![],

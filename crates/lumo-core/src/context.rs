@@ -277,7 +277,7 @@ pub fn discover(root: &Path) -> Context {
             cx.warnings.push(match crate::trust::refusal(root, &path) {
                 Some(_) => crate::trust::untrusted_warning(root, &path, "its allow rules are off"),
                 None => format!(
-                    "{} has allow rules, which are off until you run `lumo trust`",
+                    "{} has allow rules, which are off until you run `owl trust`",
                     path.display()
                 ),
             });
@@ -912,6 +912,7 @@ mod tests {
             allowed_by_rule: false,
             session: None,
             permission_mode: None,
+            person_said: None,
         };
         let output = loader
             .run(

@@ -48,6 +48,7 @@ fn ctx(root: &std::path::Path) -> ToolContext {
         allowed_by_rule: false,
         session: None,
         permission_mode: None,
+        person_said: None,
     }
 }
 

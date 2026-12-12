@@ -89,7 +89,7 @@ pub fn resolve(models_dir: &Path, model: Option<&str>) -> Result<PathBuf, String
             Ok(dir_of(models_dir, spec))
         } else {
             Err(format!(
-                "the model `{model}` isn't downloaded; run `lumo privacy download-model{}`",
+                "the model `{model}` isn't downloaded; run `owl privacy download-model{}`",
                 if model == DEFAULT_MODEL {
                     String::new()
                 } else {
@@ -579,7 +579,7 @@ mod tests {
     fn resolves_names_and_paths() {
         let d = tempfile::tempdir().unwrap();
         let e = resolve(d.path(), None).unwrap_err();
-        assert!(e.contains("lumo privacy download-model"), "{e}");
+        assert!(e.contains("owl privacy download-model"), "{e}");
         assert!(
             resolve(d.path(), Some("nope"))
                 .unwrap_err()

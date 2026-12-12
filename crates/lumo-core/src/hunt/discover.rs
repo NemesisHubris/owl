@@ -848,7 +848,7 @@ impl State {
             .collect();
         match &matching[..] {
             [one] => Ok(one.to_string()),
-            [] => Err(format!("no theme `{key}`; `lumo hunt themes` lists them")),
+            [] => Err(format!("no theme `{key}`; `owl hunt themes` lists them")),
             _ => Err(format!(
                 "`{key}` matches {}; use the full key",
                 matching.join(", ")
@@ -1345,7 +1345,7 @@ pub fn brief_markdown(t: &Theme, parts: &BriefParts, project: &str, now: u64) ->
     let mut out = format!(
         "# {}\n\nA brief from Lumo Code's hunt in {project}, theme `{}`, written {} with {} \
          signals from {}. A proposal for a person to bet on or drop: \
-         `lumo hunt theme {} bet` or `… drop`.\n\n",
+         `owl hunt theme {} bet` or `… drop`.\n\n",
         t.title,
         t.key,
         crate::prompt::date_of(now),

@@ -155,17 +155,17 @@ mod tests {
     #[test]
     fn highlights_links_and_code_but_not_trailing_punctuation() {
         let p = Painter(true);
-        let s = p.highlight("Get it at https://x.proton.me/a?b=1, then run `lumo setup`.");
+        let s = p.highlight("Get it at https://x.proton.me/a?b=1, then run `owl setup`.");
         assert_eq!(
             s,
             format!(
                 "Get it at {}, then run {}.",
                 p.fg(INFO, "https://x.proton.me/a?b=1"),
-                p.fg(CODE, "lumo setup")
+                p.fg(CODE, "owl setup")
             )
         );
-        let plain = Painter(false).highlight("run `lumo login` at https://a.b");
-        assert_eq!(plain, "run `lumo login` at https://a.b");
+        let plain = Painter(false).highlight("run `owl login` at https://a.b");
+        assert_eq!(plain, "run `owl login` at https://a.b");
     }
 
     #[test]

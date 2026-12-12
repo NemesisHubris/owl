@@ -184,7 +184,7 @@ pub async fn login(opts: &LoginOptions, open: impl FnOnce(&str)) -> Result<Accou
             break p;
         }
         if tokio::time::Instant::now() >= deadline {
-            bail!("timed out waiting for the browser sign-in; run `lumo login` to try again");
+            bail!("timed out waiting for the browser sign-in; run `owl login` to try again");
         }
         tokio::time::sleep(opts.poll).await;
     };

@@ -799,12 +799,12 @@ impl App {
                 (
                     "subagent_model",
                     "Subagent model",
-                    "The model the helper agents use for searching and reading (they only look, they do not change files). A smaller, cheaper model is usually enough and saves your limits.",
+                    "The model used by subagents. A subagent is a helper that Owl hands one job, such as searching the project or a task from an agent file. It works on its own and reports back, so your chat stays short. In a mode that allows it, it can change files too. A smaller, cheaper model is usually enough and saves your limit.",
                 ),
                 (
                     "auto_model",
                     "Auto-mode reviewer",
-                    "In auto mode a second model checks each action before it runs. A smaller, cheaper model is usually enough; a stronger one is stricter.",
+                    "In Auto mode, a second AI looks at each command before it runs. A smaller, cheaper model is usually enough; a stronger one is stricter.",
                 ),
             ] {
                 let now = saved(key).unwrap_or_else(|| same.clone());
@@ -828,7 +828,7 @@ impl App {
             group: "Models",
             command: "effort",
             label: "Thinking effort",
-            hint: "How hard the model thinks before answering. Higher is slower and uses more of your limits.",
+            hint: "How long the model thinks before it answers. More thinking gives better answers on hard problems, but is slower and uses more of your limit.",
             values: strs(&["off", "low", "medium", "high", "max"]),
             at: self
                 .effort
@@ -845,8 +845,8 @@ impl App {
             group: "Safety",
             command: "mode",
             config: Some("mode"),
-            label: "Permission mode",
-            hint: "How much Owl may do without asking you. Kept for new sessions too; yolo is never kept, it has to be asked for each time.",
+            label: "How careful Owl is",
+            hint: "When Owl asks you first. Ask first checks every change, Auto lets a second AI check commands, Look only changes nothing. Saved for new sessions too. Yolo (never asks) is never saved: you have to pick it each time.",
             at: at(&modes, self.mode.as_str()),
             notes: Mode::ALL.iter().map(|m| m.explain()).collect(),
             values: modes,
@@ -855,8 +855,8 @@ impl App {
         rows.push(Setting {
             group: "Safety",
             command: "privacy",
-            label: "Privacy guard",
-            hint: "Masks emails, card numbers, keys and similar before anything is sent to the model, and puts them back in the answer.",
+            label: "Privacy mode",
+            hint: "Hides personal details (emails, phone and card numbers, keys) on your computer before anything is sent to the model, and puts them back in the answer.",
             values: flip(),
             at: onoff(privacy),
             ..Default::default()
@@ -865,7 +865,7 @@ impl App {
             group: "Safety",
             command: "sandbox",
             label: "Sandbox",
-            hint: "Runs the commands the model starts with the disk read-only (except this project) and no network.",
+            hint: "Fences in the commands Owl runs: they can only change files inside this project and can't use the internet.",
             values: flip(),
             at: onoff(lumo_tools::sandbox::settings().enabled),
             ..Default::default()
@@ -882,7 +882,7 @@ impl App {
                 group: "Conversation",
                 config: Some("web_search"),
                 label: "Web search",
-                hint: "Lets Lumo search the web on its own servers when it needs to (Lumo only). After a search the session counts as having read the web, so commands and file changes are confirmed from then on.",
+                hint: "Lets Lumo search the web by itself when it needs to (Lumo only). After a search, Owl asks before every command and file change for the rest of the session, because web pages can try to trick it.",
                 values: flip(),
                 at: onoff(on),
                 when: "new sessions",
@@ -893,7 +893,7 @@ impl App {
             group: "Conversation",
             command: "terse",
             label: "Short replies",
-            hint: "Asks the model for fewer words, which saves tokens.",
+            hint: "Asks the model to answer in fewer words. Saves your limit.",
             values: flip(),
             at: onoff(terse),
             ..Default::default()
@@ -910,7 +910,7 @@ impl App {
             group: "Conversation",
             command: "autocompact",
             label: "Summarise at",
-            hint: "When the older conversation is summarised on its own to make room: a share of the model's context window, or a number of tokens.",
+            hint: "When Owl shortens the older part of the chat by itself to make room. Give a share of the model's memory (such as 70%) or an amount of text.",
             at: at(&triggers, &now_trigger),
             values: triggers,
             ..Default::default()
@@ -919,7 +919,7 @@ impl App {
             group: "Conversation",
             command: "sign",
             label: "Sign commits",
-            hint: "Ends the commits Owl makes with a Co-authored-by line.",
+            hint: "Adds a line saying Owl helped to the end of the commits it makes.",
             values: flip(),
             at: onoff(lumo_tools::co_author::enabled()),
             ..Default::default()
@@ -945,7 +945,7 @@ impl App {
                 group: "Conversation",
                 config: Some("context_window"),
                 label: "Context size",
-                hint: "How many tokens the model can hold at once. Automatic uses what the provider reports (Lumo does), else 128k as a guess. Set it for a provider that does not report its size, so summarising starts at the right time.",
+                hint: "How much text the model can keep in mind at once. Automatic asks the provider, and guesses a medium size if it can't. Set it yourself if your provider doesn't say, so Owl shortens the chat at the right time.",
                 at: at(&sizes, now),
                 values: sizes,
                 when: "new sessions",
@@ -958,7 +958,7 @@ impl App {
             group: "Display",
             command: "details",
             label: "Tool call details",
-            hint: "How much of each tool call shows in the conversation.",
+            hint: "How much detail shows for each thing Owl does (each file it reads, each command it runs).",
             values: strs(&["compact", "regular", "full"]),
             at: if self.details {
                 2
@@ -976,7 +976,7 @@ impl App {
             group: "Display",
             command: "vim",
             label: "Vim editing",
-            hint: "Vim keys in the prompt: esc for normal mode.",
+            hint: "Use Vim keys when typing (press esc for Vim's normal mode).",
             values: flip(),
             at: onoff(self.vim.on),
             ..Default::default()
@@ -987,7 +987,7 @@ impl App {
             group: "Display",
             config: Some("mouse_selection"),
             label: "Mouse selection",
-            hint: "How dragging with the mouse selects text.",
+            hint: "How dragging with the mouse selects text. Smart is the usual choice.",
             notes: vec![
                 "Smart: drag to select within the conversation, copy on release.",
                 "Classic: the terminal's own selection.",
@@ -1883,6 +1883,99 @@ impl App {
 
     /// `/effort [off | minimal | low | medium | high | xhigh | max]`: how hard the model
     /// thinks, from the next request on.
+    /// `/model add <name>`, `/model remove <name>` and `/model restore`: the list of models is
+    /// yours to change. Added names are saved as `custom_models` and removed ones as
+    /// `hidden_models` in `config.json`. Returns whether `arg` was one of these.
+    pub(super) fn model_list_command(&mut self, arg: &str) -> bool {
+        let (verb, name) = arg
+            .split_once(' ')
+            .map_or((arg, ""), |(v, n)| (v, n.trim()));
+        if !matches!(verb, "add" | "remove" | "restore") {
+            return false;
+        }
+        if verb != "restore"
+            && (name.is_empty() || name.chars().any(|c| c.is_whitespace() || c.is_control()))
+        {
+            self.error(&format!(
+                "use /model {verb} <name>, with the model's name in one word"
+            ));
+            return true;
+        }
+        // Only in the real program: tests must never write the user's file.
+        if self.commands.is_none() {
+            self.note("the model list is only changed in the real program");
+            return true;
+        }
+        let home = lumo_core::lumo_home();
+        let set = |key: &str, name: &str, present: bool| {
+            lumo_tools::config::set_name(&home, key, name, present)
+        };
+        let done = match verb {
+            "add" => {
+                let id = name.to_string();
+                let saved =
+                    set("hidden_models", &id, false).and_then(|()| set("custom_models", &id, true));
+                if saved.is_ok() && !self.models.iter().any(|m| m.answers_to(&id)) {
+                    self.models.push(ModelInfo {
+                        id: id.clone(),
+                        ..Default::default()
+                    });
+                }
+                saved.map(|()| format!("added {id} to the list. /model {id} switches to it."))
+            }
+            "remove" => match self
+                .models
+                .iter()
+                .find(|m| m.answers_to(name))
+                .map(|m| m.id.clone())
+            {
+                None => {
+                    self.error(&format!("no model “{name}” in the list; /model shows it"));
+                    return true;
+                }
+                Some(id) => {
+                    let yours = lumo_tools::config::names(&home, "custom_models")
+                        .iter()
+                        .any(|n| n.eq_ignore_ascii_case(&id));
+                    let saved = if yours {
+                        set("custom_models", &id, false)
+                    } else {
+                        set("hidden_models", &id, true)
+                    };
+                    let in_use = self.model.eq_ignore_ascii_case(&id);
+                    if saved.is_ok() && !in_use {
+                        self.models.retain(|m| m.id != id);
+                    }
+                    saved.map(|()| {
+                        if in_use {
+                            format!("{id} is gone from the list once you switch away from it. /model restore brings back what you removed.")
+                        } else {
+                            format!("removed {id} from the list. /model restore brings back what you removed.")
+                        }
+                    })
+                }
+            },
+            _ => {
+                let hidden = lumo_tools::config::names(&home, "hidden_models");
+                let saved = hidden
+                    .iter()
+                    .try_for_each(|h| set("hidden_models", h, false));
+                saved.map(|()| match hidden.len() {
+                    0 => "no models were removed".to_string(),
+                    n => format!(
+                        "{n} removed model{} will be listed again the next time Owl starts",
+                        if n == 1 { "" } else { "s" }
+                    ),
+                })
+            }
+        };
+        match done {
+            Ok(text) => self.note(text),
+            Err(e) => self.error(&e),
+        }
+        true
+    }
+
     /// The words some more commands take, listed as you type after the command (Owl addition).
     /// The one in force is marked, so the menu starts on it and a quick enter changes nothing.
     pub(super) fn owl_arg_options(&self, cmd: &str) -> Option<Vec<(&'static str, String, bool)>> {

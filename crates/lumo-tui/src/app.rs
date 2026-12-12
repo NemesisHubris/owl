@@ -859,7 +859,7 @@ impl App {
                     panel.adding_for(wanted)
                 });
             }
-            _ => self.note("MCP servers can't be set up from here; `lumo mcp add` does it"),
+            _ => self.note("MCP servers can't be set up from here; `owl mcp add` does it"),
         }
     }
 
@@ -4555,6 +4555,7 @@ impl App {
                 }
             }
             "/model" if arg.is_empty() => self.show_models(),
+            "/model" if self.model_list_command(arg) => {}
             "/privacy" => {
                 let now = self.info.as_ref().is_some_and(|i| i.privacy_guard);
                 match arg {
@@ -5072,7 +5073,7 @@ impl App {
                 .collect();
             if servers.is_empty() {
                 lines.push(Line::styled(
-                    "  You have no MCP servers yet; add your error tracker's first (`lumo mcp`).",
+                    "  You have no MCP servers yet; add your error tracker's first (`owl mcp`).",
                     warn,
                 ));
             } else {
@@ -5114,7 +5115,7 @@ impl App {
             None => {
                 head.push(Span::styled("  ○ stopped", theme::muted()));
                 head.push(Span::styled(
-                    " · `lumo hunt start` runs it in the background",
+                    " · `owl hunt start` runs it in the background",
                     theme::muted(),
                 ));
             }
@@ -5163,7 +5164,7 @@ impl App {
                 if !lumo_core::trust::is_trusted(&path) {
                     lines.push(Line::styled(
                         "  ! hunt.json isn't trusted yet, so it won't run: review it, then \
-                         `lumo trust`",
+                         `owl trust`",
                         warn,
                     ));
                 }
@@ -5245,7 +5246,7 @@ impl App {
                 foot.push(Span::styled(" · ", theme::muted()));
             }
             None => foot.push(Span::styled(
-                "`lumo hunt page` opens the page · ",
+                "`owl hunt page` opens the page · ",
                 theme::muted(),
             )),
         }
@@ -5307,7 +5308,7 @@ impl App {
         }
         if self.context.plugins.is_empty() {
             lines.push(Line::styled(
-                "  none · add one with `lumo plugin add <github:owner/repo | folder>`",
+                "  none · add one with `owl plugin add <github:owner/repo | folder>`",
                 theme::muted(),
             ));
         }
@@ -5712,7 +5713,7 @@ impl App {
         };
         let found = lumo_core::agents::discover(&root);
         let mode = self.mode.as_str();
-        let child = lumo_core::agents::child_mode(mode);
+        let child = lumo_core::agents::child_mode(mode, true);
         let mut lines = vec![
             Line::styled("Agents", theme::bold()),
             Line::styled(
@@ -5720,6 +5721,8 @@ impl App {
                     "  In {mode} mode an agent {}",
                     match child {
                         Mode::Yolo => "can edit files and run commands",
+                        Mode::Auto =>
+                            "can edit files and run commands, each command checked by the reviewer",
                         Mode::AutoEdit => "can edit files; commands are refused (it can't ask)",
                         _ => "can only read",
                     }

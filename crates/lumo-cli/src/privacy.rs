@@ -112,7 +112,7 @@ fn model_ready(name: &str) -> Result<(), String> {
     }
     match models::runtime() {
         Some(rt) if rt.installed(&models_dir()) => Ok(()),
-        Some(_) => Err("ONNX Runtime isn't downloaded; run `lumo privacy download-model`".into()),
+        Some(_) => Err("ONNX Runtime isn't downloaded; run `owl privacy download-model`".into()),
         None => Err("no official ONNX Runtime build for this computer; set ORT_DYLIB_PATH".into()),
     }
 }
@@ -141,7 +141,7 @@ pub fn status(root: &Path) -> Result<()> {
             println!("Model:       not available: {}", models::STATIC_BUILD)
         }
         None => println!(
-            "Model:       off (names and places aren't looked for; `lumo privacy download-model` \
+            "Model:       off (names and places aren't looked for; `owl privacy download-model` \
              sets it up)"
         ),
         Some(ml) => {

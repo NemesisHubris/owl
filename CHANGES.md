@@ -285,3 +285,13 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 
 - `install.sh` and `install.ps1` install the newest release, a pre-release included, when no version is named.
 - GitHub workflows use `actions/checkout@v7`, `actions/upload-artifact@v7` and `actions/download-artifact@v8`, which run on Node 24 (the old ones print a Node 20 deprecation warning).
+
+## 2026-12-11: plain words, subagents in auto mode, your own models and services
+
+- A subagent in auto mode runs commands too, each checked by the auto-mode reviewer, which is given what the person typed to the session (not the task the model wrote): `child_mode`, `Rules::reviewer_messages`, `ToolContext::person_said` (`crates/lumo-core/src/agents.rs`, `agent.rs`, `permissions.rs`, `crates/lumo-tools/src/lib.rs`). Before, it could only edit. In `auto-edit` mode it still edits only, in `ask` and `plan` mode it reads.
+- The text of the Subagent model setting (`/config`) says what a subagent is.
+- `/model add <name>`, `/model remove <name>`, `/model restore`: `custom_models` and `hidden_models` in `config.json` (`lumo_core::listed_models`, `lumo_tools::config::names` and `set_name`).
+- Setup has a choice, Another service, to add a service by its web address, with a key if it needs one, and `/provider` lists the services and removes ones you added (`crates/lumo-cli/src/onboarding.rs`, `account.rs`).
+- The setup questions, the `/config` hints, the slash-menu lines and the messages about keys, privacy, the sandbox and helpers are written in plainer words, and say what happens if you skip.
+- Yolo mode asks about nothing: the checks that still asked in it (destructive-looking commands, files that run on their own, Owl's own settings, hidden characters, what was read from the web, a changed tool definition, `ask` rules) no longer do. A rule that forbids a call still stops it. In auto mode the same cases go to the reviewer first, with the reason they were flagged, and the person is asked only if it cannot decide (or a tool definition changed). The reviewer allows a web search or a public page that carries nothing private (`crates/lumo-core/src/permissions.rs`, `agent.rs`, `auto_review.rs`).
+- Messages that told you to run `lumo login`, `lumo trust` and the like now say `owl`, the name of the program.

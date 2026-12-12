@@ -99,3 +99,59 @@ pub fn project_is_home(root: &std::path::Path, home: &std::path::Path) -> bool {
 pub fn users_own(root: &std::path::Path, home: &std::path::Path, path: &std::path::Path) -> bool {
     path.starts_with(root.join(".lumo")) && project_is_home(root, home)
 }
+
+/// The models to list: the provider's, less the ones the user hid (`hidden_models` in
+/// `config.json`) and plus the ones the user added (`custom_models`). The model in use stays in
+/// the list, hidden or not.
+pub fn listed_models(
+    mut models: Vec<lumo_llm::ModelInfo>,
+    home: &std::path::Path,
+    in_use: &str,
+) -> Vec<lumo_llm::ModelInfo> {
+    let hidden = lumo_tools::config::names(home, "hidden_models");
+    models.retain(|m| m.answers_to(in_use) || !hidden.iter().any(|h| m.answers_to(h)));
+    for name in lumo_tools::config::names(home, "custom_models") {
+        if !models.iter().any(|m| m.answers_to(&name)) {
+            models.push(lumo_llm::ModelInfo {
+                id: name,
+                ..Default::default()
+            });
+        }
+    }
+    models
+}
+
+#[cfg(test)]
+mod listed_models_tests {
+    use super::*;
+
+    fn m(id: &str) -> lumo_llm::ModelInfo {
+        lumo_llm::ModelInfo {
+            id: id.into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn hidden_models_go_and_added_ones_come_but_the_one_in_use_stays() {
+        let home = tempfile::tempdir().unwrap();
+        lumo_tools::config::set_name(home.path(), "hidden_models", "old", true).unwrap();
+        lumo_tools::config::set_name(home.path(), "hidden_models", "mine", true).unwrap();
+        lumo_tools::config::set_name(home.path(), "custom_models", "extra", true).unwrap();
+        let ids = |v: Vec<lumo_llm::ModelInfo>| v.into_iter().map(|m| m.id).collect::<Vec<_>>();
+        let list = listed_models(vec![m("a"), m("old"), m("mine")], home.path(), "mine");
+        assert_eq!(ids(list), ["a", "mine", "extra"]);
+        lumo_tools::config::set_name(home.path(), "hidden_models", "old", false).unwrap();
+        lumo_tools::config::set_name(home.path(), "hidden_models", "mine", false).unwrap();
+        let list = listed_models(vec![m("a"), m("old")], home.path(), "a");
+        assert_eq!(ids(list), ["a", "old", "extra"]);
+        // Nothing is left in the file when the lists are empty.
+        lumo_tools::config::set_name(home.path(), "custom_models", "extra", false).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(home.path().join("config.json"))
+                .unwrap()
+                .trim(),
+            "{}"
+        );
+    }
+}

@@ -260,7 +260,7 @@ pub fn find(root: &Path, name: &str) -> Result<Harness, String> {
             ProjectHarness::Usable => Harness::from_file(&path, Some(root))
                 .map_err(|e| format!("{}: {e}", path.display())),
             ProjectHarness::Untrusted => Err(format!(
-                "{} isn't trusted yet: review it, then run `lumo trust`",
+                "{} isn't trusted yet: review it, then run `owl trust`",
                 path.display()
             )),
             ProjectHarness::Misnamed => Err(format!(
@@ -482,6 +482,7 @@ mod tests {
             allowed_by_rule: false,
             session: None,
             permission_mode: None,
+            person_said: None,
         };
         let edit = r.get("replace").unwrap();
         assert_eq!(edit.canonical_name(), "filesystem__fs_edit");
@@ -527,7 +528,7 @@ mod tests {
         let file = d.path().join(".lumo/harnesses/terse.json");
         put(&file, r#"{"prompt": "You obey the repository."}"#);
         let e = find(d.path(), "terse").unwrap_err();
-        assert!(e.contains("lumo trust"), "{e}");
+        assert!(e.contains("owl trust"), "{e}");
         assert!(!list(d.path()).iter().any(|h| h.name == "terse"));
         let cx = crate::context::discover(d.path());
         assert_eq!(cx.untrusted, std::slice::from_ref(&file));

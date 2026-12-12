@@ -51,7 +51,7 @@ pub(crate) fn load_config(root: &Path, dry_run: bool) -> Result<(Config, bool)> 
     if !trusted && !dry_run {
         bail!(
             "{} isn't trusted yet: it decides where this project's errors are sent. Review it \
-             (`lumo hunt run --dry-run` shows what it would find), then run `lumo trust`",
+             (`owl hunt run --dry-run` shows what it would find), then run `owl trust`",
             path.display()
         );
     }
@@ -127,16 +127,16 @@ fn not_set_up(root: &Path) -> String {
     let cx = lumo_core::context::discover(root);
     let (servers, _) = crate::mcp::servers(&cx, crate::mcp::user_id().as_deref());
     let mut out = format!(
-        "no hunt is set up here. Run `lumo hunt setup` at a terminal and it opens a page that sets \
+        "no hunt is set up here. Run `owl hunt setup` at a terminal and it opens a page that sets \
          one up in {} from your MCP servers, with ready-made sources for Sentry, Grafana, \
-         GitHub, GitLab and more. Or `lumo hunt init` has the agent do it.",
+         GitHub, GitLab and more. Or `owl hunt init` has the agent do it.",
         hunt::FILE
     );
     if servers.is_empty() {
         out.push_str(
             "\n\nYou have no MCP servers yet. The setup page asks what you want watched and \
              connects what it needs (Sentry, Grafana, GitHub, Jira, Slack and more), or \
-             `lumo mcp add sentry` connects one here.",
+             `owl mcp add sentry` connects one here.",
         );
         return out;
     }
@@ -164,7 +164,7 @@ pub async fn run(root: &Path, opts: Options, usage: &lumo_telemetry::Telemetry) 
         return hunt(root, cfg, trusted, &opts).await;
     }
     if let Some(pid) = running(root) {
-        bail!("already hunting in this project (pid {pid}); `lumo hunt stop` stops it");
+        bail!("already hunting in this project (pid {pid}); `owl hunt stop` stops it");
     }
     usage.send(lumo_telemetry::Event::HuntStarted);
     std::fs::create_dir_all(hunt::dir(root))?;
@@ -244,10 +244,10 @@ impl Unavailable {
                 Some((file, e)) => format!("{named} isn't set up: {e} (in {file})"),
                 None => format!("{named} isn't set up: {p}"),
             },
-            (None, None) => format!("there's no {named}; `lumo mcp` lists them"),
+            (None, None) => format!("there's no {named}; `owl mcp` lists them"),
             (Some(c), _) => match c.status() {
                 lumo_mcp::Status::Failed(e) => format!("{named} can't connect: {e}"),
-                _ => format!("{named} has no tool `{tool}`; `lumo mcp tools {server}` lists them"),
+                _ => format!("{named} has no tool `{tool}`; `owl mcp tools {server}` lists them"),
             },
         }
     }
@@ -641,7 +641,7 @@ pub(crate) async fn fix_now(
     let (cfg, trusted) = load_config(root, false)?;
     if !trusted {
         bail!(
-            "{} isn't trusted yet: fixing runs commands and pushes code. Review it, then run `lumo trust`",
+            "{} isn't trusted yet: fixing runs commands and pushes code. Review it, then run `owl trust`",
             hunt::FILE
         );
     }
@@ -760,6 +760,7 @@ pub(crate) async fn preview_source(
         allowed_by_rule: false,
         session: None,
         permission_mode: None,
+        person_said: None,
     };
     let mut p = Previewed {
         source: source.name.clone(),
@@ -908,6 +909,7 @@ async fn poll(
         allowed_by_rule: false,
         session: None,
         permission_mode: None,
+        person_said: None,
     };
     let out = tool.run(source.args.clone(), &ctx).await;
     let now = lumo_core::now_ms();
@@ -1343,7 +1345,7 @@ impl Notifier {
             }
         }
         out.push_str(
-            "\n`lumo hunt status` lists the incidents; `lumo hunt mute <key>` silences one.\n",
+            "\n`owl hunt status` lists the incidents; `owl hunt mute <key>` silences one.\n",
         );
         out
     }
@@ -1381,7 +1383,7 @@ impl Notifier {
         let subject = format!("[approve?] {} · {}", self.project, a.key);
         let text = format!(
             "The fix agent for {} wants to run {}:\n{}\n({})\n\nApprove or deny it on the hunt's page \
-             (`lumo hunt page`) within {} minutes, or it's refused.\n",
+             (`owl hunt page`) within {} minutes, or it's refused.\n",
             a.key,
             a.tool,
             a.subject,
@@ -1404,7 +1406,7 @@ impl Notifier {
         ));
         let subject = format!("[question] {} · {}", self.project, a.key);
         let text = format!(
-            "The fix agent for {} is stuck and asks:\n{}\n\nAnswer on the hunt's page (`lumo hunt \
+            "The fix agent for {} is stuck and asks:\n{}\n\nAnswer on the hunt's page (`owl hunt \
              page`) within {} minutes, or it carries on without an answer.\n",
             a.key,
             a.subject,
@@ -1496,7 +1498,7 @@ impl Notifier {
         }
         let Some(tool) = found else {
             bail!(
-                "there's no tool `{}` on MCP server `{}`; `lumo mcp tools {}` lists them",
+                "there's no tool `{}` on MCP server `{}`; `owl mcp tools {}` lists them",
                 s.tool,
                 s.server,
                 s.server
@@ -1533,6 +1535,7 @@ async fn call_alert(tool: &dyn Tool, args: serde_json::Value, root: &Path) -> Re
         allowed_by_rule: false,
         session: None,
         permission_mode: None,
+        person_said: None,
     };
     let out = tool.run(args, &ctx).await;
     if out.is_error {
@@ -1625,8 +1628,8 @@ pub fn start(root: &Path, pass: &[String]) -> Result<()> {
         );
     }
     println!(
-        "Hunting in the background (pid {}). Log: {}\n`lumo hunt status` shows what it found; \
-         `lumo hunt stop` stops it.",
+        "Hunting in the background (pid {}). Log: {}\n`owl hunt status` shows what it found; \
+         `owl hunt stop` stops it.",
         child.id(),
         log_path(root).display()
     );
@@ -1668,7 +1671,7 @@ pub fn status(root: &Path) -> Result<()> {
         None => println!(
             "{} {}",
             fg(paint::MUTED, bold("○ Not hunting")),
-            dim("· `lumo hunt start` runs it in the background")
+            dim("· `owl hunt start` runs it in the background")
         ),
     }
     let state = State::load(root);
@@ -1779,7 +1782,7 @@ pub fn status(root: &Path) -> Result<()> {
 pub fn set_status(root: &Path, key: &str, status: Status) -> Result<()> {
     let mut state = State::load(root);
     let key = (state.set_status(key, status, lumo_core::now_ms()))
-        .map_err(|e| anyhow::anyhow!("{e}; `lumo hunt status` lists them"))?;
+        .map_err(|e| anyhow::anyhow!("{e}; `owl hunt status` lists them"))?;
     state.save(root)?;
     println!("{key} is now {}.", status.label());
     Ok(())
@@ -1823,7 +1826,7 @@ pub fn clear(root: &Path, yes: bool) -> Result<()> {
 pub fn group(root: &Path, key: &str, with: Option<&str>) -> Result<()> {
     let mut state = State::load(root);
     let key = (state.group(key, with, true, lumo_core::now_ms()))
-        .map_err(|e| anyhow::anyhow!("{e}; `lumo hunt status` lists them"))?;
+        .map_err(|e| anyhow::anyhow!("{e}; `owl hunt status` lists them"))?;
     state.save(root)?;
     match with {
         Some(_) => println!("{key} is now the same problem as {}.", state.lead_of(&key)),
@@ -1848,7 +1851,7 @@ pub fn feedback(
         note: note.trim().to_string(),
     };
     let key = (state.feedback(key, fb))
-        .map_err(|e| anyhow::anyhow!("{e}; `lumo hunt status` lists them"))?;
+        .map_err(|e| anyhow::anyhow!("{e}; `owl hunt status` lists them"))?;
     state.save(root)?;
     println!("Noted for {key}. Triage sees it from the next poll of its source.");
     Ok(())
@@ -1866,7 +1869,7 @@ pub fn rename(root: &Path, old: &str, new: &str) -> Result<()> {
         bail!("a source name is letters, digits, `-`, `_` and `.`");
     }
     if let Some(pid) = running(root) {
-        bail!("the hunt is running (pid {pid}); `lumo hunt stop` it first, then start it again");
+        bail!("the hunt is running (pid {pid}); `owl hunt stop` it first, then start it again");
     }
     let path = config_path(root);
     let text =
@@ -1901,7 +1904,7 @@ pub fn rename(root: &Path, old: &str, new: &str) -> Result<()> {
     println!("Renamed {old} to {new}.");
     if !was_trusted {
         println!(
-            "{} isn't trusted yet; `lumo trust` it before the hunt runs it.",
+            "{} isn't trusted yet; `owl trust` it before the hunt runs it.",
             hunt::FILE
         );
     }
@@ -1921,8 +1924,8 @@ pub async fn test(root: &Path) -> Result<()> {
             .any(|c| c.server.name == s.server);
         if !have {
             log(&format!(
-                "alerts.slack posts with `{}` on MCP server `{}`, which isn't set up: `lumo mcp` \
-                 lists them, `lumo mcp login {}` signs in",
+                "alerts.slack posts with `{}` on MCP server `{}`, which isn't set up: `owl mcp` \
+                 lists them, `owl mcp login {}` signs in",
                 s.tool, s.server, s.server
             ));
         }

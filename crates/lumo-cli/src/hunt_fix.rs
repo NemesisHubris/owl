@@ -1206,6 +1206,7 @@ impl Fixer {
             allowed_by_rule: false,
             session: None,
             permission_mode: None,
+            person_said: None,
         };
         let branch = rec.branch.clone().unwrap_or_default();
         let vars = [

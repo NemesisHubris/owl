@@ -155,7 +155,7 @@ pub fn login_hint(server: &Server) -> String {
         ""
     };
     format!(
-        "it needs you to sign in{also}: use /mcp, or run `lumo mcp login {}`",
+        "it needs you to sign in{also}: use /mcp, or run `owl mcp login {}`",
         server.name
     )
 }

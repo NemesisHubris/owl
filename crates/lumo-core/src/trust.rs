@@ -84,11 +84,11 @@ pub fn untrusted_warning(root: &Path, path: &Path, off: &str) -> String {
     match refusal(root, path) {
         Some(why) => format!(
             "{} {why}, which Lumo never trusts, so {off}: make it a regular file in this \
-             project, review it, then run `lumo trust`",
+             project, review it, then run `owl trust`",
             path.display()
         ),
         None => format!(
-            "{} isn't trusted yet, so {off}: review it, then run `lumo trust`",
+            "{} isn't trusted yet, so {off}: review it, then run `owl trust`",
             path.display()
         ),
     }

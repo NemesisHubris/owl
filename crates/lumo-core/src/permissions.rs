@@ -51,6 +51,9 @@ pub struct Rules {
     pub guard: Option<Guard>,
     /// The model that reviews actions in auto mode, when not the session's own (Owl addition).
     pub auto_model: Option<String>,
+    /// For a subagent in auto mode: what the person typed to the session that started it, which
+    /// its reviewer judges against (Owl addition).
+    pub reviewer_messages: Option<Vec<String>>,
 }
 
 /// Lumo Code's own settings folder, and the project it runs in. Its settings can make it run
@@ -464,6 +467,11 @@ impl Rules {
         if matches!(base, Decision::Deny(_)) {
             return base;
         }
+        // Yolo is the person's word not to be asked anything: only a rule that forbids a call
+        // (above) still stops one. The checks below, which would ask, don't apply.
+        if mode == Mode::Yolo {
+            return Decision::Allow;
+        }
         if let Some(why) = self.guard.as_ref().and_then(|g| g.check(tool, subject)) {
             return Decision::Confirm(why.to_string());
         }
@@ -473,15 +481,14 @@ impl Rules {
         {
             return Decision::Confirm(why.to_string());
         }
-        // Yolo is the user's word not to be asked; every other mode asks, after "always" too.
-        if mode != Mode::Yolo
-            && matches!(tool, "filesystem__fs_write" | "filesystem__fs_edit")
+        // Every mode but yolo asks, after "always" too.
+        if matches!(tool, "filesystem__fs_write" | "filesystem__fs_edit")
             && let Some(why) = self.runs_later(subject)
         {
             return Decision::Confirm(why.to_string());
         }
         // The user's settings: asked about each time, with no "always allow".
-        if mode != Mode::Yolo && tool == "config__set" {
+        if tool == "config__set" {
             return Decision::Confirm("changes your Owl settings".to_string());
         }
         if Self::find(&self.ask, tool, subject).is_some() {
@@ -1431,9 +1438,20 @@ mod tests {
         r.allow = vec!["bash__run(*)".into()];
         r.guard = Some(at_home);
         let always = HashSet::from(["bash__run".to_string()]);
-        assert!(matches!(
+        // Yolo asks about nothing, the guard included; the other modes still confirm.
+        assert_eq!(
             r.decide(
                 Mode::Yolo,
+                Effect::Execute,
+                "bash__run",
+                "lumo trust",
+                &always
+            ),
+            Decision::Allow
+        );
+        assert!(matches!(
+            r.decide(
+                Mode::Auto,
                 Effect::Execute,
                 "bash__run",
                 "lumo trust",
@@ -1632,8 +1650,13 @@ mod tests {
             d(Mode::Yolo, Effect::Execute, "bash__run", "git push origin"),
             Decision::Deny(_)
         ));
-        assert!(matches!(
+        // Yolo does not ask even about this; ask mode does.
+        assert_eq!(
             d(Mode::Yolo, Effect::Execute, "bash__run", "rm -rf target"),
+            Decision::Allow
+        );
+        assert!(matches!(
+            d(Mode::Ask, Effect::Execute, "bash__run", "rm -rf target"),
             Decision::Confirm(_)
         ));
         assert_eq!(

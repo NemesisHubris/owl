@@ -47,7 +47,7 @@ pub async fn signed_in() -> Option<Account> {
             return None;
         }
         eprintln!(
-            "warning: couldn't renew your Lumo session ({e:#}); run `lumo login` if requests fail"
+            "warning: couldn't renew your Lumo session ({e:#}); run `owl login` if requests fail"
         );
     }
     let changed = match account.ensure_api_key(KEY_MARGIN_DAYS, false).await {
@@ -83,7 +83,7 @@ fn forget_ended(home: &Path, e: &anyhow::Error) -> bool {
 }
 
 fn ended_notice() -> &'static str {
-    "Your Lumo session has ended, so this machine is signed out. Run `lumo login` to sign in again."
+    "Your Lumo session has ended, so this machine is signed out. Run `owl login` to sign in again."
 }
 
 /// Sign out on an error that ended the session, and say how to sign back in.
@@ -101,7 +101,7 @@ fn signed_out_if_ended<T>(result: Result<T>) -> Result<T> {
 const KEY_MARGIN_DAYS: i64 = 30;
 
 const RETIRED_SIGN_IN: &str = "Lumo Code now signs in to Proton as an app for your platform, so \
-                               your saved sign-in no longer works. Sign in again with `lumo login`.";
+                               your saved sign-in no longer works. Sign in again with `owl login`.";
 
 pub(crate) fn open_browser(url: &str) -> bool {
     let Some(url) = openable(url) else {
@@ -243,7 +243,7 @@ pub async fn login_lines_with(browser: bool, say: impl Fn(Say)) -> Result<Vec<St
     let key_note = match made {
         Ok(_) => account.api_key.as_ref().map(|k| {
             o.highlight(&format!(
-                "Lumo requests use an API key made for this machine (see `lumo keys`), renewed \
+                "Lumo requests use an API key made for this machine (see `owl keys`), renewed \
                  before it expires on {}.",
                 o.bold(date(k.expires))
             ))
@@ -372,7 +372,7 @@ pub fn whoami_lines() -> Vec<String> {
     let home = home();
     let Some((email, api)) = store::who(&home) else {
         return vec![
-            "Not signed in. Run `lumo login` to save sessions to your Lumo account.".into(),
+            "Not signed in. Run `owl login` to save sessions to your Lumo account.".into(),
         ];
     };
     let mut out = vec![email];
@@ -382,7 +382,7 @@ pub fn whoami_lines() -> Vec<String> {
     if let Ok(Some(a)) = store::load(&home) {
         if lumo_auth::client_id_retired(&a.client_id) {
             out.push(
-                "  sign in again with `lumo login`: this sign-in is from an older Lumo Code".into(),
+                "  sign in again with `owl login`: this sign-in is from an older Lumo Code".into(),
             );
             return out;
         }
@@ -413,7 +413,7 @@ fn tokens_short(n: u64) -> String {
 /// The saved account with fresh tokens. Prints nothing, so it's safe inside the UI.
 async fn keys_account() -> Result<(Account, lumo_auth::Api)> {
     let home = home();
-    let mut account = store::load(&home)?.context("not signed in; run `lumo login` first")?;
+    let mut account = store::load(&home)?.context("not signed in; run `owl login` first")?;
     if lumo_auth::client_id_retired(&account.client_id) {
         anyhow::bail!("{RETIRED_SIGN_IN}");
     }
@@ -532,7 +532,7 @@ pub async fn keys_create(name: &str, days: u64) -> Result<()> {
     println!("{secret}");
     if std::io::stdout().is_terminal() {
         eprintln!(
-            "\nUse it with `export LUMO_API_KEY=<key>`, e.g. in CI. `lumo keys delete {}` revokes it.",
+            "\nUse it with `export LUMO_API_KEY=<key>`, e.g. in CI. `owl keys delete {}` revokes it.",
             key.name
         );
     }
@@ -556,7 +556,7 @@ async fn keys_delete_inner(which: &str) -> Result<Vec<String>> {
         .collect();
     let key = match matches.as_slice() {
         [k] => *k,
-        [] => anyhow::bail!("no API key named “{which}” (see `lumo keys`)"),
+        [] => anyhow::bail!("no API key named “{which}” (see `owl keys`)"),
         _ => anyhow::bail!("several API keys are named “{which}”; delete one in the Lumo web app"),
     };
     keys::delete(&api, &key.id).await?;
@@ -593,7 +593,7 @@ fn replaced_notice(o: &sync::Outcome) -> String {
 pub async fn sync_all(root: &Path) -> Result<()> {
     let mut account = signed_in()
         .await
-        .context("not signed in; run `lumo login` first")?;
+        .context("not signed in; run `owl login` first")?;
     let api = account.api_in(&home());
     let (mut sessions, mut messages, mut failed) = (0, 0, 0);
     let mut project = sync::project_name(root);
@@ -772,9 +772,9 @@ impl Syncer {
         match tokio::time::timeout(Duration::from_secs(15), self.run()).await {
             Ok(Ok(_)) => {}
             Ok(Err(e)) => {
-                eprintln!("Couldn't save the session to Lumo ({e:#}); `lumo sync` retries.")
+                eprintln!("Couldn't save the session to Lumo ({e:#}); `owl sync` retries.")
             }
-            Err(_) => eprintln!("Saving to Lumo timed out; `lumo sync` retries."),
+            Err(_) => eprintln!("Saving to Lumo timed out; `owl sync` retries."),
         }
     }
 }
@@ -799,6 +799,11 @@ const UI_COMMANDS: &[Command] = &[
         name: "/logout",
         args: "",
         help: "sign out and revoke this machine's API key",
+    },
+    Command {
+        name: "/provider",
+        args: "[remove <name>]",
+        help: "the services Owl can use; remove one you added (/setup adds another)",
     },
 ];
 
@@ -918,6 +923,19 @@ impl Commands for UiCommands {
     fn run(&self, name: &str, arg: &str) -> Option<Running> {
         let running: Running = match name {
             "/whoami" => Box::pin(async { text(Ok(whoami_lines())) }),
+            "/provider" => {
+                let arg = arg.to_string();
+                Box::pin(async move {
+                    let home = lumo_core::lumo_home();
+                    tokio::task::spawn_blocking(move || {
+                        crate::onboarding::provider_admin(&home, &arg)
+                    })
+                    .await
+                    .map_err(|e| e.to_string())
+                    .and_then(|r| r)
+                    .map(|l| l.into_iter().map(Out::Text).collect())
+                })
+            }
             // Also not in the menu: `/privacy deny ...` edits the always-hidden words.
             "/privacy" => {
                 let (arg, root) = (arg.to_string(), self.root.clone());
@@ -971,7 +989,7 @@ impl Commands for UiCommands {
                     {
                         l.push(
                             "This session reached Lumo through your account, so new messages \
-                             will fail. Exit and run `lumo` again, or `lumo login` to sign back in."
+                             will fail. Exit and run `owl` again, or `owl login` to sign back in."
                                 .into(),
                         );
                     }
@@ -1039,9 +1057,9 @@ mod tests {
 
         assert!(signed_in().await.is_none());
         let Err(err) = keys_account().await else {
-            panic!("`lumo keys` used the old sign-in");
+            panic!("`owl keys` used the old sign-in");
         };
-        assert!(format!("{err:#}").contains("lumo login"), "{err:#}");
+        assert!(format!("{err:#}").contains("owl login"), "{err:#}");
         let who = whoami_lines();
         assert_eq!(who[0], "e@proton.me");
         assert!(who.iter().any(|l| l.contains("sign in again")), "{who:?}");

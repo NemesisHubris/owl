@@ -101,7 +101,7 @@ pub fn load(home: &Path) -> Result<Option<Account>> {
     // account.json isn't secret and anything can edit it; the tokens follow `api_url`.
     crate::proton_url(&meta.api_url).with_context(|| {
         format!(
-            "account.json sends your session to {}; run `lumo login` again",
+            "account.json sends your session to {}; run `owl login` again",
             meta.api_url
         )
     })?;
@@ -111,7 +111,7 @@ pub fn load(home: &Path) -> Result<Option<Account>> {
     };
     let Some(secrets) = secrets else {
         bail!(
-            "signed in as {}, but the saved credentials are missing; run `lumo login`",
+            "signed in as {}, but the saved credentials are missing; run `owl login`",
             meta.email
         );
     };

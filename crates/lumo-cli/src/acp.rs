@@ -232,7 +232,7 @@ impl Server {
             "authMethods": [{
                 "id": LOGIN_METHOD,
                 "name": "Sign in with Proton",
-                "description": "Opens your browser to sign in to your Proton account, as `lumo login` does",
+                "description": "Opens your browser to sign in to your Proton account, as `owl login` does",
             }],
         })
     }
@@ -272,8 +272,8 @@ impl Server {
         } else {
             return Err(RpcError::new(
                 RpcError::AUTH_REQUIRED,
-                "Lumo Code with Lumo needs your Lumo account: sign in, or run `lumo login` in a \
-                 terminal. Or run `lumo setup` to use your own API key for another provider.",
+                "Lumo Code with Lumo needs your Lumo account: sign in, or run `owl login` in a \
+                 terminal. Or run `owl setup` to use your own API key for another provider.",
             ));
         };
         *cached = Some(found.clone());

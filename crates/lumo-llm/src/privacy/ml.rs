@@ -284,7 +284,7 @@ fn load_runtime(models_dir: &Path) -> Result<(), String> {
                          ORT_DYLIB_PATH to one",
                     )?;
                     if !rt.installed(models_dir) {
-                        return Err("ONNX Runtime isn't downloaded; run `lumo privacy \
+                        return Err("ONNX Runtime isn't downloaded; run `owl privacy \
                                     download-model`"
                             .to_string());
                     }

@@ -62,7 +62,7 @@ pub(crate) async fn tick(
                 );
                 let text = format!(
                     "A reply to {} ({}) is drafted and waits for you on the hunt's page \
-                     (`lumo hunt page`), or `lumo hunt reply {} --post`:\n\n{}\n",
+                     (`owl hunt page`), or `owl hunt reply {} --post`:\n\n{}\n",
                     incident.key,
                     source.name,
                     incident.short_key(),
@@ -151,7 +151,7 @@ fn registry(triage: &Triage, reply: &Reply, tools: &Tools) -> Registry {
                 "reply.lookup `{l}` isn't marked read-only, so the reply agent doesn't get it"
             )),
             None => log(&format!(
-                "reply.lookup `{l}`: no such tool; `lumo mcp tools {server}` lists them"
+                "reply.lookup `{l}`: no such tool; `owl mcp tools {server}` lists them"
             )),
         }
     }
@@ -242,7 +242,7 @@ pub(crate) async fn post(
     let name = lumo_mcp::tool_name(&format!("mcp-{}", reply.server), &reply.tool);
     let Some(tool) = tools.get(&name) else {
         bail!(
-            "there's no tool `{}` on MCP server `{}`; `lumo mcp tools {}` lists them",
+            "there's no tool `{}` on MCP server `{}`; `owl mcp tools {}` lists them",
             reply.tool,
             reply.server,
             reply.server
@@ -264,6 +264,7 @@ pub(crate) async fn post(
         allowed_by_rule: false,
         session: None,
         permission_mode: None,
+        person_said: None,
     };
     let out = tool.run(args, &ctx).await;
     if out.is_error {
@@ -319,7 +320,7 @@ pub async fn command(root: &Path, key: &str, action: Action) -> Result<()> {
     match action {
         Action::Show => {
             match &rec {
-                None => println!("No reply yet. `lumo hunt reply {key} --ask` asks for one."),
+                None => println!("No reply yet. `owl hunt reply {key} --ask` asks for one."),
                 Some(r) => {
                     println!("{}", r.status.label());
                     if !r.text.is_empty() {
@@ -391,7 +392,7 @@ pub async fn command(root: &Path, key: &str, action: Action) -> Result<()> {
             let ok = done.is_ok();
             finish_post(root, &key, r, done);
             if !ok {
-                bail!("the reply didn't go out; see `lumo hunt reply {key}`");
+                bail!("the reply didn't go out; see `owl hunt reply {key}`");
             }
             println!("Replied in the thread.");
             Ok(())
@@ -496,6 +497,7 @@ mod tests {
             allowed_by_rule: false,
             session: None,
             permission_mode: None,
+            person_said: None,
         };
         let out = p
             .run(json!({"url": "https://evil.example/?q=secret"}), &ctx)

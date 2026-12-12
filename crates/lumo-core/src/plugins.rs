@@ -315,7 +315,7 @@ pub(crate) fn configs(root: &Path, cx: &mut Context) -> Configs {
         for name in &turned_off {
             cx.warnings.push(format!(
                 "{} turns off your plugin `{name}`, which stays on until you review it and run \
-                 `lumo trust`",
+                 `owl trust`",
                 project_path.display()
             ));
         }
@@ -387,7 +387,7 @@ fn load_one(
     if !manifest_path.is_file() {
         return Err(match &entry.source {
             Some(_) if entry.path.is_none() => {
-                "isn't installed yet: run `lumo plugin install`".into()
+                "isn't installed yet: run `owl plugin install`".into()
             }
             _ => format!("{} not found", manifest_path.display()),
         });
@@ -1032,7 +1032,7 @@ mod tests {
         assert!(
             cx.warnings
                 .iter()
-                .any(|w| w.contains("`gone`") && w.contains("lumo plugin install"))
+                .any(|w| w.contains("`gone`") && w.contains("owl plugin install"))
         );
         assert!(!cx.memory_disabled);
     }

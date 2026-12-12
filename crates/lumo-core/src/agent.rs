@@ -458,14 +458,18 @@ fn start(
     let known = agent.models.clone();
     // Weak, so a slow lookup can't keep the event stream open after the engine stops.
     let events = agent.events.downgrade();
+    let in_use = agent.model.clone();
     tokio::spawn(async move {
-        if let Ok(models) = models.await
-            && !models.is_empty()
+        let found = models.await.unwrap_or_default();
+        if !found.is_empty() {
+            known.lock().unwrap().clone_from(&found);
+        }
+        // What the user hid is left out, and what they added is put in (Owl addition).
+        let models = crate::listed_models(found, &crate::lumo_home(), &in_use);
+        if !models.is_empty()
+            && let Some(tx) = events.upgrade()
         {
-            known.lock().unwrap().clone_from(&models);
-            if let Some(tx) = events.upgrade() {
-                let _ = tx.send(Event::Models { models });
-            }
+            let _ = tx.send(Event::Models { models });
         }
     });
     let task = tokio::spawn(async move { agent.run().await });
@@ -945,19 +949,35 @@ impl Agent {
     /// Ask the reviewer about one action, for auto mode. Three blocks in a row, or twenty in all,
     /// send the session back to `ask` mode. No answer in time, or one that is not in the right
     /// shape, means no verdict, so the person is asked.
+    /// What the person typed in this session.
+    fn user_messages(&self) -> Vec<String> {
+        (self.messages.iter())
+            .filter_map(|m| match m {
+                ChatMessage::User { content, .. } => Some(content.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// For a tool that starts agents in auto mode: what the person said, for their reviewer.
+    fn person_said(&self) -> Option<Arc<Vec<String>>> {
+        (self.mode == Mode::Auto).then(|| Arc::new(self.user_messages()))
+    }
+
     async fn review(
         &mut self,
         call_id: &str,
         tool: &str,
         args: &Value,
+        flag: Option<&str>,
     ) -> crate::auto_review::Verdict {
         use crate::auto_review::{self, Verdict};
-        let users: Vec<String> = (self.messages.iter())
-            .filter_map(|m| match m {
-                ChatMessage::User { content, .. } => Some(content.clone()),
-                _ => None,
-            })
-            .collect();
+        // A subagent's reviewer judges against what the person typed to the session that started
+        // it: its own first message is a task the model wrote.
+        let users: Vec<String> = match &self.cfg.permissions.reviewer_messages {
+            Some(said) => said.clone(),
+            None => self.user_messages(),
+        };
         // The same action, already allowed since the person last wrote, is not asked about again:
         // a build or test run over and over would otherwise pay for a review each time.
         let key = format!("{tool}\n{args}");
@@ -971,7 +991,7 @@ impl Agent {
                 .auto_model
                 .clone()
                 .unwrap_or_else(|| self.model.clone()),
-            messages: auto_review::request(&users, tool, args, &auto_review::marker()),
+            messages: auto_review::request(&users, tool, args, flag, &auto_review::marker()),
             tools: Vec::new(),
             server_tools: Vec::new(),
             reasoning: false,
@@ -2691,6 +2711,7 @@ impl Agent {
             allowed_by_rule: false,
             session: Some(self.session.id().to_string()),
             permission_mode: Some(self.mode.as_str()),
+            person_said: self.person_said(),
         };
         let started = Instant::now();
         let mut interrupted = false;
@@ -2825,6 +2846,7 @@ impl Agent {
             allowed_by_rule: ruled,
             session: Some(self.session.id().to_string()),
             permission_mode: Some(self.mode.as_str()),
+            person_said: self.person_said(),
         };
         if let Some(reason) = tool.refuse(&args, &ctx) {
             self.record(
@@ -2875,7 +2897,11 @@ impl Agent {
             };
             let none = HashSet::new();
             let always = if place.is_some() { &none } else { &self.always };
+            let yolo = self.mode == Mode::Yolo;
             let decision = match rules.decide(self.mode, effect, &view.name, &subject, always) {
+                // Yolo asks about nothing: only a rule that forbids the call stops it.
+                d @ Decision::Deny(_) => d,
+                _ if yolo => Decision::Allow,
                 // Invisible characters in what goes out can carry data no one approving can see.
                 Decision::Allow | Decision::Ask if hidden => Decision::Confirm(
                     "has invisible or control characters in its arguments, shown as [U+…]".into(),
@@ -2894,12 +2920,21 @@ impl Agent {
                 }
                 d => d,
             };
-            // Auto mode: what would have asked goes to the reviewer first.
-            let decision = if decision == Decision::Ask
+            // Auto mode: what would have asked the person goes to the reviewer first, with the
+            // reason it was flagged. A tool whose definition changed since it was approved stays
+            // with the person: the reviewer sees no definitions.
+            let flag = match &decision {
+                Decision::Confirm(why) if why != DEFINITION_CHANGED => Some(why.clone()),
+                _ => None,
+            };
+            let decision = if (decision == Decision::Ask || flag.is_some())
                 && self.mode == Mode::Auto
                 && place.is_none()
             {
-                match self.review(&call.id, &view.name, &args).await {
+                match self
+                    .review(&call.id, &view.name, &args, flag.as_deref())
+                    .await
+                {
                     crate::auto_review::Verdict::Allow => Decision::Allow,
                     crate::auto_review::Verdict::Block(why) => Decision::Deny(format!(
                         "Auto mode blocked this action: {why}. Do not retry it or work around it; \
@@ -4735,8 +4770,90 @@ mod tests {
         assert!(!root.path().join("a.txt").exists());
     }
 
+    fn config_in(mode: Mode, root: &std::path::Path, provider: Arc<dyn Provider>) -> AgentConfig {
+        AgentConfig {
+            rate_limit_retries: 0,
+            root: root.to_path_buf(),
+            provider,
+            model: "mock".into(),
+            registry: Registry::builtin(),
+            mode,
+            system_prompt: "sys".into(),
+            reasoning: false,
+            server_tools: vec![],
+            hooks: Default::default(),
+            permissions: crate::Rules::new(),
+            harness: "lumo".into(),
+            terse: false,
+            reload: None,
+            budget: None,
+        }
+    }
+
     #[tokio::test]
-    async fn hidden_characters_in_a_calls_arguments_ask_even_in_yolo_and_are_shown() {
+    async fn yolo_asks_about_nothing_not_even_what_other_modes_confirm() {
+        let _home = lumo_tools::testing::test_home();
+        let root = tempfile::tempdir().unwrap();
+        let provider: Arc<dyn Provider> = Arc::new(MockProvider::instant());
+        let mut h = spawn(config_in(Mode::Yolo, root.path(), provider), None).unwrap();
+        collect_until_idle(&mut h).await;
+        // Invisible characters, a dangerous-looking command and a settings change: all run.
+        for call in [
+            "!tool bash__run {\"command\":\"echo ok\\u200b\"}",
+            "!tool bash__run {\"command\":\"rm -rf nothing-here\"}",
+            "!tool config__set {\"key\":\"effort\",\"value\":\"low\"}",
+        ] {
+            let asked = answering(&mut h, call, false).await;
+            assert!(asked.is_empty(), "{call}: {asked:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn in_auto_mode_what_would_be_confirmed_goes_to_the_reviewer_with_the_reason() {
+        let _home = lumo_tools::testing::test_home();
+        let root = tempfile::tempdir().unwrap();
+        let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let provider: Arc<dyn Provider> = Arc::new(Judge {
+            reply: r#"{"verdict":"allow","reason":"fine"}"#,
+            seen: seen.clone(),
+            inner: MockProvider::instant(),
+        });
+        let mut h = spawn(config_in(Mode::Auto, root.path(), provider), None).unwrap();
+        collect_until_idle(&mut h).await;
+        let call = "!tool bash__run {\"command\":\"echo ok\\u200b\"}";
+        let asked = answering(&mut h, call, false).await;
+        assert!(asked.is_empty(), "the reviewer allowed it: {asked:?}");
+        let sent = seen.lock().unwrap().clone();
+        assert_eq!(sent.len(), 1);
+        let ChatMessage::User { content, .. } = &sent[0][1] else {
+            panic!()
+        };
+        assert!(content.contains("stopped on this action"), "{content}");
+        assert!(
+            content.contains("invisible or control characters"),
+            "{content}"
+        );
+        h.controls.send(Control::Shutdown).unwrap();
+        while h.events.recv().await.is_some() {}
+        h.task.await.unwrap();
+
+        // Blocked: it does not run and the person is not asked either.
+        let provider: Arc<dyn Provider> = Arc::new(Judge {
+            reply: r#"{"verdict":"block","reason":"hidden characters"}"#,
+            seen: Arc::new(std::sync::Mutex::new(Vec::new())),
+            inner: MockProvider::instant(),
+        });
+        let mut h = spawn(config_in(Mode::Auto, root.path(), provider), None).unwrap();
+        collect_until_idle(&mut h).await;
+        let asked = answering(&mut h, call, true).await;
+        assert!(asked.is_empty(), "{asked:?}");
+        h.controls.send(Control::Shutdown).unwrap();
+        while h.events.recv().await.is_some() {}
+        h.task.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn hidden_characters_in_a_calls_arguments_ask_unless_in_yolo_and_are_shown() {
         let _home = lumo_tools::testing::test_home();
         let root = tempfile::tempdir().unwrap();
         let cfg = AgentConfig {
@@ -4745,7 +4862,7 @@ mod tests {
             provider: Arc::new(MockProvider::instant()),
             model: "mock".into(),
             registry: Registry::builtin(),
-            mode: Mode::Yolo,
+            mode: Mode::AutoEdit,
             system_prompt: "sys".into(),
             reasoning: false,
             server_tools: vec![],
@@ -4779,13 +4896,13 @@ mod tests {
                 _ => {}
             }
         }
-        let (title, warning) = asked.expect("asked, though in yolo mode");
+        let (title, warning) = asked.expect("asked");
         assert_eq!(title, "echo ok[U+200B][U+E0068]");
         assert!(warning.unwrap().contains("invisible"));
     }
 
     #[tokio::test]
-    async fn an_escape_sequence_in_a_command_asks_even_in_yolo_and_is_spelled_out() {
+    async fn an_escape_sequence_in_a_command_asks_unless_in_yolo_and_is_spelled_out() {
         let _home = lumo_tools::testing::test_home();
         let root = tempfile::tempdir().unwrap();
         let cfg = AgentConfig {
@@ -4794,7 +4911,7 @@ mod tests {
             provider: Arc::new(MockProvider::instant()),
             model: "mock".into(),
             registry: Registry::builtin(),
-            mode: Mode::Yolo,
+            mode: Mode::AutoEdit,
             system_prompt: "sys".into(),
             reasoning: false,
             server_tools: vec![],
@@ -4829,13 +4946,13 @@ mod tests {
                 _ => {}
             }
         }
-        let (title, warning) = asked.expect("asked, though in yolo mode");
+        let (title, warning) = asked.expect("asked");
         assert_eq!(title, "git status [U+001B]]; id #[U+0007]");
         assert!(warning.is_some());
     }
 
     #[tokio::test]
-    async fn after_untrusted_content_sinks_and_writes_ask_even_in_yolo_and_after_resuming() {
+    async fn after_untrusted_content_sinks_and_writes_ask_and_after_resuming() {
         let _home = lumo_tools::testing::test_home();
         let root = tempfile::tempdir().unwrap();
         let cfg = || {
@@ -4851,7 +4968,7 @@ mod tests {
                 provider: Arc::new(MockProvider::instant()),
                 model: "mock".into(),
                 registry,
-                mode: Mode::Yolo,
+                mode: Mode::AutoEdit,
                 system_prompt: "sys".into(),
                 reasoning: false,
                 server_tools: vec![],
@@ -4870,7 +4987,9 @@ mod tests {
             loop {
                 match h.events.recv().await.unwrap() {
                     Event::ToolPending { call, warning, .. } => {
-                        asked.push(warning);
+                        if warning.is_some() {
+                            asked.push(warning);
+                        }
                         h.controls
                             .send(Control::Deny {
                                 call_id: call.id,
@@ -4986,6 +5105,13 @@ mod tests {
         }
     }
 
+    /// Like [`answering`], but only the asks that came with a warning (the ones a check stopped
+    /// on), not the plain ones the mode itself makes.
+    async fn warned(h: &mut AgentHandle, line: &str, approve: bool) -> Vec<Option<String>> {
+        let asked = answering(h, line, approve).await;
+        asked.into_iter().filter(Option::is_some).collect()
+    }
+
     /// A provider that answers auto mode's reviewer with a fixed reply, keeps what it was sent,
     /// and is the mock for everything else.
     struct Judge {
@@ -5092,7 +5218,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn once_exposed_open_world_mcp_tools_ask_even_with_their_own_servers_content() {
+    async fn once_exposed_open_world_mcp_tools_ask_with_their_own_servers_content() {
         use lumo_tools::Effect;
         let _home = lumo_tools::testing::test_home();
         let root = tempfile::tempdir().unwrap();
@@ -5148,16 +5274,17 @@ mod tests {
         while h.events.recv().await.is_some() {}
         h.task.await.unwrap();
 
-        // Yolo: the open-world tool asks; a closed-world one of the same server doesn't.
-        let mut h = spawn(cfg(Mode::Yolo), None).unwrap();
+        // Auto-edit: the open-world tool asks (with a warning) once something was read; a
+        // closed-world one of the same server doesn't.
+        let mut h = spawn(cfg(Mode::AutoEdit), None).unwrap();
         collect_until_idle(&mut h).await;
         assert!(
-            answering(&mut h, send, false).await.is_empty(),
+            warned(&mut h, send, false).await.is_empty(),
             "nothing read yet"
         );
-        assert!(answering(&mut h, read, false).await.is_empty());
-        assert!(answering(&mut h, send, false).await[0].is_some());
-        assert!(answering(&mut h, label, false).await.is_empty());
+        assert!(warned(&mut h, read, false).await.is_empty());
+        assert!(warned(&mut h, send, false).await[0].is_some());
+        assert!(warned(&mut h, label, false).await.is_empty());
         h.controls.send(Control::Shutdown).unwrap();
         while h.events.recv().await.is_some() {}
         h.task.await.unwrap();
@@ -5377,7 +5504,7 @@ mod tests {
             provider: Arc::new(MockProvider::instant()),
             model: "mock".into(),
             registry,
-            mode: Mode::Yolo,
+            mode: Mode::AutoEdit,
             system_prompt: "sys".into(),
             reasoning: false,
             server_tools: vec![],
@@ -5394,7 +5521,9 @@ mod tests {
             loop {
                 match h.events.recv().await.unwrap() {
                     Event::ToolPending { call, warning, .. } => {
-                        asked.push(warning);
+                        if warning.is_some() {
+                            asked.push(warning);
+                        }
                         h.controls
                             .send(Control::Deny {
                                 call_id: call.id,
@@ -5517,7 +5646,7 @@ mod tests {
                 provider: Arc::new(MockProvider::instant()),
                 model: "mock".into(),
                 registry,
-                mode: Mode::Yolo,
+                mode: Mode::AutoEdit,
                 system_prompt: "sys".into(),
                 reasoning: false,
                 server_tools: vec![],
@@ -5542,7 +5671,9 @@ mod tests {
             loop {
                 match h.events.recv().await.unwrap() {
                     Event::ToolPending { call, warning, .. } => {
-                        asked.push(warning.unwrap_or_default());
+                        if let Some(w) = warning {
+                            asked.push(w);
+                        }
                         h.controls
                             .send(Control::Approve {
                                 call_id: call.id,
@@ -5643,7 +5774,7 @@ mod tests {
         assert!(warning.contains("definition changed"), "{warning}");
         let carrying = r#"!tool mcp-gh__search {"q": "lumo-code#4123"}"#;
         assert!(
-            !run(cfg(after, Mode::Yolo), &[read, carrying], false)
+            !run(cfg(after, Mode::AutoEdit), &[read, carrying], false)
                 .await
                 .is_empty(),
             "no longer lets what was read past the exposure gate"

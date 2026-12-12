@@ -84,9 +84,10 @@ That's Lumo Code reading the tokens and keys of the MCP servers you set up in Lu
 Choose **Always Allow**. To avoid this altogether, add `"lumoDesktop": false` to
 `~/.lumo/mcp.json`.
 
-**Lumo Code keeps asking about a command, even in yolo mode**
-Some commands, such as `rm -rf` and `git push --force`, are always checked. See
-[Permission modes and approvals](permissions.md).
+**Owl keeps asking about a command**
+In ask, auto-edit and auto mode, some commands, such as `rm -rf` and `git push --force`, are always
+checked, and so is anything after the agent has read from the web. In auto mode a second AI
+decides first. Yolo mode never asks. See [Permission modes and approvals](permissions.md).
 
 **"no model “…”"**
 Type `/model` to see the models available, and pick one of those.

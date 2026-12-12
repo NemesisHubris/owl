@@ -20,7 +20,7 @@ pub async fn open(link: &str) -> Result<()> {
         .await
         .map_err(anyhow::Error::msg)?
     {
-        bail!("no sign-in in Lumo Code is waiting for this link; run `lumo mcp login` again");
+        bail!("no sign-in in Lumo Code is waiting for this link; run `owl mcp login` again");
     }
     Ok(())
 }

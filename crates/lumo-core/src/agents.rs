@@ -349,10 +349,14 @@ fn never(name: &str) -> bool {
         || name.starts_with("peers__")
 }
 
-/// The permission mode an agent runs in for a session in `parent`: never looser.
-pub fn child_mode(parent: &str) -> Mode {
+/// The permission mode an agent runs in for a session in `parent`: never looser. In auto mode
+/// the agent is in auto mode too when it can be told what the person said (`has_said`), so its
+/// reviewer judges its commands the way the session's does; without that it may edit but not
+/// run commands.
+pub fn child_mode(parent: &str, has_said: bool) -> Mode {
     match parent {
         "yolo" => Mode::Yolo,
+        "auto" if has_said => Mode::Auto,
         "auto-edit" | "auto" => Mode::AutoEdit,
         _ => Mode::Plan,
     }
@@ -409,8 +413,14 @@ impl Run {
         })
     }
 
-    fn config(&self, def: &AgentDef, parent: &str, root: &Path) -> AgentConfig {
-        let mode = child_mode(parent);
+    fn config(
+        &self,
+        def: &AgentDef,
+        parent: &str,
+        said: Option<&Arc<Vec<String>>>,
+        root: &Path,
+    ) -> AgentConfig {
+        let mode = child_mode(parent, said.is_some());
         let registry = self.tools_for(def, mode);
         let steps = def.max_turns.unwrap_or(DEFAULT_STEPS).clamp(1, MAX_STEPS);
         let system_prompt = prompt_for(def, root, &registry.names(), &self.cx, steps, mode);
@@ -430,7 +440,10 @@ impl Run {
                     .cloned()
                     .collect(),
             },
-            permissions: self.cx.permissions.clone(),
+            permissions: crate::Rules {
+                reviewer_messages: said.map(|s| s.to_vec()),
+                ..self.cx.permissions.clone()
+            },
             harness: self.harness.clone(),
             terse: false,
             reload: None,
@@ -474,6 +487,11 @@ fn prompt_for(
     let limits = match mode {
         Mode::Plan => "You can only read. Don't try to change files or run commands.",
         Mode::AutoEdit => "You can read and edit files. Commands are refused: don't run any.",
+        Mode::Auto => {
+            "You can read, edit files and run commands. A reviewer checks each command before it \
+             runs and may block it: if it does, don't retry or work around it, say in your report \
+             what you wanted to do."
+        }
         _ => "You can read, edit files and run commands.",
     };
     let template = format!(
@@ -510,8 +528,9 @@ impl Tool for Run {
                 "Hand a job to an agent defined in a file. Each task gets a fresh context and \
                  the agent's own instructions and tools; only its final report comes back to \
                  you. An agent never has more power than this session: in plan and ask mode it \
-                 can only read, in auto-edit and auto mode it can also edit files but not run \
-                 commands, in yolo mode it can do both. It cannot ask the user, and it cannot \
+                 can only read; in auto-edit mode it can also edit files but not run commands; in auto mode it \
+                 can edit files and run commands, each command checked by the same reviewer as \
+                 yours; in yolo mode it can do both without checks. It cannot ask the user, and it cannot \
                  see this conversation, so make each task self-contained. Agents that can change \
                  files run one after another, so two never edit at once. Up to {MAX_TASKS} \
                  tasks per call. For research, `agent__explore` is cheaper. Agents:{menu}"
@@ -569,8 +588,9 @@ impl Tool for Run {
                 Err(e) => return ToolOutput::error(e),
             };
             let parent = ctx.permission_mode.unwrap_or("plan");
-            let mode = child_mode(parent);
-            let cfg = self.config(def, parent, &self.root);
+            let said = ctx.person_said.as_ref();
+            let mode = child_mode(parent, said.is_some());
+            let cfg = self.config(def, parent, said, &self.root);
             let writes = mode != Mode::Plan
                 && cfg.registry.names().iter().any(|n| {
                     cfg.registry.get(n).is_some_and(|t| t.effect() != Effect::Read)
@@ -583,7 +603,7 @@ impl Tool for Run {
                 let (n, t) = (many.then_some(i + 1), t.clone());
                 async move {
                     if !isolated {
-                        let cfg = self.config(def, parent, &self.root);
+                        let cfg = self.config(def, parent, said, &self.root);
                         return run_agent(cfg, &self.root, &def.name, &t, n, ctx).await;
                     }
                     let tree = match crate::worktree::create(&self.root, &def.name).await {
@@ -595,7 +615,7 @@ impl Tool for Run {
                             };
                         }
                     };
-                    let cfg = self.config(def, parent, &tree.path);
+                    let cfg = self.config(def, parent, said, &tree.path);
                     let mut run = run_agent(cfg, &tree.path, &def.name, &t, n, ctx).await;
                     run.note = Some(crate::worktree::finish(&tree).await.note(&tree));
                     run
@@ -731,14 +751,16 @@ mod tests {
 
     #[test]
     fn a_child_is_never_in_a_looser_mode_than_its_parent() {
-        assert_eq!(child_mode("ask"), Mode::Plan);
-        assert_eq!(child_mode("plan"), Mode::Plan);
-        assert_eq!(child_mode("auto-edit"), Mode::AutoEdit);
-        // Auto mode's reviewer judges against what the user typed; a child hasn't seen that.
-        assert_eq!(child_mode("auto"), Mode::AutoEdit);
-        assert_eq!(child_mode("yolo"), Mode::Yolo);
+        assert_eq!(child_mode("ask", true), Mode::Plan);
+        assert_eq!(child_mode("plan", true), Mode::Plan);
+        assert_eq!(child_mode("auto-edit", true), Mode::AutoEdit);
+        // Auto mode's reviewer judges against what the person typed, which the child is given;
+        // without it the child may edit but not run commands.
+        assert_eq!(child_mode("auto", true), Mode::Auto);
+        assert_eq!(child_mode("auto", false), Mode::AutoEdit);
+        assert_eq!(child_mode("yolo", true), Mode::Yolo);
         // A parent we can't name gets the strictest.
-        assert_eq!(child_mode("something-new"), Mode::Plan);
+        assert_eq!(child_mode("something-new", true), Mode::Plan);
     }
 
     #[test]
@@ -823,9 +845,17 @@ mod tests {
     }
 
     async fn run_main(mode: Mode, root: &Path, call: &str) -> Vec<String> {
+        let provider: Arc<dyn Provider> = Arc::new(lumo_llm::MockProvider::instant());
+        run_main_with(provider, mode, root, call).await
+    }
+
+    async fn run_main_with(
+        provider: Arc<dyn Provider>,
+        mode: Mode,
+        root: &Path,
+        call: &str,
+    ) -> Vec<String> {
         use crate::{Control, Event};
-        use lumo_llm::MockProvider;
-        let provider: Arc<dyn Provider> = Arc::new(MockProvider::instant());
         let mut registry = Registry::builtin();
         let agents = Run::new(
             root,
@@ -884,6 +914,79 @@ mod tests {
             }
         }
         results
+    }
+
+    /// Answers the auto-mode reviewer with `reply` and remembers what it was shown.
+    struct Judge {
+        reply: &'static str,
+        seen: Arc<std::sync::Mutex<Vec<String>>>,
+        inner: lumo_llm::MockProvider,
+    }
+
+    impl Provider for Judge {
+        fn id(&self) -> &str {
+            "mock"
+        }
+        fn stream(&self, request: lumo_llm::ChatRequest) -> lumo_llm::EventRx {
+            use lumo_llm::{ChatMessage, StreamEvent};
+            let review = matches!(
+                request.messages.first(),
+                Some(ChatMessage::System { content }) if content.starts_with("You are the safety reviewer")
+            );
+            if !review {
+                return self.inner.stream(request);
+            }
+            if let Some(ChatMessage::User { content, .. }) = request.messages.get(1) {
+                self.seen.lock().unwrap().push(content.clone());
+            }
+            let (tx, rx) = tokio::sync::mpsc::channel(4);
+            let reply = self.reply.to_string();
+            tokio::spawn(async move {
+                let _ = tx.send(Ok(StreamEvent::Text(reply))).await;
+            });
+            rx
+        }
+    }
+
+    #[tokio::test]
+    async fn in_auto_mode_an_agent_runs_commands_the_reviewer_allows_and_never_the_ones_it_blocks()
+    {
+        let _home = lumo_tools::testing::test_home();
+        let root = tempfile::tempdir().unwrap();
+        file(
+            &root.path().join(".owl/agents"),
+            "runner.md",
+            "---\nname: runner\ndescription: runs commands\ntools: Bash\n---\nYou run commands.",
+        );
+        let cmd = r#"!tool bash__run {"command":"touch ran.txt"}"#;
+        let call = format!(
+            "!tool {NAME} {}",
+            json!({"agent": "runner", "tasks": [cmd]})
+        );
+        let judge = |reply| {
+            let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+            let provider: Arc<dyn Provider> = Arc::new(Judge {
+                reply,
+                seen: seen.clone(),
+                inner: lumo_llm::MockProvider::instant(),
+            });
+            (provider, seen)
+        };
+
+        let (provider, seen) = judge(r#"{"verdict":"block","reason":"not asked for"}"#);
+        let r = run_main_with(provider, Mode::Auto, root.path(), &call).await;
+        assert!(!root.path().join("ran.txt").exists(), "{r:?}");
+
+        let (provider, seen_allowed) = judge(r#"{"verdict":"allow","reason":"routine"}"#);
+        let r = run_main_with(provider, Mode::Auto, root.path(), &call).await;
+        assert!(root.path().join("ran.txt").exists(), "{r:?}");
+        // The reviewer was shown what the person typed to the session, not only the task.
+        let shown = seen_allowed.lock().unwrap().clone();
+        assert!(
+            shown.iter().any(|s| s.contains("!tool agent__run")),
+            "{shown:?}"
+        );
+        assert!(!seen.lock().unwrap().is_empty());
     }
 
     #[tokio::test]

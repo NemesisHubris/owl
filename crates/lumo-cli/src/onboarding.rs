@@ -13,8 +13,8 @@ use lumo_tui::welcome::{Choice, Welcome};
 
 use crate::{Cli, account, preferences};
 
-pub const OWN_KEY_HINT: &str = "Or use Lumo Code with your own API key for Claude, OpenAI, \
-                                OpenRouter or a local model: run `lumo setup`.";
+pub const OWN_KEY_HINT: &str = "Or use your own key from Claude, OpenAI or OpenRouter, or a model \
+                                on this computer: run `owl setup`.";
 
 /// The provider name that stands for "no model chosen yet": setup carries on with its other
 /// questions, and Owl starts without a model until `/login` or `/setup` picks one.
@@ -58,35 +58,35 @@ const OFFERS: &[Offer] = &[
     Offer {
         name: "anthropic",
         label: "Claude (Anthropic)",
-        detail: "Claude models, with an Anthropic API key.",
+        detail: "Claude models. You paste in a key from Anthropic.",
         keys_at: Some("https://console.anthropic.com/settings/keys"),
         model: "claude-sonnet-4-5",
     },
     Offer {
         name: "openai",
         label: "OpenAI",
-        detail: "GPT models, with an OpenAI API key.",
+        detail: "GPT models. You paste in a key from OpenAI.",
         keys_at: Some("https://platform.openai.com/api-keys"),
         model: "gpt-5",
     },
     Offer {
         name: "openrouter",
         label: "OpenRouter",
-        detail: "Many providers' models with one key.",
+        detail: "Models from many companies, with one key from OpenRouter.",
         keys_at: Some("https://openrouter.ai/settings/keys"),
         model: "anthropic/claude-sonnet-4.5",
     },
     Offer {
         name: "ollama",
         label: "Ollama",
-        detail: "A model running on this computer. No key, and nothing leaves it.",
+        detail: "A model that runs on this computer. No key, and nothing leaves your computer.",
         keys_at: None,
         model: "qwen3",
     },
     Offer {
         name: "lmstudio",
         label: "LM Studio",
-        detail: "A model running on this computer. No key, and nothing leaves it.",
+        detail: "A model that runs on this computer. No key, and nothing leaves your computer.",
         keys_at: None,
         model: "",
     },
@@ -133,8 +133,8 @@ fn terminal() -> bool {
 pub async fn choose(home: &Path, full_screen: bool, notice: Option<&str>) -> Result<Picked> {
     if !terminal() {
         bail!(
-            "`lumo setup` asks questions, so it needs a terminal. Without one, run `lumo login` \
-             for Lumo, or pass --provider and set that provider's API key variable (see `lumo \
+            "Setup asks questions, so it needs a terminal. Without one, run `owl login` to sign \
+             in with Proton, or pass --provider and set that company's key variable (see `owl \
              providers`)."
         );
     }
@@ -197,23 +197,27 @@ async fn privacy_step(ui: &mut impl Ui, picked: &Picked) -> Result<()> {
     if picked.provider == "lumo" {
         return Ok(());
     }
-    let who = OFFERS
-        .iter()
-        .find(|o| o.name == picked.provider)
-        .map_or("the model provider", |o| o.label);
+    let who = OFFERS.iter().find(|o| o.name == picked.provider);
     let options = [
         (
-            "Turn on privacy mode (recommended)",
-            "Mask personal data before requests leave this computer. `/privacy off` turns it off.",
+            "Yes, hide personal details (recommended)",
+            "Emails, phone numbers, card numbers and keys are hidden before anything leaves this computer. /privacy off turns it off.",
         ),
         (
-            "Leave it off",
-            "Send text as written. `/privacy on` turns it on later.",
+            "No, send everything as written",
+            "/privacy on turns it on later.",
         ),
     ];
-    let title = "Turn on privacy mode?";
-    let skip = "Leave privacy mode as it is for now. `/privacy on` turns it on later.";
-    let answer = choose_or_skip(ui, title, &privacy_note(who), &options, 0, skip)?;
+    let title = "Hide personal details before sending?";
+    let skip = "Decide later. /privacy on turns it on.";
+    let answer = choose_or_skip(
+        ui,
+        title,
+        &privacy_note(who.map(|o| o.label)),
+        &options,
+        0,
+        skip,
+    )?;
     let on = match answer {
         Some(at) => {
             crate::privacy::remember(at == 0);
@@ -232,25 +236,26 @@ async fn privacy_step(ui: &mut impl Ui, picked: &Picked) -> Result<()> {
 fn safety(home: &Path, ui: &mut impl Ui) -> Result<()> {
     let options = [
         (
-            "Ask before changes (recommended)",
-            "Owl asks before it edits a file or runs a command. Reading is free.",
+            "Ask first (recommended)",
+            "Owl asks before it changes a file or runs a command. Looking at files is always free.",
         ),
         (
             "Edit files freely, ask before commands",
-            "Faster for everyday work; commands still need your yes.",
+            "Faster for everyday work. Owl still asks before it runs any command.",
         ),
         (
-            "Auto: a second check decides commands",
-            "Edits files freely. Each command is first judged by a second model call, and Owl \
-             asks you only when unsure.",
+            "Auto (a second AI checks each command)",
+            "Owl edits files freely. Before each command runs, a second AI looks at it. Owl asks \
+             you only when that check is unsure.",
         ),
         (
-            "Read only",
-            "Owl may look and plan, and changes nothing until you switch mode.",
+            "Look only",
+            "Owl can read and plan, but changes nothing until you switch.",
         ),
     ];
-    let text = "You can change this any time with shift+tab, or in /config.";
-    let skip = "Leave it as it is (Owl asks before changes).";
+    let text =
+        "This decides when Owl asks you first. Change it any time with shift+tab, or in /config.";
+    let skip = "Keep the usual choice (Owl asks first).";
     if let Some(at) = choose_or_skip(ui, "How careful should Owl be?", text, &options, 0, skip)? {
         let mode = ["ask", "auto-edit", "auto", "plan"][at];
         lumo_tools::config::edit(home, |c| {
@@ -266,14 +271,17 @@ fn safety(home: &Path, ui: &mut impl Ui) -> Result<()> {
         let options = [
             (
                 "Skip",
-                "Commands run as you, with your permission prompts as the only guard.",
+                "Commands can touch anything you can. Owl's questions are the only guard.",
             ),
             (
-                "Turn the sandbox on",
-                "Commands Owl starts can only write inside the project and have no network. /sandbox or /config turns it off.",
+                "Turn it on",
+                "Commands can only change files inside your project and can't use the internet. /sandbox turns it off.",
             ),
         ];
-        let text = format!("This computer can sandbox commands ({how}).");
+        let text = format!(
+            "A sandbox is a fence around the commands Owl runs, so a mistake can't reach the rest \
+             of your computer. This computer supports one ({how})."
+        );
         if ui.choose("Run commands in a sandbox?", &text, &options, 0)? == 1 {
             lumo_tools::sandbox::set(Some(true), None).map_err(anyhow::Error::msg)?;
         }
@@ -300,23 +308,24 @@ fn helper_models(home: &Path, ui: &mut impl Ui, picked: &Picked) -> Result<()> {
     };
     let options = [
         (
-            "Same as the main model",
-            "Simple. Helpers cost as much as your own questions.",
+            "Same as my main model",
+            "Simplest. The helpers use up your limit as fast as you do.",
         ),
         (
-            "Choose a cheaper model for them",
-            "Helpers only search and read, and the auto-mode reviewer checks actions: a smaller model is usually enough.",
+            "Pick a cheaper model for them",
+            "A smaller model is usually good enough for these jobs and saves your limit.",
         ),
     ];
-    let text = "Owl starts helper agents to search and read for you, and in auto mode a second \
-                model checks each action. They can use a smaller, cheaper model than the one \
-                you talk to. /config changes this later.";
+    let text = "Owl can hand side jobs to helpers: extra AI assistants that each take one job, \
+                work on their own, and report back. In Auto mode, another one checks each \
+                command before it runs. They can use a smaller, cheaper model than the one you \
+                talk to.";
     let title = "Which model should the helpers use?";
-    let skip = "Leave it as it is.";
+    let skip = "Leave it as it is. /config changes it later.";
     if choose_or_skip(ui, title, text, &options, 0, skip)? == Some(1) {
         let model = ui.ask(
             "Helper model",
-            "The name of a model your provider offers.",
+            "Type the name of a model from your provider.",
             "Model",
             false,
             main,
@@ -346,13 +355,14 @@ fn import_setup(home: &Path, ui: &mut impl Ui) -> Result<()> {
         let options = [
             (
                 yes.as_str(),
-                "Copies, never moves. Nothing of yours is changed or removed.",
+                "Copies only. Nothing of yours is changed or removed.",
             ),
             ("Skip", "`/import` does it later."),
         ];
         let title = format!("Bring your {} setup?", source.name());
         let text = format!(
-            "{} is installed here. Owl can copy its skills, commands, instructions and MCP servers.",
+            "{} is installed on this computer. Owl can copy its skills, custom commands, \
+             instructions and connected tools, so you don't set them up again.",
             source.name()
         );
         if ui.choose(&title, &text, &options, 0)? == 0 {
@@ -364,8 +374,8 @@ fn import_setup(home: &Path, ui: &mut impl Ui) -> Result<()> {
 
 fn done_message(picked: &Picked) -> String {
     if picked.provider == NO_MODEL {
-        return "Setup is done. No model yet: in Owl, /login signs in to Lumo and /setup uses your own \
-                key. Everything you chose here can be changed later in /config."
+        return "All set. Owl has no model yet: type /login to sign in with Proton, or /setup to use \
+                your own key. Everything you chose here can be changed later in /config."
             .into();
     }
     let label = OFFERS
@@ -374,11 +384,11 @@ fn done_message(picked: &Picked) -> String {
         .map_or("Lumo", |o| o.label);
     match &picked.model {
         Some(model) => format!(
-            "Owl will use {model} through {label}. /model changes the model, /setup switches \
-             provider, and /config has the safety mode, sandbox and privacy."
+            "Owl will use {model} from {label}. Type /model to change the model, /setup to switch \
+             company, and /config for the rest (how careful Owl is, the sandbox, privacy)."
         ),
-        None => "Owl will use Lumo. /setup switches provider, and /config has the safety mode, \
-                 sandbox and privacy."
+        None => "Owl will use Lumo. Type /setup to switch company, and /config for the rest (how \
+                 careful Owl is, the sandbox, privacy)."
             .into(),
     }
 }
@@ -419,20 +429,20 @@ enum SignedIn {
 
 async fn setup(home: &Path, ui: &mut impl Ui) -> Result<Picked> {
     let lumo_detail = format!(
-        "Requests are encrypted to Lumo, which keeps no logs, and sessions are saved to your \
-         account with zero-access encryption. Needs a plan that includes the Lumo API: \
-         {API_PLAN_NAMES}."
+        "Lumo is Proton's AI. It keeps no logs, and your chats are saved encrypted. Needs a \
+         Proton plan that includes access to the Lumo API: {API_PLAN_NAMES}."
     );
     let options = [
-        ("Sign in with Proton and use Lumo", lumo_detail.as_str()),
+        ("Sign in with Proton (Lumo)", lumo_detail.as_str()),
         (
-            "Use your own API key, without a Proton account",
-            "Claude, OpenAI, OpenRouter, or a model on this computer (Ollama, LM Studio).",
+            "Use your own key from another company",
+            "Claude, OpenAI, OpenRouter, or a model that runs on this computer (Ollama, LM \
+             Studio). No Proton account needed.",
         ),
     ];
-    let how = "How should Lumo Code reach a model?";
-    let skip = "Choose later: /login or /setup inside Owl.";
-    match choose_or_skip(ui, "Welcome to Lumo Code", how, &options, 0, skip)? {
+    let how = "Owl needs an AI model to talk to. How do you want to get one?";
+    let skip = "Skip for now. In Owl, /login signs in with Proton and /setup uses your own key.";
+    match choose_or_skip(ui, "Welcome to Owl", how, &options, 0, skip)? {
         Some(0) => proton(home, ui).await,
         Some(_) => own_key(home, ui).await,
         None => Ok(no_model()),
@@ -448,12 +458,12 @@ async fn proton(home: &Path, ui: &mut impl Ui) -> Result<Picked> {
         SignedIn::WithoutApi(why) => {
             let options = [
                 (
-                    "Use your own API key instead",
-                    "Claude, OpenAI, OpenRouter, or a model on this computer.",
+                    "Use your own key instead",
+                    "Claude, OpenAI, OpenRouter, or a model that runs on this computer.",
                 ),
-                ("Quit", "Upgrade your plan, then run lumo again."),
+                ("Quit", "Upgrade your Proton plan, then run owl again."),
             ];
-            let title = "Your plan doesn't include the Lumo API";
+            let title = "Your Proton plan can't be used here";
             match ui.choose(title, &why, &options, 0)? {
                 0 => own_key(home, ui).await,
                 _ => bail!("{why}"),
@@ -469,84 +479,280 @@ fn lumo() -> Picked {
     }
 }
 
+/// A service to use with a key: one of [`OFFERS`], or one the user adds by its address.
+struct Service {
+    name: String,
+    label: String,
+    /// Where to make a key. `None` for a model on this machine; for a service the user added,
+    /// the key is optional, so it is asked for differently.
+    keys_at: KeyAt,
+    /// Suggested when the service's models can't be listed.
+    model: String,
+}
+
+enum KeyAt {
+    Nowhere,
+    Page(&'static str),
+    Optional,
+}
+
+impl Service {
+    fn from(offer: &Offer) -> Self {
+        Self {
+            name: offer.name.into(),
+            label: offer.label.into(),
+            keys_at: offer.keys_at.map_or(KeyAt::Nowhere, KeyAt::Page),
+            model: offer.model.into(),
+        }
+    }
+}
+
+/// The word that picks "another service" in the provider menu.
+const OTHER_LABEL: &str = "Another service (your own address)";
+
 async fn own_key(home: &Path, ui: &mut impl Ui) -> Result<Picked> {
-    let options: Vec<_> = OFFERS.iter().map(|o| (o.label, o.detail)).collect();
-    let skip = "Choose later: /login or /setup inside Owl.";
-    let Some(at) = choose_or_skip(ui, "Which provider?", "", &options, 0, skip)? else {
+    let mut options: Vec<_> = OFFERS.iter().map(|o| (o.label, o.detail)).collect();
+    options.push((
+        OTHER_LABEL,
+        "Any service that works like OpenAI's: a company's, one at work, or one on your own network. You give its address.",
+    ));
+    let skip = "Skip for now. In Owl, /login signs in with Proton and /setup uses your own key.";
+    let Some(at) = choose_or_skip(
+        ui,
+        "Which company?",
+        "Which company's model do you want to use?",
+        &options,
+        0,
+        skip,
+    )?
+    else {
         return Ok(no_model());
     };
-    let offer = &OFFERS[at];
+    let service = match OFFERS.get(at) {
+        Some(offer) => Service::from(offer),
+        None => other_service(home, ui)?,
+    };
+    connect(home, ui, &service).await
+}
+
+/// Ask for a name and an address, and save them as a provider in `providers.json`.
+fn other_service(home: &Path, ui: &mut impl Ui) -> Result<Service> {
+    let known = crate::providers()?;
+    let name = loop {
+        let typed = ui.ask(
+            "Name this service",
+            "A short name you will recognise, such as work or home-server. Use letters, numbers and dashes.",
+            "Name",
+            false,
+            "my-service",
+        )?;
+        let typed = typed.trim().to_lowercase();
+        let ok = !typed.is_empty()
+            && typed
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+        if !ok {
+            ui.notice("Use letters, numbers and dashes only.");
+        } else if OFFERS.iter().any(|o| o.name == typed) || typed == "lumo" || typed == NO_MODEL {
+            ui.notice(&format!(
+                "{typed} is already the name of a built-in service. Pick another."
+            ));
+        } else {
+            break typed;
+        }
+    };
+    let url = loop {
+        let typed = ui.ask(
+            "Its address",
+            "The web address of the service. For most it ends in /v1, for example \
+             https://llm.example.com/v1 or http://localhost:8080/v1.",
+            "Address",
+            false,
+            known.get(&name).map_or("", |c| c.base_url.as_str()),
+        )?;
+        let typed = typed.trim().trim_end_matches('/').to_string();
+        if typed.starts_with("https://") || typed.starts_with("http://") {
+            break typed;
+        }
+        ui.notice(
+            "The address should start with https:// (or http:// for a server on your own network).",
+        );
+    };
+    save_service(home, &name, &url).map_err(anyhow::Error::msg)?;
+    Ok(Service {
+        label: name.clone(),
+        name,
+        keys_at: KeyAt::Optional,
+        model: String::new(),
+    })
+}
+
+/// Add (or replace) `name` in `providers.json`, keeping everything else in it.
+fn save_service(home: &Path, name: &str, url: &str) -> Result<(), String> {
+    lumo_tools::config::edit_file(&home.join("providers.json"), |file| {
+        let providers = file
+            .entry("providers")
+            .or_insert_with(|| serde_json::json!({}));
+        if let Some(map) = providers.as_object_mut() {
+            map.insert(name.into(), serde_json::json!({ "base_url": url }));
+        }
+    })
+}
+
+/// The key and the model for `service`, saved as the default.
+async fn connect(home: &Path, ui: &mut impl Ui, service: &Service) -> Result<Picked> {
     let from_env = crate::providers()?
-        .get(offer.name)
+        .get(&service.name)
         .and_then(|cfg| Some((cfg.api_key_env.clone()?, cfg.api_key()?)));
 
     let mut about_key = String::new();
-    let key = match (offer.keys_at, &from_env) {
-        (None, _) => None,
-        (Some(_), Some((env, key))) => {
+    let kept = || match store::default_backend() {
+        store::Backend::Keychain => "in the macOS Keychain".to_string(),
+        store::Backend::File => format!(
+            "in {}, readable only by you",
+            home.join("secrets.json").display()
+        ),
+    };
+    let key = match (&service.keys_at, &from_env) {
+        (KeyAt::Nowhere, _) => None,
+        (_, Some((env, key))) => {
             about_key = format!("Using the key in {env}.");
             Some(key.clone())
         }
-        (Some(at), None) => {
-            let kept = match store::default_backend() {
-                store::Backend::Keychain => "in the macOS Keychain".to_string(),
-                store::Backend::File => format!(
-                    "in {}, readable only by you",
-                    home.join("secrets.json").display()
-                ),
-            };
-            let title = format!("Your {} API key", offer.label);
-            let text = format!("Make a key at {at} and paste it here. It's saved {kept}.");
-            let key = ui.ask(&title, &text, "API key", true, "")?;
+        (KeyAt::Page(at), None) => {
+            let title = format!("Your {} key", service.label);
+            let text = format!(
+                "A key is a long password that lets Owl use your {} account. Make one at {at}, \
+                 copy it, and paste it here. Owl saves it {}.",
+                service.label,
+                kept()
+            );
+            let key = ui.ask(&title, &text, "Key", true, "")?;
             if key.is_empty() {
-                bail!("setup cancelled: no API key. Run `lumo setup` to try again.");
+                bail!("Setup stopped: no key was given. Type /setup in Owl to try again.");
             }
             Some(key)
         }
+        (KeyAt::Optional, None) => {
+            let text = format!(
+                "A key is a long password for that service. Leave this empty if it needs none, \
+                 like a model on your own network. Owl saves it {}.",
+                kept()
+            );
+            let key = ui.ask("Its key (if it needs one)", &text, "Key", true, "")?;
+            (!key.is_empty()).then_some(key)
+        }
     };
 
-    let model = match ui.models(offer.name, key.clone()).await {
-        Ok(ids) if !ids.is_empty() => pick_listed(ui, &ids, offer, &about_key)?,
+    let model = match ui.models(&service.name, key.clone()).await {
+        Ok(ids) if !ids.is_empty() => pick_listed(ui, &ids, service, &about_key)?,
         found => {
             match found {
                 Err(e) if key.is_some() => {
                     let why = format!(
-                        "{} didn't list its models with that key: {e:#}",
-                        offer.label
+                        "{} didn't accept that key, or didn't answer: {e:#}",
+                        service.label
                     );
                     let options = [
-                        ("Cancel", "Run `lumo setup` to try again."),
+                        ("Cancel", "Stop here. /setup tries again later."),
                         (
                             "Keep the key",
-                            "If you're sure it's right, e.g. the provider was just slow.",
+                            "Use it anyway, for example if the company was just slow.",
                         ),
                     ];
                     if ui.choose("Couldn't check the key", &why, &options, 0)? == 0 {
-                        bail!("setup cancelled. Run `lumo setup` to try again.");
+                        bail!("Setup stopped. Type /setup in Owl to try again.");
                     }
                 }
                 Err(e) => ui.notice(&format!(
-                    "Couldn't reach {}: {e:#}. Make sure it's running.",
-                    offer.label
+                    "Couldn't reach {}: {e:#}. Check that it is running.",
+                    service.label
                 )),
-                Ok(_) => ui.notice(&format!("{} has no models to list.", offer.label)),
+                Ok(_) => ui.notice(&format!("{} has no models to show.", service.label)),
             }
-            type_model(ui, offer.model, &about_key)?
+            type_model(ui, &service.model, &about_key)?
         }
     };
 
     if let Some(key) = &key
         && from_env.is_none()
     {
-        store::secret_set(home, &secret_name(offer.name), key)
-            .context("couldn't save the API key")?;
+        store::secret_set(home, &secret_name(&service.name), key)
+            .context("couldn't save the key")?;
     }
-    preferences::save_provider(home, offer.name, Some(&model))?;
+    preferences::save_provider(home, &service.name, Some(&model))?;
 
     Ok(Picked {
-        provider: offer.name.into(),
+        provider: service.name.clone(),
         model: Some(model),
     })
+}
+
+/// `/provider`: the services Owl can use. `remove <name>` takes out one that was added with
+/// `/setup`; the built-in ones stay.
+pub fn provider_admin(home: &Path, arg: &str) -> Result<Vec<String>, String> {
+    let file = home.join("providers.json");
+    let own: Vec<String> = std::fs::read(&file)
+        .ok()
+        .and_then(|raw| serde_json::from_slice::<serde_json::Value>(&raw).ok())
+        .and_then(|v| Some(v.get("providers")?.as_object()?.keys().cloned().collect()))
+        .unwrap_or_default();
+    let mut words = arg.split_whitespace();
+    match (words.next(), words.next()) {
+        (None, _) => {
+            let all = crate::providers().map_err(|e| format!("{e:#}"))?;
+            let mut lines = vec!["Services Owl can use:".to_string()];
+            for (name, cfg) in &all {
+                let yours = if own.contains(name) {
+                    "added by you"
+                } else {
+                    "built in"
+                };
+                let key = if saved_key(name).is_some() {
+                    ", key saved"
+                } else {
+                    ""
+                };
+                lines.push(format!("  {name}  {}  ({yours}{key})", cfg.base_url));
+            }
+            lines.push(
+                "/setup adds another one. /provider remove <name> takes out one you added."
+                    .to_string(),
+            );
+            Ok(lines)
+        }
+        (Some("remove" | "rm"), Some(name)) => {
+            if !own.iter().any(|n| n == name) {
+                return Err(format!(
+                    "{name} is not one you added, so it can't be removed here; /provider lists them"
+                ));
+            }
+            lumo_tools::config::edit_file(&file, |f| {
+                if let Some(map) = f.get_mut("providers").and_then(|p| p.as_object_mut()) {
+                    map.remove(name);
+                }
+            })?;
+            let _ = store::secret_delete(home, &secret_name(name));
+            let default = std::fs::read(home.join("config.json"))
+                .ok()
+                .and_then(|raw| serde_json::from_slice::<serde_json::Value>(&raw).ok())
+                .and_then(|c| c.get("provider")?.as_str().map(|p| p == name))
+                .unwrap_or(false);
+            let mut lines = vec![format!("Removed {name} and its saved key.")];
+            if default {
+                lines.push(
+                    "It was your usual service, so Owl has none to start with next time: type /setup to choose one."
+                        .into(),
+                );
+                let _ = lumo_tools::config::edit(home, |c| {
+                    c.remove("provider");
+                    c.remove("model");
+                });
+            }
+            Ok(lines)
+        }
+        _ => Err("use /provider to see them, or /provider remove <name>".into()),
+    }
 }
 
 /// Privacy mode's patterns can't tell that `Ada Lovelace` is a person; a model can. Asked here so
@@ -557,33 +763,31 @@ async fn offer_names_model(ui: &mut impl Ui, mb: u64) -> Result<()> {
     let options = [
         (
             "Skip",
-            "The patterns still catch emails, numbers and keys. `lumo privacy download-model` \
-             adds the model later.",
+            "Emails, numbers and keys are still hidden. /privacy download-model adds this later.",
         ),
         (
             download.as_str(),
-            "It runs on this computer. Downloaded once, and checked against checksums built into \
-             Lumo Code.",
+            "Saved on this computer and checked before use. Nothing is sent anywhere to find names.",
         ),
-        ("Don't ask again", ""),
+        (
+            "Don't ask again",
+            "/privacy download-model still works any time.",
+        ),
     ];
-    let text = "Privacy mode's patterns catch emails, card numbers, keys and the like, but not \
-                names or places. A model that runs on this computer can.";
-    let answer = match ui.choose("Also mask names and places?", text, &options, 0)? {
+    let text = "Privacy mode finds emails and card numbers by their shape, but it can't tell that \
+                \"Ada Lovelace\" is a person or that \"Paris\" is a place. A small helper \
+                program that runs on this computer can. It is a one-time download and works in \
+                English only.";
+    let answer = match ui.choose("Also hide names and places?", text, &options, 0)? {
         0 => ModelAnswer::NotNow,
         1 => match ui.download_model().await {
             Ok(()) => ModelAnswer::Downloaded,
             Err(e) => {
                 let options = [(
                     "Continue without it",
-                    "`lumo privacy download-model` tries again.",
+                    "/privacy download-model tries again later.",
                 )];
-                ui.choose(
-                    "Couldn't download the model",
-                    &format!("{e:#}"),
-                    &options,
-                    0,
-                )?;
+                ui.choose("Couldn't download it", &format!("{e:#}"), &options, 0)?;
                 ModelAnswer::NotNow
             }
         },
@@ -592,29 +796,36 @@ async fn offer_names_model(ui: &mut impl Ui, mb: u64) -> Result<()> {
     remember_model_answer(&answer)
 }
 
-fn privacy_note(who: &str) -> String {
+/// Why privacy mode matters when requests go to `who`, or to whichever company runs the model.
+fn privacy_note(who: Option<&str>) -> String {
+    let (them, rules) = match who {
+        Some(who) => (who.to_string(), format!("{who}'s own rules")),
+        None => (
+            "the company that runs your model".to_string(),
+            "That company's own rules".to_string(),
+        ),
+    };
     format!(
-        "Requests go straight to {who}. They aren't encrypted to Lumo, and {who}'s terms decide \
-         what's kept, for how long, and whether it's used for training. Requests carry your \
-         messages and the code and files the agent reads.\n\n\
-         Privacy mode masks personal data on your computer before anything is sent: email \
-         addresses, phone numbers, card and bank numbers, IP addresses, and secrets such as API \
-         keys. Replies come back with the real values. It can't catch everything, so be careful \
-         what you share, and keep secrets out of what the agent reads."
+        "Everything you type, and the files Owl reads, is sent to {them} so it can answer. \
+         {rules} decide how long it keeps them and whether it uses them to train its AI.\n\n\
+         Privacy mode hides personal details on your computer first: email addresses, phone \
+         numbers, card and bank numbers, IP addresses and secret keys. They are swapped for \
+         stand-ins, and swapped back in the answer. It can't catch everything, so don't share \
+         anything you wouldn't want out."
     )
 }
 
 /// A model from the provider's list: a menu, or typed by name for a long list.
-fn pick_listed(ui: &mut impl Ui, ids: &[String], offer: &Offer, text: &str) -> Result<String> {
-    let default = ids.iter().position(|id| id == offer.model).unwrap_or(0);
+fn pick_listed(ui: &mut impl Ui, ids: &[String], offer: &Service, text: &str) -> Result<String> {
+    let default = ids.iter().position(|id| *id == offer.model).unwrap_or(0);
     if ids.len() <= LISTED {
         let options: Vec<_> = ids.iter().map(|id| (id.as_str(), "")).collect();
-        let skip = "Use the suggested model; `/model` changes it later.";
+        let skip = "Use the suggested one. /model changes it later.";
         let at = choose_or_skip(ui, "Which model?", text, &options, default, skip)?;
         return Ok(ids[at.unwrap_or(default)].clone());
     }
     let text = format!(
-        "{text}\n\n{} has {} models. Type the name of one; `/model` lists them later.",
+        "{text}\n\n{} has {} models. Type the name of one. /model shows the list later.",
         offer.label,
         ids.len()
     );
@@ -697,7 +908,7 @@ async fn sign_in_here() -> Result<SignedIn> {
             eprintln!();
             account::signed_in()
                 .await
-                .context("signed in, but couldn't load the account; try `lumo login` again")?
+                .context("signed in, but couldn't load the account; try `owl login` again")?
         }
     };
     Ok(match account::require_plan(&account).await {
@@ -1028,12 +1239,58 @@ mod tests {
             assert_eq!(picked.provider, NO_MODEL);
             assert!(!home.join("config.json").exists());
             // Skipping the provider list does the same.
-            let mut ui = Script::new(&["2", "6"]);
+            let mut ui = Script::new(&["2", "7"]);
             assert_eq!(block(setup(home, &mut ui)).unwrap().provider, NO_MODEL);
             // Own key: skip the model menu (3 models listed: skip is 3).
             let mut ui = Script::new(&["2", "1", "sk-ant-secret", "3"]);
             let picked = block(setup(home, &mut ui)).unwrap();
             assert_eq!(picked.model.as_deref(), Some("claude-sonnet-4-5"));
+        });
+    }
+
+    #[test]
+    fn a_service_of_your_own_is_added_by_its_address_and_can_be_removed() {
+        with_home(|home| {
+            // Another service (6), its name, a bad address then a good one, a key, the model.
+            let mut ui = Script::new(&[
+                "2",
+                "6",
+                "work",
+                "ftp://x",
+                "http://llm.example/v1/",
+                "sk-work",
+                "2",
+            ]);
+            ui.models = Ok(vec!["coder".into(), "coder-large".into()]);
+            let picked = block(setup(home, &mut ui)).unwrap();
+            assert_eq!(picked.provider, "work");
+            assert_eq!(picked.model.as_deref(), Some("coder-large"));
+            assert_eq!(saved_key("work").as_deref(), Some("sk-work"));
+            let file = config(home, "providers.json");
+            assert_eq!(
+                file["providers"]["work"]["base_url"],
+                "http://llm.example/v1"
+            );
+            assert!(
+                !file.to_string().contains("sk-work"),
+                "the key is not in the file"
+            );
+            assert_eq!(config(home, "config.json")["provider"], "work");
+            // It is listed, then removed with its key.
+            let lines = provider_admin(home, "").unwrap().join("\n");
+            assert!(
+                lines.contains("work") && lines.contains("added by you, key saved"),
+                "{lines}"
+            );
+            assert!(provider_admin(home, "remove anthropic").is_err());
+            provider_admin(home, "remove work").unwrap();
+            assert_eq!(saved_key("work"), None);
+            assert!(
+                config(home, "providers.json")["providers"]
+                    .get("work")
+                    .is_none()
+            );
+            assert!(config(home, "config.json").get("provider").is_none());
         });
     }
 

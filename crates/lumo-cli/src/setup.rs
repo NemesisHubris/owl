@@ -137,7 +137,7 @@ impl Setup {
             let budget = lumo_core::compaction::window(None) as usize * MCP_SHARE / 100;
             context.mcp_instructions = m.register(&mut base, budget);
             notices = (m.warnings.iter())
-                .map(|w| format!("MCP: {w} (`lumo mcp` for details)"))
+                .map(|w| format!("MCP: {w} (`owl mcp` for details)"))
                 .collect();
             unavailable.extend(
                 (m.unavailable().into_iter())

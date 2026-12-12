@@ -72,11 +72,11 @@ Examples:
   owl --permission-mode plan        Claude Code's names for the modes: default, acceptEdits, plan, bypassPermissions
 
 Environment:
-  LUMO_API_KEY      Lumo API key, for CI where you can't `lumo login`; `lumo keys create`
+  LUMO_API_KEY      Lumo API key, for CI where you can't `owl login`; `owl keys create`
                     makes one
   ANTHROPIC_API_KEY, OPENAI_API_KEY, OPENROUTER_API_KEY
-                    keys for those providers, instead of saving one with `lumo setup`
-  LUMO_PROVIDER     default provider (see `lumo providers`)
+                    keys for those providers, instead of saving one with `owl setup`
+  LUMO_PROVIDER     default provider (see `owl providers`)
   LUMO_MODEL        default model
   LUMO_HOME         config, sessions, keys and pasted images (default ~/.lumo)
 
@@ -994,8 +994,8 @@ async fn require_account(cli: &Cli) -> Result<Option<(lumo_auth::Account, Option
     let terminal = std::io::stdin().is_terminal() && std::io::stderr().is_terminal();
     if cli.print.is_some() || !terminal {
         bail!(
-            "Lumo Code with Lumo needs your Lumo account: run `lumo login` first. For CI, set \
-             LUMO_API_KEY to a key from `lumo keys create`. {}",
+            "Lumo Code with Lumo needs your Lumo account: run `owl login` first. For CI, set \
+             LUMO_API_KEY to a key from `owl keys create`. {}",
             onboarding::OWN_KEY_HINT
         );
     }
@@ -1004,7 +1004,7 @@ async fn require_account(cli: &Cli) -> Result<Option<(lumo_auth::Account, Option
     eprintln!();
     let signed_in = account::signed_in()
         .await
-        .context("signed in, but couldn't load the account; try `lumo login` again")?;
+        .context("signed in, but couldn't load the account; try `owl login` again")?;
     let plan = account::require_plan(&signed_in).await?;
     Ok(Some((signed_in, plan)))
 }
@@ -1050,7 +1050,7 @@ fn provider(cli: &Cli, account: Option<&lumo_auth::Account>) -> Result<Chosen> {
     let mut cfg = all
         .get(&name)
         .cloned()
-        .with_context(|| format!("unknown provider `{name}`; see `lumo providers`"))?;
+        .with_context(|| format!("unknown provider `{name}`; see `owl providers`"))?;
     if let Some(url) = &cli.base_url {
         cfg.base_url = url.clone();
     }
@@ -1087,9 +1087,9 @@ fn provider(cli: &Cli, account: Option<&lumo_auth::Account>) -> Result<Chosen> {
         && let Some(env) = &cfg.api_key_env
     {
         let how = if cfg.lumo {
-            "`lumo login`"
+            "`owl login`"
         } else {
-            "`lumo setup`"
+            "`owl setup`"
         };
         bail!("provider `{name}` needs an API key: run {how}, set {env} or pass --api-key");
     }
@@ -1664,7 +1664,7 @@ fn lumo_main() -> Result<()> {
                 let provider = privacy::guard(provider, &root, cli.privacy, false).await?;
                 if !once && hunt::foreground_hint() {
                     eprintln!(
-                        "Hunting in the foreground; ctrl+c stops. `lumo hunt start` runs it in \
+                        "Hunting in the foreground; ctrl+c stops. `owl hunt start` runs it in \
                          the background."
                     );
                 }
@@ -1794,7 +1794,7 @@ fn trust(root: &std::path::Path, yes: bool) -> Result<()> {
             // Trust would follow the link to a file trusted elsewhere, or to one that isn't here.
             println!(
                 "── {} ──\nNot trusted: it {why}, which Lumo never trusts. Make it a regular file \
-                 in this project, then run `lumo trust` again.\n",
+                 in this project, then run `owl trust` again.\n",
                 path.display()
             );
             continue;
@@ -1854,7 +1854,7 @@ async fn insights(
     }
     if !apply {
         if !json && !report.findings.is_empty() {
-            eprintln!("\nRun `lumo insights --apply` to save the lessons to .lumo/memory.md.");
+            eprintln!("\nRun `owl insights --apply` to save the lessons to .lumo/memory.md.");
         }
         return Ok(());
     }

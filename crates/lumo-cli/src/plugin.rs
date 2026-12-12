@@ -18,7 +18,7 @@ pub fn list(root: &Path) -> Result<()> {
     let lock = plugins::read_lock();
     if cx.plugins.is_empty() {
         println!(
-            "No plugins enabled. Add one with `lumo plugin add <github:owner/repo | git URL | folder | .zip file or link>`."
+            "No plugins enabled. Add one with `owl plugin add <github:owner/repo | git URL | folder | .zip file or link>`."
         );
     }
     for p in &cx.plugins {
@@ -123,7 +123,7 @@ pub fn add(root: &Path, source: &str, name: Option<&str>, project: bool) -> Resu
         let dir = plugins::install_dir(&guess).map_err(anyhow::Error::msg)?;
         if dir.exists() {
             bail!(
-                "{} already exists; `lumo plugin update {guess}` updates it, or pass --name",
+                "{} already exists; `owl plugin update {guess}` updates it, or pass --name",
                 dir.display()
             );
         }
@@ -197,7 +197,7 @@ fn add_archive(
     let dir = plugins::install_dir(&name).map_err(anyhow::Error::msg)?;
     if dir.exists() {
         bail!(
-            "{} already exists; `lumo plugin update {name}` updates it, or pass --name",
+            "{} already exists; `owl plugin update {name}` updates it, or pass --name",
             dir.display()
         );
     }
@@ -261,8 +261,8 @@ pub fn install(root: &Path) -> Result<()> {
     let (done, waiting) = install_from(root)?;
     if let Some(path) = waiting {
         println!(
-            "{} isn't trusted yet, so its plugins weren't installed: review it with `lumo trust`, \
-             then run `lumo plugin install` again.",
+            "{} isn't trusted yet, so its plugins weren't installed: review it with `owl trust`, \
+             then run `owl plugin install` again.",
             path.display()
         );
     } else if done == 0 {
@@ -307,7 +307,7 @@ fn install_from(root: &Path) -> Result<(usize, Option<PathBuf>)> {
             if project {
                 println!(
                     "`{name}` is from this project's config; it runs once you review it with \
-                     `lumo trust`."
+                     `owl trust`."
                 );
             }
             if plugins::is_archive(source) {

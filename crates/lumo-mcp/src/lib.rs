@@ -261,23 +261,23 @@ pub fn unavailable_section(servers: &[(String, Unavailable)]) -> Option<String> 
                 .collect();
             let fix = match why {
                 Unavailable::Problem(Problem::NeedsLogin) => format!(
-                    "needs the user to sign in: `lumo mcp login {name}`, or /mcp in the session"
+                    "needs the user to sign in: `owl mcp login {name}`, or /mcp in the session"
                 ),
                 Unavailable::Problem(Problem::NoAnswer) => {
                     "didn't answer when the session started (network, VPN, or the service is \
-                     down): `lumo mcp` shows its state, then /reload or a new session retries"
+                     down): `owl mcp` shows its state, then /reload or a new session retries"
                         .into()
                 }
                 Unavailable::Problem(Problem::Failed) => format!(
-                    "failed to connect: `lumo mcp` shows the error, `lumo mcp login {name}` if it \
+                    "failed to connect: `owl mcp` shows the error, `owl mcp login {name}` if it \
                      needs signing in again"
                 ),
                 Unavailable::AwaitingApproval => format!(
-                    "waiting for the user to approve it for Lumo Code: `lumo trust`, or \
-                     `lumo mcp enable {name}`"
+                    "waiting for the user to approve it for Lumo Code: `owl trust`, or \
+                     `owl mcp enable {name}`"
                 ),
                 Unavailable::Disabled => {
-                    format!("turned off in the user's settings: `lumo mcp enable {name}`")
+                    format!("turned off in the user's settings: `owl mcp enable {name}`")
                 }
             };
             format!("- `{name}`: {fix}")

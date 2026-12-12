@@ -17,7 +17,7 @@ exit
 
 
 
-› /fork    branch this conversation into a new session (/fork <name> na…
-  /status  version, model, mode, project and session  · also /info
-  /effort  how hard the model thinks: a slider from off to max (/effort…
+› /fork    branch this chat into a new one (/fork <name> names it)
+  /status  version, model, mode, project and chat  · also /info
+  /effort  how long the model thinks: a slider from off to max (/effort…
 lumo-lite · ask · U2L encrypted · 0 steps         shift+tab mode · /help

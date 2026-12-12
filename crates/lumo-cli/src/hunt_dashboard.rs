@@ -206,7 +206,7 @@ pub async fn open(port: Option<u16>, open_browser: bool) -> Result<()> {
     eprintln!(
         "Serving the dashboard until ctrl+c. {}",
         if n == 0 {
-            "No projects are attached yet: run `lumo hunt attach` in one."
+            "No projects are attached yet: run `owl hunt attach` in one."
         } else {
             "Hunts keep running without it."
         }
@@ -226,13 +226,13 @@ pub fn attach(root: &Path) -> Result<()> {
         root.display()
     );
     if !root.join(".lumo/hunt.json").exists() {
-        println!("It isn't set up yet: `lumo hunt setup` here picks what to watch.");
+        println!("It isn't set up yet: `owl hunt setup` here picks what to watch.");
     } else if hunt::running(&root).is_none() {
         println!(
-            "It isn't running: `lumo hunt start` here starts it (or start it from the dashboard)."
+            "It isn't running: `owl hunt start` here starts it (or start it from the dashboard)."
         );
     }
-    println!("`lumo hunt` opens the dashboard.");
+    println!("`owl hunt` opens the dashboard.");
     Ok(())
 }
 
@@ -321,7 +321,7 @@ impl Dashboard {
         if !same(&r.token, &self.token) {
             return Response::error(
                 "401 Unauthorized",
-                "open the link `lumo hunt` prints, with its token",
+                "open the link `owl hunt` prints, with its token",
             );
         }
         match (r.method.as_str(), r.path.as_str()) {

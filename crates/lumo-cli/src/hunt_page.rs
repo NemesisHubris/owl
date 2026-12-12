@@ -513,7 +513,7 @@ impl Server {
         if !same(&r.token, &self.token) {
             return Response::error(
                 "401 Unauthorized",
-                "open the link `lumo hunt status` shows, with its token",
+                "open the link `owl hunt status` shows, with its token",
             );
         }
         match (r.method.as_str(), r.path.as_str()) {
@@ -638,7 +638,7 @@ impl Server {
         self.hooks.desk.as_ref().ok_or_else(|| {
             Response::error(
                 "409 Conflict",
-                "the hunt isn't running here; start it with `lumo hunt start`",
+                "the hunt isn't running here; start it with `owl hunt start`",
             )
         })
     }
@@ -846,7 +846,7 @@ impl Server {
                 return Response::error(
                     "409 Conflict",
                     "this page can't reach your MCP servers to post; start the hunt, or run \
-                     `lumo hunt reply <key> --post`",
+                     `owl hunt reply <key> --post`",
                 );
             }
             (None, _) => Default::default(),
@@ -1021,7 +1021,7 @@ impl Server {
         self.current_mcp().ok_or_else(|| {
             Response::error(
                 "409 Conflict",
-                "this page can't reach your MCP servers; `lumo hunt setup` opens one that can",
+                "this page can't reach your MCP servers; `owl hunt setup` opens one that can",
             )
         })
     }
@@ -1039,7 +1039,7 @@ impl Server {
         if self.current_mcp().is_none() {
             return Response::error(
                 "409 Conflict",
-                "this page can't reach your MCP servers; `lumo hunt setup` opens one that can",
+                "this page can't reach your MCP servers; `owl hunt setup` opens one that can",
             );
         }
         let b: Body = match serde_json::from_slice(body) {
@@ -1048,7 +1048,7 @@ impl Server {
         };
         if b.id == crate::mcp_setup::CUSTOM {
             return Response::bad(
-                "a server of your own is added at the terminal: `lumo mcp add custom`",
+                "a server of your own is added at the terminal: `owl mcp add custom`",
             );
         }
         let plan = match crate::mcp_setup::plan(&b.id, &b.values) {
@@ -1202,7 +1202,7 @@ impl Server {
         for p in lumo_core::context::discover(&self.root).untrusted {
             if p.file_name().is_some_and(|n| n != "hunt.json") {
                 warnings.push(format!(
-                    "{} isn't trusted, so what it sets up isn't here; run `lumo trust`",
+                    "{} isn't trusted, so what it sets up isn't here; run `owl trust`",
                     p.display()
                 ));
             }
@@ -1327,6 +1327,7 @@ impl Server {
             allowed_by_rule: false,
             session: None,
             permission_mode: None,
+            person_said: None,
         };
         let out = tool.run(args, &ctx).await;
         Response::ok(json!({
@@ -1347,7 +1348,7 @@ impl Server {
         let Some(triage) = self.hooks.triage.clone() else {
             return Response::error(
                 "409 Conflict",
-                "the preview needs a model to triage with: sign in with `lumo login`, then run `lumo hunt setup` again",
+                "the preview needs a model to triage with: sign in with `owl login`, then run `owl hunt setup` again",
             );
         };
         let (_, cfg) = match parse_config(body) {
@@ -1694,8 +1695,8 @@ pub async fn open(
         if setup {
             " It stops by itself once you start the hunt from it."
         } else {
-            " No hunt is running here: `lumo hunt start` runs one in the background, with a \
-             page of its own that stays up, and `lumo hunt` keeps pages up for attached \
+            " No hunt is running here: `owl hunt start` runs one in the background, with a \
+             page of its own that stays up, and `owl hunt` keeps pages up for attached \
              projects."
         }
     );

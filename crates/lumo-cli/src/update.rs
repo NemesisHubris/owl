@@ -133,7 +133,7 @@ fn refuse_downgrade(version: &str, current: &str, pinned: bool, force: bool) -> 
     if older && !(pinned && force) {
         bail!(
             "{version} is older than this Lumo Code ({current}); nothing was changed. To go back \
-             to it, run `lumo update --version {version} --force`"
+             to it, run `owl update --version {version} --force`"
         );
     }
     Ok(())
@@ -225,7 +225,7 @@ impl Source {
                 "the {git_ref} builds are on GitLab, which needs a token: make one with the \
                  read_api scope at {GITLAB}/-/user_settings/personal_access_tokens?name=lumo-update&scopes=read_api \
                  and set GITLAB_TOKEN to it (or sign in with `glab auth login --hostname {}`). \
-                 Without LUMO_REF, `lumo update` installs the latest release from {RELEASES}.",
+                 Without LUMO_REF, `owl update` installs the latest release from {RELEASES}.",
                 GITLAB.trim_start_matches("https://")
             );
         };
@@ -528,7 +528,7 @@ async fn update_from_source(exe: &Path, git_ref: &str, opts: &Options) -> Result
     };
     if opts.check {
         if behind {
-            println!("Lumo Code {CURRENT} is behind {git_ref} ({head}). Run `lumo update`.");
+            println!("Lumo Code {CURRENT} is behind {git_ref} ({head}). Run `owl update`.");
         } else {
             println!("Lumo Code {CURRENT} ({head}) is the latest on {git_ref}.");
         }
@@ -668,7 +668,7 @@ pub async fn run(opts: Options) -> Result<()> {
 
     if opts.check {
         if strictly_newer(&latest, CURRENT) {
-            println!("Lumo Code {latest} is available (you have {CURRENT}). Run `lumo update`.");
+            println!("Lumo Code {latest} is available (you have {CURRENT}). Run `owl update`.");
         } else {
             println!("Lumo Code {CURRENT} is up to date.");
         }
@@ -922,7 +922,7 @@ pub async fn on_start(home: &Path) -> Option<String> {
             Answer::Skip => {
                 state.skipped = Some(latest.clone());
                 state.save(home);
-                eprintln!("Skipping {latest}. `lumo update` installs it any time.");
+                eprintln!("Skipping {latest}. `owl update` installs it any time.");
                 return None;
             }
         }
@@ -935,7 +935,7 @@ pub async fn on_start(home: &Path) -> Option<String> {
     .await;
     if let Err(e) = installed {
         return Some(format!(
-            "Couldn't update to Lumo Code {latest}: {e:#}. `lumo update` tries again."
+            "Couldn't update to Lumo Code {latest}: {e:#}. `owl update` tries again."
         ));
     }
     match restart(&exe) {

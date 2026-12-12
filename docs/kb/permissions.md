@@ -65,8 +65,9 @@ changes, the diff) and asks:
 
 ## Commands that are always checked
 
-Some commands are hard to undo, so Lumo Code always asks about them, in every mode, including
-yolo, and even if you've pressed **a**. Among them:
+Some commands are hard to undo, so Lumo Code always asks about them, in every mode except
+yolo, and even if you've pressed **a**. (In auto mode the reviewer is asked first, and you are
+asked only if it can't decide.) Among them:
 
 - deleting recursively (`rm -rf`);
 - running as another user (`sudo`, `doas`);
@@ -77,7 +78,7 @@ yolo, and even if you've pressed **a**. Among them:
 
 The request says why it's asking, and has no "always allow" option.
 
-![In yolo mode, Lumo Code still asks before rm -rf](images/always-checked.png)
+Yolo mode never asks. Only a rule in `permissions.json` that forbids a call still stops it.
 
 ### Files that run on their own
 
@@ -87,14 +88,14 @@ depth, `.gitconfig`, `.gitmodules`, `.husky/`, `.pre-commit-config.yaml`), edito
 `.zshrc`, `.profile` and the like), PowerShell profiles, login items (`Library/LaunchAgents/`,
 `.config/autostart/`, the Windows Startup folder) and the project's `.lumo/` folder. When the
 agent writes or edits one with the file tools, Lumo Code asks first in ask and auto-edit mode,
-even after **a**, and says why; the request has no "always allow" option. Yolo mode doesn't ask.
+even after **a**, and says why; the request has no "always allow" option. Yolo mode doesn't ask, and in auto mode the reviewer decides first.
 The check is on where the path really leads, so `./.ENVRC` or a symlink counts too.
 
 ### After the agent reads something from outside
 
 Once a session has read a web page, an MCP tool's result, the output of a command that fetched
 from the network (`curl`, `gh`, a URL), or used Lumo's web search, that content could be steering
-the agent. From then on, for the rest of the session (resuming included), Lumo Code asks before:
+the agent. From then on, for the rest of the session (resuming included), Lumo Code asks before (yolo mode never asks, and in auto mode the reviewer is asked first, and you only if it can't decide):
 
 - running commands and fetching URLs, since they can send your files or keys out;
 - calling an MCP tool that isn't read-only with something the session read somewhere else: a

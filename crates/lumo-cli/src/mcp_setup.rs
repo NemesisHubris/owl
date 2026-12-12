@@ -423,7 +423,7 @@ pub async fn apply(
         } else {
             extra = format!(
                 " {} has other changes you haven't trusted, so it's off until you review it and \
-                 run `lumo trust`.",
+                 run `owl trust`.",
                 path.display()
             );
         }
@@ -529,7 +529,7 @@ fn find(root: &Path, name: &str) -> Result<Found, String> {
             });
         }
     }
-    Err(format!("no MCP server `{name}`; `lumo mcp` lists them"))
+    Err(format!("no MCP server `{name}`; `owl mcp` lists them"))
 }
 
 /// The names of the servers in config file `path`.
@@ -683,7 +683,7 @@ pub fn remove(
     let Some(path) = found.file else {
         return Err(format!(
             "`{name}` is set up in Lumo Desktop, so remove it there; turning it off here \
-             (`lumo mcp disable {name}`) hides it from Lumo Code"
+             (`owl mcp disable {name}`) hides it from Lumo Code"
         ));
     };
     // Secrets first, and stop if one stays: removing the entry would forget which keys it used,

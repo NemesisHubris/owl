@@ -16,6 +16,38 @@ pub fn edit(home: &Path, change: impl FnOnce(&mut Map<String, Value>)) -> Result
     edit_file(&home.join("config.json"), change)
 }
 
+/// The names listed under `key` in `home/config.json` (such as `custom_models`), or none.
+pub fn names(home: &Path, key: &str) -> Vec<String> {
+    std::fs::read(home.join("config.json"))
+        .ok()
+        .and_then(|raw| serde_json::from_slice::<Value>(&raw).ok())
+        .and_then(|c| {
+            c.get(key)?.as_array().map(|a| {
+                a.iter()
+                    .filter_map(|v| v.as_str().map(String::from))
+                    .collect()
+            })
+        })
+        .unwrap_or_default()
+}
+
+/// Add `name` to the list under `key` in `home/config.json`, or take it out. Keeps the rest of
+/// the file, and drops the key when the list ends up empty.
+pub fn set_name(home: &Path, key: &str, name: &str, present: bool) -> Result<(), String> {
+    let mut list = names(home, key);
+    list.retain(|n| !n.eq_ignore_ascii_case(name));
+    if present {
+        list.push(name.to_string());
+    }
+    edit(home, |c| {
+        if list.is_empty() {
+            c.remove(key);
+        } else {
+            c.insert(key.into(), json!(list));
+        }
+    })
+}
+
 /// [`edit`] for any JSON object file, such as `mcp.json`. Written private to the user (0600) by
 /// way of the temporary file it is replaced from.
 pub fn edit_file(path: &Path, change: impl FnOnce(&mut Map<String, Value>)) -> Result<(), String> {
@@ -224,6 +256,7 @@ mod tests {
             allowed_by_rule: false,
             session: None,
             permission_mode: None,
+            person_said: None,
         };
         let out = ConfigSet
             .run(json!({"key": "effort", "value": "low"}), &ctx)

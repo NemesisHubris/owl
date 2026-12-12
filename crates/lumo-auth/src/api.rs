@@ -66,7 +66,7 @@ impl std::fmt::Display for SessionEnded {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "your Proton session has ended (HTTP {}); run `lumo login` to sign in again",
+            "your Proton session has ended (HTTP {}); run `owl login` to sign in again",
             self.status
         )
     }

@@ -438,6 +438,7 @@ mod tests {
             allowed_by_rule: allowed,
             session: None,
             permission_mode: None,
+            person_said: None,
         }
     }
 

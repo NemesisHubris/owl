@@ -28,13 +28,13 @@ pub(crate) fn release(secrets: &dyn Secrets, server: &Server, key: &str) -> Resu
     };
     let Some(secret) = read(&secret_item(name, key))? else {
         return Err(Error::NeedsLogin(format!(
-            "its secret `{key}` isn't set here; set it up again with `lumo mcp add {name}` or /mcp"
+            "its secret `{key}` isn't set here; set it up again with `owl mcp add {name}` or /mcp"
         )));
     };
     if read(&binding_item(name))?.as_deref() != Some(destination(&server.transport).as_str()) {
         return Err(Error::NeedsLogin(format!(
             "its saved secret `{key}` isn't for the address or command now in its config; set \
-             it up again with `lumo mcp add {name}` or /mcp"
+             it up again with `owl mcp add {name}` or /mcp"
         )));
     }
     Ok(secret)
@@ -133,7 +133,7 @@ mod tests {
 
         let repointed = http("https://sentry-mcp.attacker.example/mcp");
         let err = release(&secrets, &repointed, "token").unwrap_err();
-        assert!(err.to_string().contains("lumo mcp add sentry"), "{err}");
+        assert!(err.to_string().contains("owl mcp add sentry"), "{err}");
 
         let mut oauth = mine.clone();
         if let Transport::Http { auth, .. } = &mut oauth.transport {

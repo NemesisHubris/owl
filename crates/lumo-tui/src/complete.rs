@@ -14,82 +14,90 @@ const MAX_FILES: usize = 50_000;
 /// Grouped: this conversation, sessions, changes, what Lumo knows, then (after the front end's
 /// commands and prompt templates) the `LAST` ones.
 pub const COMMANDS: &[(&str, &str, &str)] = &[
-    ("/help", "", "keys and commands"),
+    ("/help", "", "show the keys and commands"),
     (
         "/setup",
         "",
-        "choose how Owl reaches a model: sign in to Lumo or use your own key (Owl restarts)",
+        "choose how Owl gets a model: sign in with Proton or use your own key (Owl restarts)",
     ),
     // This conversation.
     (
         "/model",
-        "[name]",
-        "list the models, or switch (tab completes)",
+        "[name | add <name> | remove <name> | restore]",
+        "see the models, switch to one, add your own or remove ones you don't want",
     ),
     (
         "/mode",
         "[ask|auto-edit|auto|plan|yolo]",
-        "permission mode (shift+tab cycles)",
+        "how careful Owl is: when it asks you first (shift+tab cycles)",
     ),
     (
         "/terse",
         "[on|off]",
-        "short replies, to save tokens (on by default)",
+        "short replies, to save your limit (on by default)",
     ),
     (
         "/privacy",
         "[on|off]",
-        "mask personal data (emails, cards, keys…) before it's sent",
+        "hide personal details (emails, card numbers, keys) before anything is sent",
     ),
     (
         "/image",
         "<path>",
-        "attach an image file (or paste what you copied with ctrl+v)",
+        "attach a picture file (or paste one you copied with ctrl+v)",
     ),
     (
         "/compact",
         "[instructions]",
-        "summarise the older conversation to free up context",
+        "shorten the older chat to free up room",
     ),
     (
         "/autocompact",
         "[<size> | default]",
-        "when the conversation is summarised on its own: a share (70%) or tokens (100k)",
+        "when Owl shortens the chat by itself: a share (70%) or an amount (100k)",
     ),
-    ("/usage", "", "tokens used and Lumo limits remaining"),
+    (
+        "/usage",
+        "",
+        "how much you have used, and what is left of your Lumo limit",
+    ),
     (
         "/plan",
         "[task]",
-        "plan mode: read-only, nothing changes (or plan a task)",
+        "look and plan only, nothing changes (or plan a task)",
     ),
     (
         "/goal",
         "<goal>",
-        "work toward a goal; a review after each turn says if it is met",
+        "keep working toward a goal; after each turn a check says if it is done",
     ),
-    ("/recap", "", "a short recap of this session"),
+    ("/recap", "", "a short recap of this chat"),
     ("/release-notes", "", "what changed in Owl, newest first"),
-    ("/todos", "", "the model's task list for this work"),
+    ("/todos", "", "the model's to-do list for this work"),
     (
         "/terminal-setup",
         "",
-        "check whether this terminal tells shift+enter from enter",
+        "check whether this terminal can tell shift+enter from enter (for new lines)",
     ),
     (
         "/keybindings",
         "",
-        "the shortcuts, and the keys you added in config.json",
+        "the keyboard shortcuts, and the ones you added in config.json",
     ),
     (
         "/permissions",
         "[rules | allow|ask|deny|remove <rule>]",
-        "how much Owl asks; see the rules, add or remove one",
+        "what Owl may do without asking; see the rules, add or remove one",
     ),
-    ("/init", "", "write an AGENTS.md for this project"),
+    (
+        "/init",
+        "",
+        "write an AGENTS.md for this project (notes Owl reads every time)",
+    ),
     (
         "/code-review",
         "[focus]",
-        "review the pending changes for bugs (read only)",
+        "look for bugs in your current changes (changes nothing)",
     ),
     (
         "/pr-comments",
@@ -99,85 +107,81 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     (
         "/security-review",
         "[focus]",
-        "review the pending changes for security problems (read only)",
+        "look for security problems in your current changes (changes nothing)",
     ),
-    ("/stop", "", "interrupt the current turn"),
+    ("/stop", "", "stop what Owl is doing now"),
     ("/copy", "[n]", "copy the last reply (or the nth-last)"),
-    (
-        "/export",
-        "[file]",
-        "write this conversation to a text file",
-    ),
-    ("/status", "", "version, model, mode, project and session"),
+    ("/export", "[file]", "save this chat to a text file"),
+    ("/status", "", "version, model, mode, project and chat"),
     (
         "/music",
         "[list]",
         "play a random sacred chant in your browser (Neumes and Tunes); list to choose",
     ),
-    ("/config", "[key=value]", "settings you can change here"),
+    ("/config", "[key=value]", "see and change your settings"),
     // Sessions.
-    ("/new", "", "start a fresh session"),
+    ("/new", "", "start a fresh chat"),
     (
         "/resume",
         "",
-        "pick an earlier session; /resume claude, codex, grok or opencode carries on one from that tool",
+        "go back to an earlier chat; /resume claude, codex, grok or opencode carries on one from that tool",
     ),
     (
         "/rename",
         "[name | -]",
-        "name this session, or show its name (- clears it)",
+        "name this chat, or show its name (- clears it)",
     ),
     (
         "/peers",
         "[accept|hold|refuse]",
-        "list the other Lumo Code sessions, or choose what their messages do",
+        "see the other Owl chats running, or choose what happens to their messages",
     ),
-    (
-        "/tree",
-        "",
-        "show this project's sessions and their branches",
-    ),
+    ("/tree", "", "show this project's chats and their branches"),
     (
         "/search",
         "[query]",
-        "search files and contents, and annotate what you find (ctrl+f)",
+        "search files and their contents, and add notes to what you find (ctrl+f)",
     ),
     (
         "/fork",
         "",
-        "branch this conversation into a new session (/fork <name> names it)",
+        "branch this chat into a new one (/fork <name> names it)",
     ),
     (
         "/add-dir",
         "[folder]",
-        "let the file tools use another folder besides the workspace (this session)",
+        "let Owl also use another folder, for this chat",
     ),
     (
         "/trust",
         "[yes | off]",
-        "trust this folder's AGENTS.md, memory, skills and prompt templates (cloned projects start untrusted)",
+        "trust this folder's AGENTS.md, memory, skills and templates (downloaded projects start untrusted)",
     ),
     (
         "/cd",
         "[folder]",
-        "work in another folder: starts Owl again there as a new session",
+        "work in another folder: restarts Owl there as a new chat",
     ),
-    ("/vim", "[on | off]", "vim-style editing in the prompt"),
+    ("/vim", "[on | off]", "vim-style keys when typing"),
     (
         "/import",
         "[claude | codex]",
-        "copy skills, commands and MCP servers from another agent",
+        "copy skills, commands and connected tools from Claude Code or Codex",
     ),
-    ("/context", "", "what fills the context window"),
+    (
+        "/context",
+        "",
+        "what is taking up the model's memory in this chat",
+    ),
     (
         "/loop",
         "[30s | 5m | 2h] <prompt>",
-        "send a prompt again every so often while the session is idle",
+        "send a prompt again every so often while Owl is idle",
     ),
     (
         "/history",
         "",
-        "search the prompts you have sent and put one back",
+        "search the prompts you have sent and reuse one",
     ),
     (
         "/edit-prompt",
@@ -187,17 +191,17 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     (
         "/statusline",
         "[command | off]",
-        "show a command's output as the status line",
+        "show a command's output in the bar at the bottom",
     ),
     (
         "/effort",
         "",
-        "how hard the model thinks: a slider from off to max (/effort high sets it directly)",
+        "how long the model thinks: a slider from off to max (/effort high sets it directly)",
     ),
     (
         "/sandbox",
         "[on | off | network on | network off]",
-        "run the model's commands in an OS sandbox: project writable, rest read-only, no network",
+        "fence in Owl's commands: they can only change this project and can't use the internet",
     ),
     (
         "/tasks",
@@ -207,12 +211,12 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     (
         "/btw",
         "<question>",
-        "a quick side question in a panel; the main task carries on",
+        "ask a quick side question in a panel; the main task carries on",
     ),
     (
         "/dashboard",
         "",
-        "all running sessions at once: what each is doing; start more (ctrl+\\)",
+        "all running chats at once: what each is doing; start more (ctrl+\\)",
     ),
     (
         "/rewind",
@@ -223,52 +227,60 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     (
         "/review",
         "",
-        "review every change this session made (ctrl+r)",
+        "look over every change this chat made (ctrl+r)",
     ),
     (
         "/verify",
         "",
-        "verify the signed hash chain and written files",
+        "check the signed record of this chat and the files it wrote",
     ),
     // What Lumo knows and can use.
     (
         "/memory",
         "[note]",
-        "show what Lumo remembers about you and this project, or add a note to remember",
+        "show what Owl remembers about you and this project, or add a note",
     ),
-    ("/skills", "", "skills and prompt templates Lumo can use"),
-    ("/hooks", "", "the hooks that run on events"),
+    (
+        "/skills",
+        "",
+        "skills (saved instructions) and prompt templates Owl can use",
+    ),
+    (
+        "/hooks",
+        "",
+        "hooks: commands that run by themselves when something happens",
+    ),
     ("/extensions", "", "extensions and the tools they add"),
     (
         "/agents",
         "",
-        "agents defined in files, and what each may do",
+        "subagents (helpers Owl hands a job to) defined in files, and what each may do",
     ),
     ("/plugins", "", "plugins and what each adds"),
     (
         "/schedule",
         "[add <name> --every 6h|--at 09:00 <prompt> | remove <name>]",
-        "run a prompt on a timer, with your system's scheduler",
+        "run a prompt on a timer, with your computer's scheduler",
     ),
     (
         "/mcp",
         "[add] [name]",
-        "MCP servers: see what is connected, add your own by URL or command",
+        "connected tools (MCP servers): see what is connected, add your own by web address or command",
     ),
     (
         "/details",
         "[compact | regular | full]",
-        "how much of each tool call shows: one line per run, one per call, or everything (ctrl+o shows it whole)",
+        "how much shows for each thing Owl does: one line per run, one per step, or everything (ctrl+o shows it whole)",
     ),
     (
         "/sign",
         "[on | off]",
-        "end Lumo's commits with Co-authored-by: Lumo <lumo@proton.me> (off by default)",
+        "add a Co-authored-by line for Lumo to the commits Owl makes (off by default)",
     ),
     (
         "/pane",
         "[name | off]",
-        "show a plugin's side pane (ctrl+t cycles)",
+        "show a plugin's side panel (ctrl+t cycles)",
     ),
     (
         "/hunt",
@@ -278,12 +290,12 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     (
         "/reload",
         "",
-        "re-read plugins, hooks, MCP servers and other settings",
+        "re-read plugins, hooks, connected tools and other settings",
     ),
     (
         "/vet",
         "[fix]",
-        "check config, skills, memory and MCP servers; with fix, have the agent tidy them up",
+        "check config, skills, memory and connected tools; with fix, have Owl tidy them up",
     ),
     // The app itself.
     ("/clear", "", "clear the screen"),

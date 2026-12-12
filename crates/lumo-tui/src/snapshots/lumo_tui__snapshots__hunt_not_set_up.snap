@@ -13,7 +13,7 @@ expression: t.text()
 Hunt  not set up here
   A hunt watches your error tracker, logs and tickets through MCP, and alerts you when something
   breaks.
-  You have no MCP servers yet; add your error tracker's first (`lumo mcp`).
+  You have no MCP servers yet; add your error tracker's first (`owl mcp`).
   Run lumo hunt in a shell to set it up on a page, or /hunt <what to watch> to have me do it.
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────

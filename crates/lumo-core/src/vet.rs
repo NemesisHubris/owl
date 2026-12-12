@@ -248,7 +248,7 @@ fn vet_with(
         let fix = if w.contains("environment variable") {
             "set it in the shell Lumo starts from, or turn the server off in /mcp"
         } else if w.contains("lumo trust") {
-            "review the file, then run `lumo trust`"
+            "review the file, then run `owl trust`"
         } else {
             "fix the file it names, then /reload"
         };
@@ -608,8 +608,8 @@ fn trust(r: &mut Report, cx: &Context) {
                 r,
                 Level::Warning,
                 Area::Trust,
-                format!("{} waits for `lumo trust`, so it's off", path.display()),
-                "review it, then run `lumo trust`",
+                format!("{} waits for `owl trust`, so it's off", path.display()),
+                "review it, then run `owl trust`",
                 path,
             );
         }

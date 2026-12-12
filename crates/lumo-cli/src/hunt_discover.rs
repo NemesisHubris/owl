@@ -154,7 +154,7 @@ async fn send_digest(notifier: &Notifier, text: &str) -> bool {
     let subject = format!("[discover] {} · what people asked for", notifier.project);
     let body = format!(
         "Lumo Code's hunt in {} grouped what people asked for into themes.\n\n{text}\
-         `lumo hunt themes` lists them; the hunt's page has a Discover view.\n",
+         `owl hunt themes` lists them; the hunt's page has a Discover view.\n",
         notifier.project
     );
     let results = notifier.send_all(&subject, &body, None).await;
@@ -224,6 +224,7 @@ async fn after(
         allowed_by_rule: false,
         session: None,
         permission_mode: None,
+        person_said: None,
     };
     let links: Vec<&str> = (theme.evidence.iter())
         .filter_map(|e| e.link.as_deref())
@@ -420,7 +421,7 @@ pub fn theme(root: &Path, a: ThemeArgs) -> Result<()> {
             if crate::hunt::running(root).is_some() {
                 "The running hunt writes the brief shortly."
             } else {
-                "The hunt writes it when it next runs; `lumo hunt brief` writes it now."
+                "The hunt writes it when it next runs; `owl hunt brief` writes it now."
             }
         );
     }
@@ -438,7 +439,7 @@ pub async fn brief(root: &Path, key: &str, triage: Option<Triage>) -> Result<()>
         && let Ok(text) = std::fs::read_to_string(root.join(b))
     {
         println!("{text}");
-        eprintln!("({b}; `lumo hunt theme {key} worth-a-brief` asks for a new one)");
+        eprintln!("({b}; `owl hunt theme {key} worth-a-brief` asks for a new one)");
         return Ok(());
     }
     let Some(triage) = triage else {
@@ -464,7 +465,7 @@ pub fn session_prompt(root: &Path, key: &str) -> Result<String> {
         .theme(&key)
         .ok_or_else(|| anyhow::anyhow!("no theme `{key}`"))?;
     let Some(b) = &t.brief else {
-        bail!("there's no brief for {key} yet; `lumo hunt brief {key}` writes one");
+        bail!("there's no brief for {key} yet; `owl hunt brief {key}` writes one");
     };
     let text = std::fs::read_to_string(root.join(b))?;
     Ok(format!(
@@ -500,7 +501,7 @@ pub async fn digest(root: &Path, dry_run: bool) -> Result<()> {
         m.shutdown().await;
     }
     if !sent {
-        bail!("the digest didn't go out; `lumo hunt test` checks the alert channels");
+        bail!("the digest didn't go out; `owl hunt test` checks the alert channels");
     }
     state.digested_at = Some(lumo_core::now_ms());
     state.save(root)?;

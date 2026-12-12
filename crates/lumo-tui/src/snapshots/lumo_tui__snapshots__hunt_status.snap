@@ -10,14 +10,14 @@ expression: t.text()
 [Context]   none yet · /memory /skills /extensions
 [Keys]      /help · @ files · ctrl+v image · shift+tab mode · ctrl+c exit
 
-Hunt  ○ stopped · `lumo hunt start` runs it in the background
+Hunt  ○ stopped · `owl hunt start` runs it in the background
   ○ shop-web       sentry · list_issues · every 15m · not polled yet
   ○ shop-api-logs  grafana · query_loki_logs · every 1h · not polled yet
-  ! hunt.json isn't trusted yet, so it won't run: review it, then `lumo trust`
+  ! hunt.json isn't trusted yet, so it won't run: review it, then `owl trust`
 
   Nothing open. All quiet.
 
-  `lumo hunt page` opens the page · /hunt <what to change> has me change it
+  `owl hunt page` opens the page · /hunt <what to change> has me change it
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 › █ask Owl to do something…

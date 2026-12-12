@@ -1694,7 +1694,7 @@ pub fn setup_prompt(wanted: &str) -> String {
          a connector to add, or a feed or page, which needs nothing connected.\n\
          {{goals}}\n\
          For a goal with no server of mine to watch it, tell me which connector would, and that \
-         `lumo mcp add <connector>` or `lumo hunt setup` connects it, then carry on with the \
+         `owl mcp add <connector>` or `owl hunt setup` connects it, then carry on with the \
          rest. If none of my picks can be watched yet, stop there.\n\
          2. **Narrow each one down.** For each system I picked, make one cheap listing call and \
          ask which of the results to watch, before any searching or querying:\n\
@@ -1731,9 +1731,9 @@ pub fn setup_prompt(wanted: &str) -> String {
          or never: `discover.digest`). Those sources get `\"kind\": \"signals\"`; a feed or \
          page is `\"feed\"` or `\"url\"` instead of `server` and `tool`.\n\
          6. **Write `.lumo/hunt.json`**, or extend it if there is one. Then show me what each \
-         source watches, and tell me to run `lumo hunt run --dry-run` to see what triage \
-         finds without sending or saving anything, then `lumo trust`, `lumo hunt test` and \
-         `lumo hunt start`.",
+         source watches, and tell me to run `owl hunt run --dry-run` to see what triage \
+         finds without sending or saving anything, then `owl trust`, `owl hunt test` and \
+         `owl hunt start`.",
     )
     .replace("{{goals}}", &goal_list());
     let wanted = wanted.trim();

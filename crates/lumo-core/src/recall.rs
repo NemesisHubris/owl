@@ -417,6 +417,7 @@ mod tests {
             allowed_by_rule: false,
             session: session.map(str::to_string),
             permission_mode: None,
+            person_said: None,
         }
     }
 

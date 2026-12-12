@@ -177,6 +177,10 @@ pub struct ToolContext {
     /// `plan` or `yolo`), where there is one. A tool that starts other agents gives them no more
     /// than this (Owl addition).
     pub permission_mode: Option<&'static str>,
+    /// In auto mode, what the person typed in this session. A tool that starts agents gives
+    /// their reviewer this to judge against, since a task the model wrote is not the person's
+    /// word (Owl addition).
+    pub person_said: Option<std::sync::Arc<Vec<String>>>,
 }
 
 impl ToolContext {

@@ -53,8 +53,8 @@ pub fn servers(cx: &Context, user_id: Option<&str>) -> (Vec<Server>, Vec<String>
     if !waiting.is_empty() {
         let names: Vec<_> = waiting.iter().map(|s| format!("`{}`", s.name)).collect();
         warnings.push(format!(
-            "Lumo Desktop's MCP servers {} aren't used until you approve them: `lumo trust`, or \
-             `lumo mcp enable <name>`",
+            "Lumo Desktop's MCP servers {} aren't used until you approve them: `owl trust`, or \
+             `owl mcp enable <name>`",
             names.join(", ")
         ));
     }
@@ -143,7 +143,7 @@ fn find(root: &Path, name: &str) -> Result<Server> {
     let (servers, _) = servers(&cx, user_id().as_deref());
     match servers.into_iter().find(|s| s.name == name) {
         Some(s) => Ok(s),
-        None => bail!("no MCP server `{name}`; `lumo mcp` lists them, `lumo mcp add` adds one"),
+        None => bail!("no MCP server `{name}`; `owl mcp` lists them, `owl mcp add` adds one"),
     }
 }
 
@@ -163,14 +163,14 @@ pub async fn list(root: &Path) -> Result<()> {
     let rows = crate::mcp_setup::rows(root).await;
     if rows.is_empty() {
         println!(
-            "No MCP servers yet. `lumo mcp add` connects one: Slack, Atlassian, Proton Mail, \
+            "No MCP servers yet. `owl mcp add` connects one: Slack, Atlassian, Proton Mail, \
              GitHub and more, or any server by its URL or command. /mcp in a session does the \
              same. They're kept in {} (yours) and .lumo/mcp.json (this project's).",
             lumo_core::lumo_home().join("mcp.json").display()
         );
         if uid.is_none() {
             println!(
-                "\nSigned in (`lumo login`), the servers you've set up in Lumo Desktop are used too."
+                "\nSigned in (`owl login`), the servers you've set up in Lumo Desktop are used too."
             );
         }
         return Ok(());
@@ -182,7 +182,7 @@ pub async fn list(root: &Path) -> Result<()> {
                 format!("{tools} tool{}", if *tools == 1 { "" } else { "s" }),
             ),
             Health::NeedsSignIn(m) | Health::Failed(m) => ("✗", sanitize(m)),
-            Health::Off => ("-", "off (`lumo mcp enable` turns it on)".into()),
+            Health::Off => ("-", "off (`owl mcp enable` turns it on)".into()),
         };
         let signed = if r.signed_in { " · signed in" } else { "" };
         println!(
@@ -191,7 +191,7 @@ pub async fn list(root: &Path) -> Result<()> {
         );
     }
     println!(
-        "\n`lumo mcp add` connects another, `lumo mcp tools <name>` lists a server's tools, and \
+        "\n`owl mcp add` connects another, `owl mcp tools <name>` lists a server's tools, and \
          /mcp in a session manages them. Logs of local servers: {}",
         lumo_core::lumo_home().join("mcp/logs").display()
     );
@@ -385,7 +385,7 @@ pub async fn add(root: &Path, mut a: AddArgs) -> Result<()> {
     let full_wizard = a.name.is_none();
     let preset = match (&a.name, a.target.is_empty()) {
         (None, _) if !interactive => bail!(
-            "say what to add: `lumo mcp add <name> <url>` or `lumo mcp add <name> -- <command>`"
+            "say what to add: `owl mcp add <name> <url>` or `owl mcp add <name> -- <command>`"
         ),
         (None, _) => custom(root),
         (Some(n), true) if n.starts_with("https://") || n.starts_with("http://") => {
@@ -393,8 +393,8 @@ pub async fn add(root: &Path, mut a: AddArgs) -> Result<()> {
             custom(root)
         }
         (Some(n), true) => bail!(
-            "give the server's URL or the command that starts it: `lumo mcp add {n} https://…/mcp` \
-             or `lumo mcp add {n} -- <command>`"
+            "give the server's URL or the command that starts it: `owl mcp add {n} https://…/mcp` \
+             or `owl mcp add {n} -- <command>`"
         ),
         (Some(n), false) => {
             values.insert("name".to_string(), n.clone());
