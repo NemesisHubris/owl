@@ -501,17 +501,23 @@ async fn own_key(home: &Path, ui: &mut impl Ui) -> Result<Picked> {
         let title = "Turn on privacy mode?";
         let skip = "Leave privacy mode as it is for now. `/privacy on` turns it on later.";
         let answer = choose_or_skip(ui, title, &privacy_note(offer.who), &options, 0, skip)?;
-        if answer.is_none() {
-            // Setup already asked about privacy; the session mustn't ask about the model on its own.
-            crate::privacy::remember_model_answer(&crate::privacy::ModelAnswer::NotNow)?;
-        }
-        if let Some(at) = answer {
-            let on = at == 0;
-            crate::privacy::remember(on);
-            let root = std::env::current_dir().unwrap_or_default();
-            if on && let Some(mb) = crate::privacy::model_to_offer(&root) {
-                offer_names_model(ui, mb).await?;
+        let root = std::env::current_dir().unwrap_or_default();
+        let on = match answer {
+            Some(at) => {
+                let on = at == 0;
+                crate::privacy::remember(on);
+                on
             }
+            // Skip leaves the setting alone: the model is still worth offering if it is on.
+            None => crate::privacy::config(&root)
+                .ok()
+                .and_then(|c| c.enabled)
+                .unwrap_or(false),
+        };
+        match crate::privacy::model_to_offer(&root) {
+            Some(mb) if on => offer_names_model(ui, mb).await?,
+            // Setup asked about privacy; the session mustn't ask about the model on its own.
+            _ => crate::privacy::remember_model_answer(&crate::privacy::ModelAnswer::NotNow)?,
         }
     }
     Ok(Picked {
@@ -1026,6 +1032,21 @@ mod tests {
                 !ui.asked.iter().any(|a| a.contains("names and places")),
                 "once the model is set up, it isn't offered"
             );
+        });
+    }
+
+    #[test]
+    fn skipping_the_privacy_question_still_offers_the_names_model_when_privacy_is_on() {
+        with_home(|home| {
+            std::fs::write(home.join("privacy.json"), r#"{"enabled": true}"#).unwrap();
+            let mut ui = Script::new(&["2", "1", "sk-ant-secret", "", "3", "1"]);
+            block(setup(home, &mut ui)).unwrap();
+            assert!(
+                ui.asked.iter().any(|a| a.contains("names and places")),
+                "asked: {:?}",
+                ui.asked
+            );
+            assert!(!ui.asked.iter().any(|a| a == "download"));
         });
     }
 
