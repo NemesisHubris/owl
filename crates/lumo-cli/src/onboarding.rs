@@ -144,6 +144,9 @@ pub async fn choose(home: &Path, full_screen: bool, notice: Option<&str>) -> Res
             ui.notice(n);
         }
         let picked = setup(home, &mut ui).await;
+        if let Ok(p) = &picked {
+            extras(home, &mut ui, p).await?;
+        }
         drop(ui);
         if let Ok(p) = &picked {
             eprintln!("{}", done_message(p));
@@ -154,6 +157,7 @@ pub async fn choose(home: &Path, full_screen: bool, notice: Option<&str>) -> Res
             eprintln!("{}\n", fill(n));
         }
         let picked = setup(home, &mut Lines).await?;
+        extras(home, &mut Lines, &picked).await?;
         eprintln!("\n{}\n", fill(&done_message(&picked)));
         picked
     };
@@ -177,10 +181,191 @@ fn mark_onboarded(home: &Path) {
     });
 }
 
+/// The rest of setting up, after a provider is chosen: which models the helpers use, and bringing
+/// the setup of another coding agent along. Each can be changed later in `/config` and `/import`.
+async fn extras(home: &Path, ui: &mut impl Ui, picked: &Picked) -> Result<()> {
+    privacy_step(ui, picked).await?;
+    helper_models(home, ui, picked)?;
+    safety(home, ui)?;
+    import_setup(home, ui)
+}
+
+/// Privacy mode, for a provider whose requests are not encrypted to Lumo (an own key, or no model
+/// yet), and, when it is on, the names-and-places model. Each can be changed later with
+/// `/privacy` and `/privacy download-model`.
+async fn privacy_step(ui: &mut impl Ui, picked: &Picked) -> Result<()> {
+    if picked.provider == "lumo" {
+        return Ok(());
+    }
+    let who = OFFERS
+        .iter()
+        .find(|o| o.name == picked.provider)
+        .map_or("the model provider", |o| o.label);
+    let options = [
+        (
+            "Turn on privacy mode (recommended)",
+            "Mask personal data before requests leave this computer. `/privacy off` turns it off.",
+        ),
+        (
+            "Leave it off",
+            "Send text as written. `/privacy on` turns it on later.",
+        ),
+    ];
+    let title = "Turn on privacy mode?";
+    let skip = "Leave privacy mode as it is for now. `/privacy on` turns it on later.";
+    let answer = choose_or_skip(ui, title, &privacy_note(who), &options, 0, skip)?;
+    let on = match answer {
+        Some(at) => {
+            crate::privacy::remember(at == 0);
+            at == 0
+        }
+        None => false,
+    };
+    let root = std::env::current_dir().unwrap_or_default();
+    if on && let Some(mb) = crate::privacy::model_to_offer(&root) {
+        offer_names_model(ui, mb).await?;
+    }
+    Ok(())
+}
+
+/// How much Owl may do without asking, and whether commands it starts run in the sandbox.
+fn safety(home: &Path, ui: &mut impl Ui) -> Result<()> {
+    let options = [
+        (
+            "Ask before changes (recommended)",
+            "Owl asks before it edits a file or runs a command. Reading is free.",
+        ),
+        (
+            "Edit files freely, ask before commands",
+            "Faster for everyday work; commands still need your yes.",
+        ),
+        (
+            "Auto: a second check decides commands",
+            "Edits files freely. Each command is first judged by a second model call, and Owl \
+             asks you only when unsure.",
+        ),
+        (
+            "Read only",
+            "Owl may look and plan, and changes nothing until you switch mode.",
+        ),
+    ];
+    let text = "You can change this any time with shift+tab, or in /config.";
+    let skip = "Leave it as it is (Owl asks before changes).";
+    if let Some(at) = choose_or_skip(ui, "How careful should Owl be?", text, &options, 0, skip)? {
+        let mode = ["ask", "auto-edit", "auto", "plan"][at];
+        lumo_tools::config::edit(home, |c| {
+            if mode == "ask" {
+                c.remove("mode");
+            } else {
+                c.insert("mode".into(), mode.into());
+            }
+        })
+        .map_err(anyhow::Error::msg)?;
+    }
+    if let Ok(how) = lumo_tools::sandbox::available() {
+        let options = [
+            (
+                "Skip",
+                "Commands run as you, with your permission prompts as the only guard.",
+            ),
+            (
+                "Turn the sandbox on",
+                "Commands Owl starts can only write inside the project and have no network. /sandbox or /config turns it off.",
+            ),
+        ];
+        let text = format!("This computer can sandbox commands ({how}).");
+        if ui.choose("Run commands in a sandbox?", &text, &options, 0)? == 1 {
+            lumo_tools::sandbox::set(Some(true), None).map_err(anyhow::Error::msg)?;
+        }
+    }
+    Ok(())
+}
+
+/// The model for subagents and for the auto-mode reviewer. With Lumo, its small model does both;
+/// with another provider the user may name a cheaper one.
+fn helper_models(home: &Path, ui: &mut impl Ui, picked: &Picked) -> Result<()> {
+    let set = |model: &str| -> Result<()> {
+        lumo_tools::config::edit(home, |c| {
+            for key in ["subagent_model", "auto_model"] {
+                c.entry(key).or_insert_with(|| model.into());
+            }
+        })
+        .map_err(anyhow::Error::msg)
+    };
+    if picked.provider == "lumo" {
+        return set("lumo-lite");
+    }
+    let Some(main) = &picked.model else {
+        return Ok(());
+    };
+    let options = [
+        (
+            "Same as the main model",
+            "Simple. Helpers cost as much as your own questions.",
+        ),
+        (
+            "Choose a cheaper model for them",
+            "Helpers only search and read, and the auto-mode reviewer checks actions: a smaller model is usually enough.",
+        ),
+    ];
+    let text = "Owl starts helper agents to search and read for you, and in auto mode a second \
+                model checks each action. They can use a smaller, cheaper model than the one \
+                you talk to. /config changes this later.";
+    let title = "Which model should the helpers use?";
+    let skip = "Leave it as it is.";
+    if choose_or_skip(ui, title, text, &options, 0, skip)? == Some(1) {
+        let model = ui.ask(
+            "Helper model",
+            "The name of a model your provider offers.",
+            "Model",
+            false,
+            main,
+        )?;
+        let model = model.trim();
+        if !model.is_empty() {
+            set(model)?;
+        }
+    }
+    Ok(())
+}
+
+/// Offer to copy skills, commands, instructions and MCP servers from Claude Code or Codex, when
+/// they are installed and have something Owl does not.
+fn import_setup(home: &Path, ui: &mut impl Ui) -> Result<()> {
+    use lumo_core::import::{Source, apply, plan};
+    let Some(user) = std::env::var_os("HOME").map(std::path::PathBuf::from) else {
+        return Ok(());
+    };
+    for source in [Source::Claude, Source::Codex] {
+        let found = plan(source, &user, home);
+        let n = found.new_items();
+        if n == 0 {
+            continue;
+        }
+        let yes = format!("Yes, copy {n} item{}", if n == 1 { "" } else { "s" });
+        let options = [
+            (
+                yes.as_str(),
+                "Copies, never moves. Nothing of yours is changed or removed.",
+            ),
+            ("Skip", "`/import` does it later."),
+        ];
+        let title = format!("Bring your {} setup?", source.name());
+        let text = format!(
+            "{} is installed here. Owl can copy its skills, commands, instructions and MCP servers.",
+            source.name()
+        );
+        if ui.choose(&title, &text, &options, 0)? == 0 {
+            apply(&found, home);
+        }
+    }
+    Ok(())
+}
+
 fn done_message(picked: &Picked) -> String {
     if picked.provider == NO_MODEL {
-        return "Setup skipped. In Owl, /login signs in to Lumo and /setup uses your own key. \
-                The safety mode, sandbox and privacy are in /config."
+        return "Setup is done. No model yet: in Owl, /login signs in to Lumo and /setup uses your own \
+                key. Everything you chose here can be changed later in /config."
             .into();
     }
     let label = OFFERS
@@ -221,6 +406,8 @@ trait Ui {
     fn notice(&mut self, text: &str);
     async fn models(&mut self, provider: &str, key: Option<String>) -> Result<Vec<String>>;
     async fn sign_in(&mut self) -> Result<SignedIn>;
+    /// Privacy mode's name-finding model.
+    async fn download_model(&mut self) -> Result<()>;
 }
 
 /// How signing in to Proton went.
@@ -360,6 +547,61 @@ async fn own_key(home: &Path, ui: &mut impl Ui) -> Result<Picked> {
         provider: offer.name.into(),
         model: Some(model),
     })
+}
+
+/// Privacy mode's patterns can't tell that `Ada Lovelace` is a person; a model can. Asked here so
+/// the session doesn't stop to ask in the terminal after the welcome.
+async fn offer_names_model(ui: &mut impl Ui, mb: u64) -> Result<()> {
+    use crate::privacy::{ModelAnswer, remember_model_answer};
+    let download = format!("Download it ({mb} MB)");
+    let options = [
+        (
+            "Skip",
+            "The patterns still catch emails, numbers and keys. `lumo privacy download-model` \
+             adds the model later.",
+        ),
+        (
+            download.as_str(),
+            "It runs on this computer. Downloaded once, and checked against checksums built into \
+             Lumo Code.",
+        ),
+        ("Don't ask again", ""),
+    ];
+    let text = "Privacy mode's patterns catch emails, card numbers, keys and the like, but not \
+                names or places. A model that runs on this computer can.";
+    let answer = match ui.choose("Also mask names and places?", text, &options, 0)? {
+        0 => ModelAnswer::NotNow,
+        1 => match ui.download_model().await {
+            Ok(()) => ModelAnswer::Downloaded,
+            Err(e) => {
+                let options = [(
+                    "Continue without it",
+                    "`lumo privacy download-model` tries again.",
+                )];
+                ui.choose(
+                    "Couldn't download the model",
+                    &format!("{e:#}"),
+                    &options,
+                    0,
+                )?;
+                ModelAnswer::NotNow
+            }
+        },
+        _ => ModelAnswer::Never,
+    };
+    remember_model_answer(&answer)
+}
+
+fn privacy_note(who: &str) -> String {
+    format!(
+        "Requests go straight to {who}. They aren't encrypted to Lumo, and {who}'s terms decide \
+         what's kept, for how long, and whether it's used for training. Requests carry your \
+         messages and the code and files the agent reads.\n\n\
+         Privacy mode masks personal data on your computer before anything is sent: email \
+         addresses, phone numbers, card and bank numbers, IP addresses, and secrets such as API \
+         keys. Replies come back with the real values. It can't catch everything, so be careful \
+         what you share, and keep secrets out of what the agent reads."
+    )
 }
 
 /// A model from the provider's list: a menu, or typed by name for a long list.
@@ -514,6 +756,14 @@ impl Ui for Screen {
         self.0.pause();
         sign_in_here().await
     }
+
+    async fn download_model(&mut self) -> Result<()> {
+        let status = std::sync::Mutex::default();
+        let work = crate::privacy::download_quietly(&status);
+        self.0
+            .wait_with("Downloading the model…", &status, work)
+            .await?
+    }
 }
 
 /// Plain lines on stderr, for `--inline`.
@@ -647,6 +897,12 @@ impl Ui for Lines {
     async fn sign_in(&mut self) -> Result<SignedIn> {
         sign_in_here().await
     }
+
+    async fn download_model(&mut self) -> Result<()> {
+        crate::privacy::download_in_session(&std::env::current_dir().unwrap_or_default())
+            .await
+            .map(|_| ())
+    }
 }
 
 #[cfg(test)]
@@ -706,6 +962,10 @@ mod tests {
                 None => SignedIn::WithApi,
                 Some(why) => SignedIn::WithoutApi(why.into()),
             })
+        }
+        async fn download_model(&mut self) -> Result<()> {
+            self.asked.push("download".into());
+            Ok(())
         }
     }
 
@@ -898,5 +1158,46 @@ mod tests {
         assert_eq!(number("2", 2, 0), Some(1));
         assert_eq!(number("3", 2, 0), None);
         assert_eq!(number("zero", 2, 0), None);
+    }
+
+    #[test]
+    fn privacy_and_the_names_model_are_part_of_setup_without_a_lumo_account() {
+        with_home(|home| {
+            let mut ui = Script::new(&["1", "2"]);
+            block(privacy_step(&mut ui, &no_model())).unwrap();
+            assert!(ui.asked.iter().any(|a| a == "download"));
+            assert_eq!(config(home, "privacy.json")["enabled"], true);
+            assert_eq!(config(home, "privacy.json")["ml"], serde_json::json!({}));
+        });
+        with_home(|home| {
+            // Skip leaves the setting alone and asks nothing more.
+            let mut ui = Script::new(&["3"]);
+            block(privacy_step(&mut ui, &no_model())).unwrap();
+            assert!(!home.join("privacy.json").exists());
+            assert!(!ui.asked.iter().any(|a| a.contains("names and places")));
+            // A Lumo account is encrypted end to end: nothing to ask.
+            let mut ui = Script::new(&[]);
+            block(privacy_step(&mut ui, &lumo())).unwrap();
+            assert!(ui.asked.is_empty());
+        });
+    }
+
+    #[test]
+    fn the_careful_choice_is_saved_and_auto_is_one_of_them() {
+        with_home(|home| {
+            let mut ui = Script::new(&["2", "1"]);
+            safety(home, &mut ui).unwrap();
+            assert_eq!(config(home, "config.json")["mode"], "auto-edit");
+            let mut ui = Script::new(&["3", "1"]);
+            safety(home, &mut ui).unwrap();
+            assert_eq!(config(home, "config.json")["mode"], "auto");
+            let mut ui = Script::new(&["1", "1"]);
+            safety(home, &mut ui).unwrap();
+            assert!(config(home, "config.json").get("mode").is_none());
+            // Skip, the fifth, changes nothing.
+            let mut ui = Script::new(&["5", "1"]);
+            safety(home, &mut ui).unwrap();
+            assert!(config(home, "config.json").get("mode").is_none());
+        });
     }
 }

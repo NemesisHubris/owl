@@ -201,6 +201,34 @@ async fn fetch_model(name: &str) -> Result<()> {
     Ok(())
 }
 
+/// What the model and its runtime add up to, in MB, if setup should offer them: the guard has
+/// no model set up, and nobody said not to ask.
+pub fn model_to_offer(root: &Path) -> Option<u64> {
+    let cfg = config(root).ok()?;
+    if !models::CAN_LOAD_RUNTIME || cfg.ml.is_some() || cfg.never_ask_about_model {
+        return None;
+    }
+    let spec = models::find(models::DEFAULT_MODEL)?;
+    let rt = models::runtime().map_or(0, |r| r.download_size);
+    Some((spec.files.iter().map(|f| f.size).sum::<u64>() + rt) / 1_000_000)
+}
+
+/// What setup was told about the model.
+pub enum ModelAnswer {
+    NotNow,
+    Never,
+    /// Downloaded and turned on.
+    Downloaded,
+}
+
+pub fn remember_model_answer(answer: &ModelAnswer) -> Result<()> {
+    match answer {
+        ModelAnswer::NotNow => Ok(()),
+        ModelAnswer::Never => set_user_key("never_ask_about_model", serde_json::json!(true)),
+        ModelAnswer::Downloaded => set_user_key("ml", serde_json::json!({})),
+    }
+}
+
 /// Download the default model with `status` saying how it's going, with nothing printed (it runs
 /// inside the screen).
 pub async fn download_quietly(status: &std::sync::Mutex<String>) -> Result<()> {
