@@ -101,7 +101,7 @@ Type `/` for the menu. These are Owl's additions (Lumo Code's own commands are i
 ## Permission modes
 
 Press shift+tab to switch. **ask** asks before every change. **auto-edit** edits files freely and asks before commands.
-**auto** lets a second AI check each command and asks you only when it is unsure. **plan** looks but changes nothing.
+**auto** lets a second AI check each command and asks you when it is unsure or would block it. **plan** looks but changes nothing.
 **yolo** (`--yolo`, never saved in a file) asks nothing at all and turns off Owl's own safety checks: use it only in a throwaway
 folder.
 

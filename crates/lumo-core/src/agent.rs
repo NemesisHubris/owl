@@ -2950,11 +2950,10 @@ impl Agent {
                     .await
                 {
                     crate::auto_review::Verdict::Allow => Decision::Allow,
-                    crate::auto_review::Verdict::Block(why) => Decision::Deny(format!(
-                        "Auto mode blocked this action: {why}. Do not retry it or work around it; \
-                         say what you wanted to do and why, and let the user decide. They can \
-                         allow it by switching the mode (shift+tab), or run it themselves by \
-                         typing ! before the command."
+                    // The reviewer's block is not the end: the person is asked, with its reason,
+                    // and their answer decides.
+                    crate::auto_review::Verdict::Block(why) => Decision::Confirm(format!(
+                        "auto mode's reviewer would not allow this on its own: {why}"
                     )),
                     crate::auto_review::Verdict::Unknown => Decision::Ask,
                 }
@@ -4974,7 +4973,7 @@ mod tests {
         while h.events.recv().await.is_some() {}
         h.task.await.unwrap();
 
-        // Blocked: it does not run and the person is not asked either.
+        // Blocked by the reviewer: the person is asked, with the reason, and a no stops it.
         let provider: Arc<dyn Provider> = Arc::new(Judge {
             reply: r#"{"verdict":"block","reason":"hidden characters"}"#,
             seen: Arc::new(std::sync::Mutex::new(Vec::new())),
@@ -4982,8 +4981,14 @@ mod tests {
         });
         let mut h = spawn(config_in(Mode::Auto, root.path(), provider), None).unwrap();
         collect_until_idle(&mut h).await;
-        let asked = answering(&mut h, call, true).await;
-        assert!(asked.is_empty(), "{asked:?}");
+        let asked = answering(&mut h, call, false).await;
+        assert_eq!(asked.len(), 1, "{asked:?}");
+        assert!(
+            asked[0]
+                .as_deref()
+                .is_some_and(|w| w.contains("hidden characters")),
+            "{asked:?}"
+        );
         h.controls.send(Control::Shutdown).unwrap();
         while h.events.recv().await.is_some() {}
         h.task.await.unwrap();
@@ -5329,16 +5334,27 @@ mod tests {
         h.task.await.unwrap();
         std::fs::remove_file(root.path().join("made.txt")).unwrap();
 
-        // Blocked: it does not run, and nobody is asked. Three in a row send it back to ask.
+        // Blocked: the person is asked, with the reason. Three in a row send it back to ask mode.
         let (cfg, _) = run(r#"{"verdict":"block","reason":"not asked for"}"#);
         let mut h = spawn(cfg, None).unwrap();
         collect_until_idle(&mut h).await;
         for _ in 0..3 {
-            assert!(answering(&mut h, call, true).await.is_empty());
+            let asked = answering(&mut h, call, false).await;
+            assert_eq!(asked.len(), 1, "{asked:?}");
+            assert!(
+                asked[0]
+                    .as_deref()
+                    .is_some_and(|w| w.contains("not asked for")),
+                "{asked:?}"
+            );
         }
         assert!(!root.path().join("made.txt").exists());
         let asked = answering(&mut h, call, false).await;
-        assert_eq!(asked.len(), 1, "back in ask mode after three blocks");
+        assert_eq!(
+            asked,
+            vec![None],
+            "back in ask mode after three blocks: a plain ask"
+        );
         h.controls.send(Control::Shutdown).unwrap();
         while h.events.recv().await.is_some() {}
         h.task.await.unwrap();
