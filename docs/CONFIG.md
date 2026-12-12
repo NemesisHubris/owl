@@ -2,6 +2,8 @@
 
 Owl keeps your own settings in one file: `$LUMO_HOME/config.json` (`~/.lumo/config.json` unless you moved it). It is plain JSON. A project cannot set any of these: only this file in your own home is read, so a repository can't change how Owl behaves by shipping its own copy. The settings panel (`/config`) and the commands below write to it for you and keep every key they don't know about. If the file isn't valid JSON, Owl says so and leaves it alone.
 
+**The easy way:** `owl config` lists every setting with its value and what it does. `owl config set effort high` changes one, `owl config unset effort` puts it back, `owl config edit` opens the file in your editor and checks afterwards that Owl can still read it, and `owl config path` prints where it is. Inside Owl, `/config` is the same as a screen.
+
 | Key | Values | What it does | Easier way to set it |
 |---|---|---|---|
 | `provider`, `model` | provider name, model name | The default provider and model for a new session. | `/model` |
@@ -9,7 +11,7 @@ Owl keeps your own settings in one file: `$LUMO_HOME/config.json` (`~/.lumo/conf
 | `auto_model` | model name | The model that checks each command in auto mode, for the session and for its subagents. | the `/config` panel, or `--auto-model` |
 | `custom_models` | a list of model names | Models you added to the `/model` list, for a service that does not list its own. | `/model add <name>` |
 | `hidden_models` | a list of model names | Models left out of the `/model` list. The one in use always shows. | `/model remove <name>`, `/model restore` |
-| `mode` | `"auto-edit"` or `"plan"` (`"ask"` is the default; `"yolo"` is never read from here) | The permission mode a new session starts in. `--mode` wins. | the `/config` panel |
+| `mode` | `"ask"` (default), `"auto-edit"`, `"auto"` or `"plan"` (`"yolo"` is never read from here) | The permission mode a new session starts in. `--mode` wins. | the `/config` panel |
 | `terse` | `true` (default) or `false` | Ask the model for short replies. | `/terse`, or the `/config` panel |
 | `details` | `"compact"` (default), `"regular"` or `"full"` | How much of each tool call shows. | `/details`, or the `/config` panel |
 | `context_window` | a number of tokens such as `200000` | The model's context size, for a provider that does not report it. `--context-window` wins. | the `/config` panel |
@@ -25,6 +27,9 @@ Owl keeps your own settings in one file: `$LUMO_HOME/config.json` (`~/.lumo/conf
 | `trust` | `{"all_folders": true}` | Treat every folder as trusted, so a project's `AGENTS.md`, memory and skills are always read. | `/trust` for one folder |
 | `memory` | `{"builtin": false}` | Turn the built-in memory off. | edit the file |
 | `plugins` | one entry per plugin | Which plugins are enabled and where they come from. | `owl plugin …` |
+| `keybindings` | an object such as `{"editor": "ctrl+h"}` | Your own shortcuts. `/keybindings` lists the names. | `/keybindings` shows them; edit the file to change |
+| `update_check` | `true` or `false` (default) | Once a day, ask GitHub whether a newer Owl exists. | `owl config set update_check true` |
+| `onboarded` | `true` or `false` | Whether the first-run questions were answered. Remove it to be asked again. | `owl config unset onboarded` |
 | `telemetry` | `false` | Nothing is sent. (Owl never sends usage data, so this changes nothing in Owl.) | – |
 
 Other files in the same folder: `providers.json` (the services you added: `/setup` adds one, `/provider` lists and removes them), `mcp.json` (MCP servers), `permissions.json` (what is allowed and blocked), `AGENTS.md` (instructions for every project), `memory.md`, and the `skills/` and `prompts/` folders.

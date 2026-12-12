@@ -27,6 +27,7 @@ mod privacy;
 mod proton_mail;
 mod release_check;
 mod schedule;
+mod settings_cmd;
 mod setup;
 mod telemetry;
 mod ui;
@@ -317,6 +318,24 @@ struct Cli {
         global = true
     )]
     cwd: Option<PathBuf>,
+}
+
+#[derive(Subcommand)]
+enum ConfigAction {
+    /// Print where the settings file is.
+    Path,
+    /// Open the settings file in your editor ($VISUAL or $EDITOR), then check Owl can read it.
+    Edit,
+    /// Change one setting, e.g. `owl config set effort high`.
+    Set {
+        /// The setting's name (`owl config` lists them).
+        name: String,
+        /// The new value; several words are joined (a list takes several names).
+        #[arg(required = true, num_args = 1..)]
+        value: Vec<String>,
+    },
+    /// Put one setting back to its default.
+    Unset { name: String },
 }
 
 #[derive(Subcommand)]
@@ -690,6 +709,12 @@ enum Command {
     },
     /// List sessions for this project.
     Sessions,
+    /// Look at and change your settings file (config.json): `owl config` lists every setting with
+    /// what it does; `owl config set effort high` changes one.
+    Config {
+        #[command(subcommand)]
+        action: Option<ConfigAction>,
+    },
     /// List configured model providers.
     Providers,
     /// Discover the selected provider's available models.
@@ -1341,6 +1366,19 @@ fn lumo_main() -> Result<()> {
             }));
         }
         Some(Command::Sessions) => return list_sessions(&root),
+        Some(Command::Config { action }) => {
+            let home = lumo_core::lumo_home();
+            let mut out = std::io::stdout().lock();
+            return match action {
+                None => settings_cmd::show(&home, &mut out),
+                Some(ConfigAction::Path) => settings_cmd::where_is(&home, &mut out),
+                Some(ConfigAction::Edit) => settings_cmd::edit(&home, &mut out),
+                Some(ConfigAction::Set { name, value }) => {
+                    settings_cmd::set(&home, name, value, &mut out)
+                }
+                Some(ConfigAction::Unset { name }) => settings_cmd::unset(&home, name, &mut out),
+            };
+        }
         Some(Command::Providers) => return list_providers(),
         Some(Command::Models { json }) => {
             return runtime()?.block_on(async {
