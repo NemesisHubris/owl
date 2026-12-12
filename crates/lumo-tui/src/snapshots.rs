@@ -832,7 +832,7 @@ fn the_status_line_says_when_privacy_mode_is_on() {
             ..info()
         },
     });
-    let on = "U2L encrypted · Privacy mode on";
+    let on = "Encrypted to Lumo · Privacy mode on";
     assert!(t.text().contains(on), "{}", t.text());
     assert!(!t.text().contains("Advanced Privacy mode on"));
     t.event(Event::PrivacyChanged { on: false });
@@ -857,7 +857,7 @@ fn privacy_mode_says_when_a_model_is_used() {
     );
     let text = t.text();
     assert!(
-        text.contains("U2L encrypted · Advanced Privacy mode on"),
+        text.contains("Encrypted to Lumo · Advanced Privacy mode on"),
         "{text}"
     );
     assert!(text.contains("Advanced Privacy mode on"), "{text}");

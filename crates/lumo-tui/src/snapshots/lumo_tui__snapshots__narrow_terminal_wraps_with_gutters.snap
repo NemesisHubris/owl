@@ -4,8 +4,8 @@ expression: t.text()
 ---
 [Version]   Owl X.Y.Z · unofficial fork
 of Lumo Code
-[Model]     lumo-lite · lumo ·
-U2L-encrypted to Lumo
+[Model]     lumo-lite · lumo · Encrypted
+to Lumo
 [Privacy]   off · /privacy on to mask
 personal data
 [Project]   /work/demo
@@ -28,4 +28,4 @@ image · shift+tab mode · ctrl+c exit
 ────────────────────────────────────────
 › █ask Owl to do something…
 ────────────────────────────────────────
-lumo-lite · ask · U2L encrypted · 0 ste…
+lumo-lite · ask · Encrypted to Lumo · 0…

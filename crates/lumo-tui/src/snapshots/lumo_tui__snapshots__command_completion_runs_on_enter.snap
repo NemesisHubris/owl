@@ -3,7 +3,7 @@ source: crates/lumo-tui/src/snapshots.rs
 expression: t.text()
 ---
 [Version]   Owl X.Y.Z · unofficial fork of Lumo Code
-[Model]     lumo-lite · lumo · U2L-encrypted to Lumo
+[Model]     lumo-lite · lumo · Encrypted to Lumo
 [Privacy]   off · /privacy on to mask personal data
 [Project]   /work/demo
 [Session]   0f1e2d3c · signed with a1b2c3d4
@@ -20,4 +20,4 @@ exit
 › /fork    branch this chat into a new one (/fork <name> names it)
   /status  version, model, mode, project and chat  · also /info
   /effort  how long the model thinks: a slider from off to max (/effort…
-lumo-lite · ask · U2L encrypted · 0 steps         shift+tab mode · /help
+lumo-lite · ask · Encrypted to Lumo · 0 steps     shift+tab mode · /help

@@ -2170,7 +2170,7 @@ impl App {
 
     fn banner(&mut self, info: &SessionInfo) {
         let lock = if info.encrypted {
-            Span::styled("U2L-encrypted to Lumo", Style::default().fg(theme::ok()))
+            Span::styled("Encrypted to Lumo", Style::default().fg(theme::ok()))
         } else if info.provider == "mock" {
             Span::styled("offline mock provider", theme::muted())
         } else if info.provider == "lumo" {
@@ -6671,7 +6671,7 @@ impl App {
         if let Some(info) = &self.info {
             left.push(sep());
             left.push(if info.encrypted {
-                Span::styled("U2L encrypted", Style::default().fg(theme::ok()))
+                Span::styled("Encrypted to Lumo", Style::default().fg(theme::ok()))
             } else if info.provider == "mock" {
                 Span::styled("offline", theme::muted())
             } else {

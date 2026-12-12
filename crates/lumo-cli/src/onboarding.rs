@@ -578,7 +578,25 @@ fn other_service(home: &Path, ui: &mut impl Ui) -> Result<Service> {
             "The address should start with https:// (or http:// for a server on your own network).",
         );
     };
-    save_service(home, &name, &url).map_err(anyhow::Error::msg)?;
+    let window = loop {
+        let typed = ui.ask(
+            "How much text can its model keep in mind? (optional)",
+            "Leave this empty if you don't know. Owl then asks the service, and guesses a medium \
+             size if it can't tell. Examples: 32k, 128k, 200k.",
+            "Size",
+            false,
+            "",
+        )?;
+        let typed = typed.trim();
+        if typed.is_empty() {
+            break None;
+        }
+        match lumo_core::compaction::parse_tokens(typed) {
+            Some(n) => break Some(n),
+            None => ui.notice("Type a size such as 32k or 128k, or leave it empty."),
+        }
+    };
+    save_service(home, &name, &url, window).map_err(anyhow::Error::msg)?;
     Ok(Service {
         label: name.clone(),
         name,
@@ -588,13 +606,17 @@ fn other_service(home: &Path, ui: &mut impl Ui) -> Result<Service> {
 }
 
 /// Add (or replace) `name` in `providers.json`, keeping everything else in it.
-fn save_service(home: &Path, name: &str, url: &str) -> Result<(), String> {
+fn save_service(home: &Path, name: &str, url: &str, window: Option<u64>) -> Result<(), String> {
     lumo_tools::config::edit_file(&home.join("providers.json"), |file| {
         let providers = file
             .entry("providers")
             .or_insert_with(|| serde_json::json!({}));
         if let Some(map) = providers.as_object_mut() {
-            map.insert(name.into(), serde_json::json!({ "base_url": url }));
+            let mut entry = serde_json::json!({ "base_url": url });
+            if let Some(n) = window {
+                entry["context_window"] = n.into();
+            }
+            map.insert(name.into(), entry);
         }
     })
 }
@@ -1251,13 +1273,15 @@ mod tests {
     #[test]
     fn a_service_of_your_own_is_added_by_its_address_and_can_be_removed() {
         with_home(|home| {
-            // Another service (6), its name, a bad address then a good one, a key, the model.
+            // Another service (6), its name, a bad address then a good one, a bad size then a good one, a key, the model.
             let mut ui = Script::new(&[
                 "2",
                 "6",
                 "work",
                 "ftp://x",
                 "http://llm.example/v1/",
+                "soon",
+                "128k",
                 "sk-work",
                 "2",
             ]);
@@ -1267,6 +1291,7 @@ mod tests {
             assert_eq!(picked.model.as_deref(), Some("coder-large"));
             assert_eq!(saved_key("work").as_deref(), Some("sk-work"));
             let file = config(home, "providers.json");
+            assert_eq!(file["providers"]["work"]["context_window"], 128_000);
             assert_eq!(
                 file["providers"]["work"]["base_url"],
                 "http://llm.example/v1"
