@@ -5,6 +5,7 @@ expression: t.text()
 [Version]   Owl X.Y.Z · unofficial fork of Lumo Code
 [Model]     lumo-lite · lumo · Encrypted to Lumo
 [Privacy]   off · /privacy on to mask personal data
+[Sandbox]   off · /sandbox on fences in the commands Owl runs
 [Project]   /work/demo
 [Session]   0f1e2d3c · signed with a1b2c3d4
 [Context]   memory · 1 skill · 1 prompt

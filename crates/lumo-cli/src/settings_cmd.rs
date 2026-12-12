@@ -138,6 +138,13 @@ const SETTINGS: &[Setting] = &[
     },
     Setting {
         group: "Conversation",
+        name: "past_sessions",
+        kind: Kind::Bool,
+        default: "true",
+        what: "Let the model search and read this project's earlier sessions. Off: it can only look back in the current one.",
+    },
+    Setting {
+        group: "Conversation",
         name: "compact_at",
         kind: Kind::Trigger,
         default: "Owl's own choice",

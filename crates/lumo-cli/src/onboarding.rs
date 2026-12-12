@@ -187,6 +187,7 @@ async fn extras(home: &Path, ui: &mut impl Ui, picked: &Picked) -> Result<()> {
     privacy_step(ui, picked).await?;
     helper_models(home, ui, picked)?;
     safety(home, ui)?;
+    earlier_sessions(home, ui)?;
     import_setup(home, ui)
 }
 
@@ -274,17 +275,53 @@ fn safety(home: &Path, ui: &mut impl Ui) -> Result<()> {
                 "Commands can touch anything you can. Owl's questions are the only guard.",
             ),
             (
-                "Turn it on",
-                "Commands can only change files inside your project and can't use the internet. /sandbox turns it off.",
+                "Turn it on, internet allowed",
+                "Commands can only change files inside your project, but can download and install things.",
+            ),
+            (
+                "Turn it on, no internet (safest)",
+                "Commands can only change files inside your project and can't use the internet, so nothing can be downloaded or sent out by a command. Owl's own web search still works.",
             ),
         ];
         let text = format!(
             "A sandbox is a fence around the commands Owl runs, so a mistake can't reach the rest \
-             of your computer. This computer supports one ({how})."
+             of your computer. This computer supports one ({how}). Change it any time with /sandbox, \
+             or in /config."
         );
-        if ui.choose("Run commands in a sandbox?", &text, &options, 0)? == 1 {
-            lumo_tools::sandbox::set(Some(true), None).map_err(anyhow::Error::msg)?;
+        let at = ui.choose("Run commands in a sandbox?", &text, &options, 0)?;
+        if at > 0 {
+            lumo_tools::sandbox::set(
+                Some(true),
+                Some(if at == 1 {
+                    lumo_tools::sandbox::Network::On
+                } else {
+                    lumo_tools::sandbox::Network::Off
+                }),
+            )
+            .map_err(anyhow::Error::msg)?;
         }
+    }
+    Ok(())
+}
+
+/// Whether the model may search and read your earlier sessions in this project.
+fn earlier_sessions(home: &Path, ui: &mut impl Ui) -> Result<()> {
+    let options = [
+        (
+            "Yes (usual)",
+            "When it helps, the model can look up what you did and said in earlier sessions of this project, and carry on from it.",
+        ),
+        (
+            "No, only this session",
+            "The model can look back only in the session you are in. Your earlier sessions stay saved, and you can still resume them yourself.",
+        ),
+    ];
+    let text = "Owl keeps every session on this computer. Should the model be allowed to search and read the earlier ones? Change it any time in /config.";
+    if ui.choose("Let Owl look at your earlier sessions?", text, &options, 0)? == 1 {
+        lumo_tools::config::edit(home, |c| {
+            c.insert("past_sessions".into(), false.into());
+        })
+        .map_err(anyhow::Error::msg)?;
     }
     Ok(())
 }

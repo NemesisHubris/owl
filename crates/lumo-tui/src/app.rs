@@ -2263,6 +2263,28 @@ impl App {
                     Span::styled("off · /privacy on to mask personal data", theme::muted())
                 }],
             ),
+            (
+                "Sandbox",
+                vec![{
+                    use lumo_tools::sandbox::{self, Network};
+                    let on = sandbox::settings();
+                    if !on.enabled {
+                        Span::styled(
+                            "off · /sandbox on fences in the commands Owl runs",
+                            theme::muted(),
+                        )
+                    } else {
+                        let net = match on.network {
+                            Network::On => "commands can use the internet · /sandbox network off",
+                            Network::Off => "commands have no internet · /sandbox network on",
+                            Network::Hosts(_) => {
+                                "commands reach only the hosts you listed · /sandbox"
+                            }
+                        };
+                        Span::styled(format!("on · {net}"), Style::default().fg(theme::ok()))
+                    }
+                }],
+            ),
             ("Project", project),
             (
                 "Session",
@@ -6101,8 +6123,8 @@ impl App {
         .filter(|_| key == "context_window");
         // Yes/no settings are stored as true and false.
         let flag = match (key, value) {
-            ("terse" | "web_search", "on") => Some(true),
-            ("terse" | "web_search", "off") => Some(false),
+            ("terse" | "web_search" | "past_sessions", "on") => Some(true),
+            ("terse" | "web_search" | "past_sessions", "off") => Some(false),
             _ => None,
         };
         let result = lumo_tools::config::edit(&lumo_tools::lumo_home(), |c| {

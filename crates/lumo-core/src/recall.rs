@@ -217,11 +217,22 @@ impl Tool for SearchSessions {
     }
 }
 
-fn search(args: &Value, ctx: &ToolContext) -> Result<ToolOutput, String> {
-    let sessions: Vec<SessionSummary> = session::list(&ctx.root)
+/// The sessions these tools may see: this project's, or only the current one when
+/// `"past_sessions": false` is in `config.json`.
+fn visible(ctx: &ToolContext) -> Vec<SessionSummary> {
+    let others = std::fs::read(lumo_tools::lumo_home().join("config.json"))
+        .ok()
+        .and_then(|raw| serde_json::from_slice::<Value>(&raw).ok())
+        .and_then(|c| c.get("past_sessions")?.as_bool())
+        .unwrap_or(true);
+    session::list(&ctx.root)
         .into_iter()
-        .take(MAX_SESSIONS)
-        .collect();
+        .filter(|s| others || ctx.session.as_deref() == Some(s.id.as_str()))
+        .collect()
+}
+
+fn search(args: &Value, ctx: &ToolContext) -> Result<ToolOutput, String> {
+    let sessions: Vec<SessionSummary> = visible(ctx).into_iter().take(MAX_SESSIONS).collect();
     let query = args.get("query").and_then(Value::as_str).unwrap_or("");
     let terms: Vec<String> = query
         .split_whitespace()
@@ -353,7 +364,7 @@ impl Tool for ReadSession {
 }
 
 fn read(args: &Value, ctx: &ToolContext) -> Result<ToolOutput, String> {
-    let sessions = session::list(&ctx.root);
+    let sessions = visible(ctx);
     let id = (args.get("session").and_then(Value::as_str)).ok_or("`session` is required")?;
     let s = find(&sessions, id, ctx)?;
     let entries = session::read_entries(&s.path).map_err(|e| e.to_string())?;
@@ -427,6 +438,39 @@ mod tests {
             s.append(kind, body.clone()).unwrap();
         }
         s.id().to_string()
+    }
+
+    #[tokio::test]
+    async fn with_past_sessions_off_only_the_current_session_can_be_searched_or_read() {
+        let home = lumo_tools::testing::test_home();
+        let root = tempfile::tempdir().unwrap();
+        let old = session(
+            root.path(),
+            &[("user", json!({ "text": "the zebra plan" }))],
+        );
+        let now = session(
+            root.path(),
+            &[("user", json!({ "text": "the zebra tail" }))],
+        );
+        let c = ctx(root.path(), Some(&now));
+        let all = SearchSessions.run(json!({ "query": "zebra" }), &c).await;
+        assert!(all.content.contains("zebra plan"), "{}", all.content);
+
+        std::fs::write(
+            home.path().join("config.json"),
+            r#"{"past_sessions": false}"#,
+        )
+        .unwrap();
+        let only = SearchSessions.run(json!({ "query": "zebra" }), &c).await;
+        assert!(
+            only.content.contains("zebra tail") && !only.content.contains("zebra plan"),
+            "{}",
+            only.content
+        );
+        let read = ReadSession.run(json!({ "session": old }), &c).await;
+        assert!(read.is_error, "{}", read.content);
+        let mine = ReadSession.run(json!({ "session": "current" }), &c).await;
+        assert!(!mine.is_error, "{}", mine.content);
     }
 
     #[tokio::test]

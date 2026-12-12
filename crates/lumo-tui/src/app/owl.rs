@@ -865,11 +865,27 @@ impl App {
             group: "Safety",
             command: "sandbox",
             label: "Sandbox",
-            hint: "Fences in the commands Owl runs: they can only change files inside this project and can't use the internet.",
+            hint: "Fences in the commands Owl runs, so a mistake can only change files inside this project. The next row says whether they can use the internet.",
             values: flip(),
             at: onoff(lumo_tools::sandbox::settings().enabled),
             ..Default::default()
         });
+        {
+            use lumo_tools::sandbox::{self, Network};
+            let net = sandbox::settings().network;
+            // A list of hosts is changed with /sandbox network allow and deny, not by a switch.
+            if !matches!(net, Network::Hosts(_)) {
+                rows.push(Setting {
+                    group: "Safety",
+                    command: "sandbox network",
+                    label: "Sandbox internet",
+                    hint: "Whether commands inside the sandbox can use the internet, to download or install things. Owl's own web search and page fetching are not commands, so they work either way.",
+                    values: flip(),
+                    at: onoff(net == Network::On),
+                    ..Default::default()
+                });
+            }
+        }
 
         // ---- Conversation
         {
@@ -883,6 +899,23 @@ impl App {
                 config: Some("web_search"),
                 label: "Web search",
                 hint: "Lets Lumo search the web by itself when it needs to (Lumo only). After a search, Owl asks before every command and file change for the rest of the session, because web pages can try to trick it.",
+                values: flip(),
+                at: onoff(on),
+                when: "new sessions",
+                ..Default::default()
+            });
+        }
+        {
+            let on = std::fs::read_to_string(lumo_tools::lumo_home().join("config.json"))
+                .ok()
+                .and_then(|r| serde_json::from_str::<serde_json::Value>(&r).ok())
+                .and_then(|c| c.get("past_sessions").and_then(|w| w.as_bool()))
+                .unwrap_or(true);
+            rows.push(Setting {
+                group: "Conversation",
+                config: Some("past_sessions"),
+                label: "Earlier sessions",
+                hint: "Lets the model search and read your earlier sessions in this project. Off: it can only look back in the session you are in.",
                 values: flip(),
                 at: onoff(on),
                 when: "new sessions",
