@@ -175,7 +175,27 @@ pub async fn choose(home: &Path, full_screen: bool, notice: Option<&str>) -> Res
 async fn extras(home: &Path, ui: &mut impl Ui, picked: &Picked) -> Result<()> {
     helper_models(home, ui, picked)?;
     safety(home, ui)?;
-    import_setup(home, ui)
+    import_setup(home, ui)?;
+    names_model_step(ui).await
+}
+
+/// The last question of setup, for whichever way the model was chosen (or skipped): the names
+/// model, when privacy mode is on and nothing has asked about it yet. Setup never leaves the
+/// question to a prompt in the terminal after it.
+async fn names_model_step(ui: &mut impl Ui) -> Result<()> {
+    use crate::privacy::{ModelAnswer, already_asked, remember_model_answer};
+    if already_asked() {
+        return Ok(());
+    }
+    let root = std::env::current_dir().unwrap_or_default();
+    let on = crate::privacy::config(&root)
+        .ok()
+        .and_then(|c| c.enabled)
+        .unwrap_or(false);
+    match crate::privacy::model_to_offer(&root) {
+        Some(mb) if on => offer_names_model(ui, mb).await,
+        _ => remember_model_answer(&ModelAnswer::NotNow),
+    }
 }
 
 /// How much Owl may do without asking, and whether commands it starts run in the sandbox.
@@ -190,6 +210,11 @@ fn safety(home: &Path, ui: &mut impl Ui) -> Result<()> {
             "Faster for everyday work; commands still need your yes.",
         ),
         (
+            "Auto: a second check decides commands",
+            "Edits files freely. Each command is first judged by a second model call, and Owl \
+             asks you only when unsure.",
+        ),
+        (
             "Read only",
             "Owl may look and plan, and changes nothing until you switch mode.",
         ),
@@ -197,7 +222,7 @@ fn safety(home: &Path, ui: &mut impl Ui) -> Result<()> {
     let text = "You can change this any time with shift+tab, or in /config.";
     let skip = "Leave it as it is (Owl asks before changes).";
     if let Some(at) = choose_or_skip(ui, "How careful should Owl be?", text, &options, 0, skip)? {
-        let mode = ["ask", "auto-edit", "plan"][at];
+        let mode = ["ask", "auto-edit", "auto", "plan"][at];
         lumo_tools::config::edit(home, |c| {
             if mode == "ask" {
                 c.remove("mode");
@@ -1012,7 +1037,7 @@ mod tests {
                 "skipping the privacy question leaves the setting alone"
             );
             // Skipping the safety questions keeps the defaults.
-            let mut ui = Script::new(&["4", "1"]);
+            let mut ui = Script::new(&["5", "1"]);
             safety(home, &mut ui).unwrap();
             assert!(config(home, "config.json").get("mode").is_none());
         });
@@ -1225,6 +1250,9 @@ mod tests {
             let mut ui = Script::new(&["2", "1"]);
             safety(home, &mut ui).unwrap();
             assert_eq!(config(home, "config.json")["mode"], "auto-edit");
+            let mut ui = Script::new(&["3", "1"]);
+            safety(home, &mut ui).unwrap();
+            assert_eq!(config(home, "config.json")["mode"], "auto");
             let mut ui = Script::new(&["1", "1"]);
             safety(home, &mut ui).unwrap();
             assert!(config(home, "config.json").get("mode").is_none());

@@ -222,6 +222,11 @@ pub fn model_to_offer(root: &Path) -> Option<u64> {
 /// Setup asked about the model this run, so the session doesn't ask again.
 static ASKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// Whether setup already asked about the model this run.
+pub fn already_asked() -> bool {
+    ASKED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// What setup was told about the model.
 pub enum ModelAnswer {
     NotNow,
