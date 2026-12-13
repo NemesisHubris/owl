@@ -79,7 +79,7 @@ main() {
             real=$(readlink -f "$old" 2>/dev/null || printf '%s' "$old")
             case "$real" in
                 */Cellar/* | */homebrew/* | *linuxbrew/*)
-                    fail "$old came from Homebrew; update it with \`brew upgrade lumo\`, or set LUMO_INSTALL_DIR to install a separate copy" ;;
+                    fail "$old came from Homebrew; update it with \`brew upgrade protonlumo/tap/lumo\`, or set LUMO_INSTALL_DIR to install a separate copy" ;;
                 */.cargo/bin/*)
                     if $ssh; then
                         say "$old came from cargo. SSH was asked for, so this replaces it with a build"

@@ -50,6 +50,10 @@ pub enum ChatMessage {
         content: String,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         tool_calls: Vec<ToolCall>,
+        /// Images the reply produced (Lumo's image tools), sent back so they can be worked on
+        /// again. Only Lumo is sent them.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        images: Vec<Image>,
     },
     Tool {
         tool_call_id: String,
@@ -64,6 +68,10 @@ pub struct Image {
     pub media_type: String,
     /// Base64-encoded image bytes.
     pub data: String,
+    /// The ID Lumo's image tools know it by: given with a `<lumo-image id="…" />` marker in the
+    /// message's text, so the model can name it in a later turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
 }
 
 impl std::fmt::Debug for Image {
@@ -93,6 +101,11 @@ pub struct ToolSpec {
     /// JSON Schema for the arguments object.
     pub parameters: Value,
 }
+
+/// Lumo's server-side image tools, which Lumo runs itself: a model without vision can still
+/// read an image with `describe_image`. Generated and edited images come back as
+/// [`StreamEvent::Image`].
+pub const LUMO_IMAGE_TOOLS: [&str; 3] = ["describe_image", "edit_image", "generate_image"];
 
 #[derive(Debug, Clone)]
 pub struct ChatRequest {
@@ -167,6 +180,13 @@ pub enum StreamEvent {
     ServerTool {
         name: String,
     },
+    /// An image a server-side image tool (`generate_image`, `edit_image`) produced: Lumo's
+    /// `lumo.image_data` event, decoded.
+    Image {
+        /// The image's ID, which the image tools take to work on it again.
+        id: String,
+        bytes: Vec<u8>,
+    },
     Usage(Usage),
     Finish {
         reason: FinishReason,
@@ -231,6 +251,11 @@ pub trait Provider: Send + Sync {
     }
     /// Turn the privacy guard on or off. Returns false when this provider has no guard.
     fn set_privacy_guard(&self, _on: bool) -> bool {
+        false
+    }
+    /// Whether the provider runs Lumo's server-side image tools, which can only work on images
+    /// that are in the request: the conversation then keeps sending recent images.
+    fn server_image_tools(&self) -> bool {
         false
     }
     fn stream(&self, request: ChatRequest) -> EventRx;

@@ -1006,6 +1006,7 @@ fn pasting_an_image_and_long_text() {
     let mut t = Term::new(80, 20);
     t.typ("why does this fail?");
     t.app.attach_for_test(lumo_core::ImageRef {
+        id: None,
         sha256: "ab".repeat(32),
         media_type: "image/png".into(),
         bytes: 186_000,
@@ -1716,6 +1717,7 @@ fn a_shell_command_waits_for_the_turn_to_end() {
 fn deleting_the_placeholder_drops_the_image() {
     let mut t = Term::new(80, 20);
     t.app.attach_for_test(lumo_core::ImageRef {
+        id: None,
         sha256: "cd".repeat(32),
         media_type: "image/jpeg".into(),
         bytes: 2048,

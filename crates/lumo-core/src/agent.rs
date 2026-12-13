@@ -14,7 +14,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::compaction;
 use crate::hooks::{self, HookEvent};
-use crate::session::{self, Session, messages_from_entries};
+use crate::session::{self, Session};
 use crate::{
     CompactTrigger, Control, Decision, ErrorKind, Event, ImageRef, Mode, ModelFailure, SessionInfo,
     ToolCallView,
@@ -260,7 +260,7 @@ pub fn spawn(
     let resumed = resume.is_some();
     let (session, messages, history, name, exposed) = match resume {
         Some((mut s, entries)) => {
-            let mut msgs = messages_from_entries(&entries);
+            let mut msgs = session::messages_keeping_images(&entries, images_kept(&cfg));
             enable_used(&cfg.registry, &msgs);
             if let Some(ChatMessage::System { content }) = msgs.first_mut()
                 && *content != cfg.system_prompt
@@ -476,23 +476,50 @@ fn outgoing(messages: &[ChatMessage], terse: bool) -> Vec<ChatMessage> {
     messages
 }
 
-/// Take the images out of user messages the model has answered, each leaving a note that they
-/// were there, and return how many. A message nothing answered (the turn was stopped or failed
-/// first) keeps them. Done at the start of each turn, and again on replay, so a resumed
-/// session sends what the live one did.
-pub(crate) fn retire_images(messages: &mut [ChatMessage]) -> usize {
+/// The most images a conversation keeps sending when the provider runs Lumo's image tools: the
+/// Lumo API takes up to 10 a request.
+pub(crate) const IMAGES_KEPT: usize = 10;
+
+/// How many recent images to keep sending: with Lumo's image tools, which can only work on images
+/// in the request, as many as a request takes; otherwise none past their turn.
+pub(crate) fn images_kept(cfg: &AgentConfig) -> usize {
+    let image_tools =
+        (cfg.server_tools.iter()).any(|t| lumo_llm::LUMO_IMAGE_TOOLS.contains(&t.as_str()));
+    if image_tools && cfg.provider.server_image_tools() {
+        IMAGES_KEPT
+    } else {
+        0
+    }
+}
+
+/// Take the images out of messages the model has answered, each message leaving a note that they
+/// were there, and return how many, except the newest `keep`. A message nothing answered (the turn
+/// was stopped or failed first) keeps them, and they count among the newest. Done at the start of
+/// each turn, and again on replay with the same `keep`, so a resumed session sends what the live
+/// one did. A message's images go together, so one with more than are left goes whole.
+pub(crate) fn retire_images(messages: &mut [ChatMessage], keep: usize) -> usize {
     let answered = (messages.iter())
         .rposition(|m| matches!(m, ChatMessage::Assistant { .. }))
         .unwrap_or(0);
-    let mut n = 0;
-    for m in &mut messages[..answered] {
-        if let ChatMessage::User { content, images } = m
-            && !images.is_empty()
-        {
-            n += images.len();
-            images.clear();
-            notes::append(content, &[notes::IMAGES_RETIRED.to_string()]);
+    let (mut kept, mut n) = (0, 0);
+    for (i, m) in messages.iter_mut().enumerate().rev() {
+        let (content, images, note) = match m {
+            ChatMessage::User { content, images } => (content, images, notes::IMAGES_RETIRED),
+            ChatMessage::Assistant {
+                content, images, ..
+            } => (content, images, notes::MADE_IMAGES_RETIRED),
+            _ => continue,
+        };
+        if images.is_empty() {
+            continue;
         }
+        if i >= answered || kept + images.len() <= keep {
+            kept += images.len();
+            continue;
+        }
+        n += images.len();
+        images.clear();
+        notes::append(content, &[note.to_string()]);
     }
     n
 }
@@ -526,10 +553,26 @@ fn history_events(entries: &[lumo_trace::Entry]) -> Vec<Event> {
                         }),
                 );
             }
-            "assistant" if !text.is_empty() => out.push(Event::History {
-                role: "assistant".into(),
-                text: text.into(),
-            }),
+            "assistant" => {
+                if !text.is_empty() {
+                    out.push(Event::History {
+                        role: "assistant".into(),
+                        text: text.into(),
+                    });
+                }
+                // Where its images were saved, as the live session said.
+                let saved = (e.body.get("images").and_then(Value::as_array))
+                    .into_iter()
+                    .flatten();
+                let notes = (e.body.get("notes").and_then(Value::as_array))
+                    .into_iter()
+                    .flatten();
+                if saved.count() > 0 {
+                    out.extend(notes.filter_map(Value::as_str).map(|n| Event::Note {
+                        text: n.to_string(),
+                    }));
+                }
+            }
             "tool_result" => {
                 let str_of = |k: &str| e.body.get(k).and_then(Value::as_str).unwrap_or("");
                 let files = (e.body.get("files").and_then(Value::as_array))
@@ -1019,7 +1062,7 @@ impl Agent {
         let from = self.session.id().to_string();
         let (s, forked) = Session::fork(&self.cfg.root, &entries, at)?;
         self.session = s;
-        self.messages = messages_from_entries(&forked);
+        self.messages = session::messages_keeping_images(&forked, images_kept(&self.cfg));
         self.reported = None;
         self.emit(Event::Session {
             info: self.info(true),
@@ -1217,7 +1260,8 @@ impl Agent {
     /// server's prompt cache can stop at an image, so every step after one would read the rest
     /// of the conversation afresh; the model has seen it in its own turn.
     fn retire_images(&mut self) {
-        let n = retire_images(&mut self.messages);
+        let keep = images_kept(&self.cfg);
+        let n = retire_images(&mut self.messages, keep);
         if n > 0 {
             self.emit(Event::Notice {
                 message: format!(
@@ -1665,6 +1709,37 @@ impl Agent {
         }
     }
 
+    /// Keep an image Lumo's image tools made: in Lumo Code's store, so the conversation can send
+    /// it back with its ID (and a resumed session finds it), and in the project's `lumo-images/`,
+    /// except in plan mode, which writes nothing to the project. Returns a sentence saying where
+    /// it went, and the stored image.
+    fn keep_image(&self, id: &str, bytes: &[u8]) -> (String, Option<ImageRef>) {
+        let name = if id.is_empty() {
+            "image".to_string()
+        } else {
+            format!("image `{id}`")
+        };
+        let stored = images::store(bytes).map(|r| ImageRef {
+            id: (!id.is_empty()).then(|| id.to_string()),
+            ..r
+        });
+        let saved = match (&stored, self.mode) {
+            (Err(e), _) => Err(anyhow::anyhow!("{e:#}")),
+            (Ok(r), Mode::Plan) => Ok(format!(
+                "plan mode, so it's outside the project: {}",
+                images::stored_path(r).display()
+            )),
+            (Ok(_), _) => {
+                images::save_generated(&self.cfg.root, id, bytes).map(|p| p.display().to_string())
+            }
+        };
+        let said = match saved {
+            Ok(path) => format!("Lumo made {name}, saved to {path}"),
+            Err(e) => format!("Lumo made {name}, but it couldn't be saved: {e:#}"),
+        };
+        (said, stored.ok())
+    }
+
     /// With `retry`, a call that failed for a passing reason and produced nothing, or only part
     /// of its text, comes back as [`Called::Transient`] without being recorded.
     async fn call_model_once(&mut self, may_overflow: bool, retry: bool) -> Called {
@@ -1690,6 +1765,8 @@ impl Agent {
         let mut finish = None;
         let mut tokens = None;
         let mut context = None;
+        let mut made: Vec<ImageRef> = Vec::new();
+        let mut image_notes: Vec<String> = Vec::new();
         loop {
             tokio::select! {
                 ev = rx.recv() => match ev {
@@ -1705,6 +1782,14 @@ impl Agent {
                         StreamEvent::Reasoning(t) => { reasoning.push_str(&t); self.emit(Event::Reasoning { delta: t }); }
                         StreamEvent::ToolCallStarted { id, name } => self.emit(Event::ToolStreaming { id, name }),
                         StreamEvent::ServerTool { name } => self.emit(Event::ServerTool { name }),
+                        StreamEvent::Image { id, bytes } => {
+                            // The user is told where it went; the model gets it as a note, not in
+                            // its own words, which it would copy to "make" images without a tool.
+                            let (saved, kept) = self.keep_image(&id, &bytes);
+                            made.extend(kept);
+                            image_notes.push(notes::image_saved(&saved));
+                            self.emit(Event::Notice { message: saved });
+                        }
                         StreamEvent::Model(m) => { served_by = Some(m.clone()); self.emit(Event::Model { model: m }); }
                         StreamEvent::Usage(usage) => {
                             if usage.prompt_tokens.is_some() || usage.completion_tokens.is_some() {
@@ -1749,7 +1834,7 @@ impl Agent {
         }
         self.emit(Event::AssistantEnd { text: text.clone() });
 
-        if !text.is_empty() || !calls.is_empty() {
+        if !text.is_empty() || !calls.is_empty() || !made.is_empty() {
             let mut body = json!({ "text": text, "tool_calls": calls });
             if let Some(m) = &served_by {
                 body["served_by"] = json!(m);
@@ -1763,10 +1848,17 @@ impl Agent {
             if let Some(t) = tokens {
                 body["usage"] = t;
             }
+            if !made.is_empty() {
+                body["images"] = json!(made);
+                body["notes"] = json!(image_notes);
+            }
             self.record("assistant", body);
+            let mut content = text;
+            notes::append(&mut content, &image_notes);
             self.messages.push(ChatMessage::Assistant {
-                content: text,
+                content,
                 tool_calls: calls.clone(),
+                images: load_images(&made).0,
             });
             if let Some(tokens) = context {
                 self.reported = Some((tokens, self.messages.len()));
@@ -2467,6 +2559,7 @@ impl Agent {
         let Some(ChatMessage::Assistant {
             content,
             tool_calls,
+            ..
         }) = self.messages.last()
         else {
             return None;
@@ -2618,6 +2711,7 @@ mod tests {
     }
 
     use super::*;
+    use crate::session::messages_from_entries;
     use lumo_llm::MockProvider;
 
     async fn collect_until_idle(h: &mut AgentHandle) -> Vec<Event> {
@@ -2943,6 +3037,124 @@ mod tests {
         }
     }
 
+    /// Lumo's image tool made an image, then the model said so.
+    /// Runs Lumo's image tools, as Lumo does, and keeps the requests it was sent.
+    #[derive(Default)]
+    struct Painter(std::sync::Mutex<Vec<lumo_llm::ChatRequest>>);
+
+    impl lumo_llm::Provider for Painter {
+        fn id(&self) -> &str {
+            "painter"
+        }
+        fn server_image_tools(&self) -> bool {
+            true
+        }
+        fn stream(&self, request: lumo_llm::ChatRequest) -> lumo_llm::EventRx {
+            self.0.lock().unwrap().push(request);
+            let (tx, rx) = tokio::sync::mpsc::channel(8);
+            for ev in [
+                lumo_llm::StreamEvent::ServerTool {
+                    name: "generate_image".into(),
+                },
+                lumo_llm::StreamEvent::Image {
+                    id: "cat".into(),
+                    bytes: b"\x89PNG\r\n\x1a\ncat".to_vec(),
+                },
+                lumo_llm::StreamEvent::Text("Here's your cat.".into()),
+                lumo_llm::StreamEvent::Finish {
+                    reason: lumo_llm::FinishReason::Stop,
+                    tool_calls: vec![],
+                },
+            ] {
+                let _ = tx.try_send(Ok(ev));
+            }
+            rx
+        }
+    }
+
+    #[tokio::test]
+    async fn generated_images_are_saved_and_the_reply_says_where() {
+        let _home = lumo_tools::testing::test_home();
+        let root = tempfile::tempdir().unwrap();
+        for (mode, in_project) in [(Mode::Ask, true), (Mode::Plan, false)] {
+            let painter = Arc::new(Painter::default());
+            let mut h = spawn(
+                AgentConfig {
+                    rate_limit_retries: 0,
+                    root: root.path().to_path_buf(),
+                    provider: painter.clone(),
+                    model: "lumo".into(),
+                    registry: Registry::builtin(),
+                    mode,
+                    system_prompt: "sys".into(),
+                    reasoning: false,
+                    server_tools: lumo_llm::LUMO_IMAGE_TOOLS.map(String::from).to_vec(),
+                    hooks: Default::default(),
+                    permissions: crate::Rules::new(),
+                    harness: "lumo".into(),
+                    terse: false,
+                    reload: None,
+                    budget: None,
+                },
+                None,
+            )
+            .unwrap();
+            collect_until_idle(&mut h).await;
+            h.controls.send(Control::send("draw a cat")).unwrap();
+            let evs = collect_until_idle(&mut h).await;
+            // The next turn sends the image back with its ID, so the image tools can change it.
+            h.controls.send(Control::send("make it green")).unwrap();
+            collect_until_idle(&mut h).await;
+            h.controls.send(Control::Shutdown).unwrap();
+            let sent = painter.0.lock().unwrap();
+            let made = sent[1].messages.iter().find_map(|m| match m {
+                ChatMessage::Assistant { images, .. } if !images.is_empty() => Some(images),
+                _ => None,
+            });
+            let made = made.expect("the made image goes back");
+            assert_eq!(made[0].id.as_deref(), Some("cat"));
+            assert_eq!(made[0].media_type, "image/png");
+            let reply = (evs.iter())
+                .find_map(|e| match e {
+                    Event::AssistantEnd { text } => Some(text.clone()),
+                    _ => None,
+                })
+                .unwrap();
+            // The reply is the model's words alone; the user is told where the image went.
+            assert_eq!(reply, "Here's your cat.");
+            let told = (evs.iter())
+                .find_map(|e| match e {
+                    Event::Notice { message } if message.starts_with("Lumo made") => {
+                        Some(message.clone())
+                    }
+                    _ => None,
+                })
+                .unwrap();
+            // The model has it as a Lumo Code note on its reply, not as its own words.
+            let ChatMessage::Assistant { content, .. } = &sent[1].messages[2] else {
+                panic!("{:?}", sent[1].messages)
+            };
+            assert!(
+                content.starts_with("Here's your cat.\n\n[Lumo Code note: Lumo made image `cat`"),
+                "{content}"
+            );
+            assert!(content.contains("never say an image was made"), "{content}");
+            let saved = root.path().join("lumo-images/cat.png");
+            if in_project {
+                assert_eq!(told, "Lumo made image `cat`, saved to lumo-images/cat.png");
+                assert_eq!(std::fs::read(&saved).unwrap(), b"\x89PNG\r\n\x1a\ncat");
+                std::fs::remove_dir_all(saved.parent().unwrap()).unwrap();
+            } else {
+                // Plan mode writes nothing to the project.
+                assert!(
+                    told.contains("plan mode, so it's outside the project"),
+                    "{told}"
+                );
+                assert!(!saved.exists());
+            }
+        }
+    }
+
     #[tokio::test]
     async fn images_reach_the_model_and_survive_resume() {
         let _home = lumo_tools::testing::test_home();
@@ -3010,28 +3222,135 @@ mod tests {
         h.task.await.unwrap();
     }
 
+    /// The mock provider, running Lumo's image tools, keeping the requests it was sent.
+    #[derive(Default)]
+    struct ImageTools(std::sync::Mutex<Vec<lumo_llm::ChatRequest>>);
+
+    impl lumo_llm::Provider for ImageTools {
+        fn id(&self) -> &str {
+            "lumo"
+        }
+        fn server_image_tools(&self) -> bool {
+            true
+        }
+        fn stream(&self, request: lumo_llm::ChatRequest) -> lumo_llm::EventRx {
+            self.0.lock().unwrap().push(request.clone());
+            MockProvider::instant().stream(request)
+        }
+    }
+
+    #[tokio::test]
+    async fn with_lumos_image_tools_a_follow_up_still_has_the_image() {
+        let _home = lumo_tools::testing::test_home();
+        let root = tempfile::tempdir().unwrap();
+        let cfg = |provider: Arc<ImageTools>| AgentConfig {
+            rate_limit_retries: 0,
+            root: root.path().to_path_buf(),
+            provider,
+            model: "lumo".into(),
+            registry: Registry::builtin(),
+            mode: Mode::Ask,
+            system_prompt: "sys".into(),
+            reasoning: false,
+            server_tools: lumo_llm::LUMO_IMAGE_TOOLS.map(String::from).to_vec(),
+            hooks: Default::default(),
+            permissions: crate::Rules::new(),
+            harness: "lumo".into(),
+            terse: false,
+            reload: None,
+            budget: None,
+        };
+        let image = images::store(b"\x89PNG\r\n\x1a\nhighlighted").unwrap();
+        let has_image = |req: &lumo_llm::ChatRequest| {
+            req.messages.iter().any(|m| matches!(m, ChatMessage::User { images, .. }
+                if images.len() == 1 && images[0].id.as_deref() == Some(&*format!("image-{}", &image.sha256[..12]))))
+        };
+        let lumo = Arc::new(ImageTools::default());
+        let mut h = spawn(cfg(lumo.clone()), None).unwrap();
+        collect_until_idle(&mut h).await;
+        h.controls
+            .send(Control::Send {
+                text: "what is [Image #1]".into(),
+                images: vec![image.clone()],
+            })
+            .unwrap();
+        collect_until_idle(&mut h).await;
+        // The follow-up asks about the same image, so it goes again, named the same, and nothing
+        // says it was left out.
+        h.controls
+            .send(Control::send("can you read the highlighted text?"))
+            .unwrap();
+        let evs = collect_until_idle(&mut h).await;
+        assert!(
+            !evs.iter().any(
+                |e| matches!(e, Event::Notice { message } if message.contains("earlier image"))
+            )
+        );
+        h.controls.send(Control::Shutdown).unwrap();
+        h.task.await.unwrap();
+        assert!(lumo.0.lock().unwrap().iter().all(has_image));
+
+        // A resumed session sends it too.
+        let path = crate::session::list(root.path())[0].path.clone();
+        let lumo = Arc::new(ImageTools::default());
+        let mut h = spawn(cfg(lumo.clone()), Some(Session::open(&path).unwrap())).unwrap();
+        collect_until_idle(&mut h).await;
+        h.controls.send(Control::send("and the red dot?")).unwrap();
+        collect_until_idle(&mut h).await;
+        h.controls.send(Control::Shutdown).unwrap();
+        h.task.await.unwrap();
+        assert!(has_image(&lumo.0.lock().unwrap()[0]));
+    }
+
     #[test]
     fn images_stay_until_the_model_has_answered_them() {
         let image = || lumo_llm::Image {
             media_type: "image/png".into(),
             data: "AAAA".into(),
+            id: None,
         };
         let user = |text: &str| ChatMessage::User {
             content: text.into(),
             images: vec![image()],
         };
-        let answer = ChatMessage::Assistant {
+        let answer = |n: usize| ChatMessage::Assistant {
             content: "a cat".into(),
             tool_calls: vec![],
+            images: vec![image(); n],
         };
         // Stopped or failed before any answer: the model never saw it.
         let mut stopped = vec![user("what is this?")];
-        assert_eq!(retire_images(&mut stopped), 0);
-        let mut msgs = vec![user("what is this?"), answer, user("and this?")];
-        assert_eq!(retire_images(&mut msgs), 1);
+        assert_eq!(retire_images(&mut stopped, 0), 0);
+        let mut msgs = vec![user("what is this?"), answer(0), user("and this?")];
+        assert_eq!(retire_images(&mut msgs, 0), 1);
         assert!(matches!(&msgs[0], ChatMessage::User { images, content }
             if images.is_empty() && content.contains(notes::IMAGES_RETIRED)));
         assert!(matches!(&msgs[2], ChatMessage::User { images, .. } if images.len() == 1));
+
+        // With Lumo's image tools the newest stay, the reply's own images among them, so a
+        // follow-up can still ask about them; older ones go, a message's images together.
+        let fresh = || {
+            vec![
+                user("first"),
+                answer(1),
+                user("second"),
+                answer(2),
+                user("third"),
+            ]
+        };
+        let mut msgs = fresh();
+        assert_eq!(retire_images(&mut msgs, IMAGES_KEPT), 0);
+        let mut msgs = fresh();
+        assert_eq!(retire_images(&mut msgs, 4), 2);
+        let count = |m: &ChatMessage| match m {
+            ChatMessage::User { images, .. } | ChatMessage::Assistant { images, .. } => {
+                images.len()
+            }
+            _ => 0,
+        };
+        assert_eq!(msgs.iter().map(count).collect::<Vec<_>>(), [0, 0, 1, 2, 1]);
+        assert!(matches!(&msgs[1], ChatMessage::Assistant { content, .. }
+            if content.contains(notes::MADE_IMAGES_RETIRED)));
     }
 
     #[tokio::test]

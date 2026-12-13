@@ -26,6 +26,10 @@ impl Provider for HermesProvider {
         self.inner.encrypted()
     }
 
+    fn server_image_tools(&self) -> bool {
+        self.inner.server_image_tools()
+    }
+
     fn privacy_guard(&self) -> bool {
         self.inner.privacy_guard()
     }
@@ -119,6 +123,7 @@ pub fn to_text_protocol(mut request: ChatRequest) -> ChatRequest {
             ChatMessage::Assistant {
                 content,
                 tool_calls,
+                images,
             } => {
                 let mut text = content;
                 for c in &tool_calls {
@@ -136,6 +141,7 @@ pub fn to_text_protocol(mut request: ChatRequest) -> ChatRequest {
                 out.push(ChatMessage::Assistant {
                     content: text,
                     tool_calls: vec![],
+                    images,
                 });
             }
             ChatMessage::Tool {
@@ -269,6 +275,7 @@ mod tests {
                 },
                 ChatMessage::user("hi"),
                 ChatMessage::Assistant {
+                    images: vec![],
                     content: "ok".into(),
                     tool_calls: vec![ToolCall {
                         id: "1".into(),
@@ -299,6 +306,7 @@ mod tests {
         let ChatMessage::Assistant {
             content,
             tool_calls,
+            ..
         } = &r.messages[2]
         else {
             panic!()

@@ -196,6 +196,21 @@ pub fn read_output(outputs: &OutputStore, args: &Value, again: &str) -> Result<T
             continue;
         }
         if out.len() + line.len() > MODEL_OUTPUT_LIMIT {
+            // A line too long for any call: show part of it and move on, or reading never gets
+            // past it (each call would stop at the same line with nothing to show).
+            if shown == 0 {
+                let at = grep.as_deref().map_or(0, |g| match_at(line, g));
+                let (part, start, end) = window(line, at, MODEL_OUTPUT_LIMIT);
+                out.push_str(&format!(
+                    "{}: {}{part}{} [line cut: bytes {start}–{end} of {}]\n",
+                    n + 1,
+                    if start > 0 { "…" } else { "" },
+                    if end < line.len() { "…" } else { "" },
+                    line.len()
+                ));
+                last = n + 1;
+                shown = 1;
+            }
             break;
         }
         out.push_str(&format!("{}: {line}\n", n + 1));
@@ -214,6 +229,34 @@ pub fn read_output(outputs: &OutputStore, args: &Value, again: &str) -> Result<T
         None => format!("lines {from}–{last} of {total}"),
     };
     Ok(ToolOutput::ok(content, summary))
+}
+
+/// Where `lower` (already lowercased) first matches `line`, ignoring case, in `line`'s bytes.
+fn match_at(line: &str, lower: &str) -> usize {
+    regex::RegexBuilder::new(&regex::escape(lower))
+        .case_insensitive(true)
+        .build()
+        .ok()
+        .and_then(|re| re.find(line))
+        .map_or(0, |m| m.start())
+}
+
+/// At most `limit` bytes of `line` around byte `at`, starting a little before it so the match
+/// has context, on character boundaries. Returns the part and where it starts and ends.
+fn window(line: &str, at: usize, limit: usize) -> (&str, usize, usize) {
+    let mut start = at
+        .saturating_sub(limit / 10)
+        .min(line.len().saturating_sub(limit));
+    // Up rather than down, so the part still reaches the end of the line when it's meant to; a
+    // match starts on a boundary, so this never passes it.
+    while !line.is_char_boundary(start) {
+        start += 1;
+    }
+    let mut end = (start + limit).min(line.len());
+    while !line.is_char_boundary(end) {
+        end -= 1;
+    }
+    (&line[start..end], start, end)
 }
 
 pub(crate) async fn read_capped<R: AsyncRead + Unpin>(mut r: R) -> Vec<u8> {
@@ -625,6 +668,52 @@ mod tests {
             .run(json!({"command": "sleep 30"}), &c)
             .await;
         assert_eq!(o.summary.split(" · ").next(), Some("interrupted"));
+    }
+
+    #[test]
+    fn reading_gets_past_a_line_too_long_for_one_call() {
+        let outputs = OutputStore::default();
+        let long = format!(
+            "{{\"k\":\"{}\",\"needle\":1}}",
+            "é".repeat(MODEL_OUTPUT_LIMIT)
+        );
+        let read = |args: Value| read_output(&outputs, &args, "again").unwrap();
+
+        // Alone: its start is shown, cut on a character boundary, and there's nothing more.
+        let id = outputs.keep(&long);
+        let r = read(json!({ "id": id }));
+        assert!(
+            r.content.contains("1: {\"k\":\"é"),
+            "{}",
+            r.content.chars().take(80).collect::<String>()
+        );
+        assert!(
+            r.content.contains("[line cut: bytes 0–"),
+            "{}",
+            r.content.len()
+        );
+        assert!(!r.content.contains("call again"));
+        assert_eq!(r.summary, "lines 1–1 of 1");
+
+        // Between others: the page stops before it, the next page shows it, the one after moves on.
+        let id = outputs.keep(&format!("a\n{long}\nb"));
+        let r = read(json!({ "id": id }));
+        assert!(
+            r.content.contains("call again with from_line 2"),
+            "{}",
+            r.content
+        );
+        let r = read(json!({ "id": id, "from_line": 2 }));
+        assert!(r.content.contains("[line cut"));
+        assert!(r.content.contains("call again with from_line 3"));
+        let r = read(json!({ "id": id, "from_line": 3 }));
+        assert!(r.content.contains("3: b"), "{}", r.content);
+
+        // A search shows the part of the line around the match.
+        let r = read(json!({ "id": id, "grep": "NEEDLE" }));
+        assert_eq!(r.summary, "1 matching lines");
+        assert!(r.content.contains("\"needle\":1}"), "{}", r.content.len());
+        assert!(r.content.contains("2: …"));
     }
 
     #[tokio::test]

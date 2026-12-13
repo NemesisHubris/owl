@@ -1864,11 +1864,13 @@ async fn engine(
         mode: cli.mode,
         system_prompt,
         reasoning: cli.reasoning,
-        server_tools: if cli.web_search {
-            vec!["web_search".into()]
-        } else {
-            vec![]
-        },
+        // Sent only to Lumo, which runs them. The image tools are always on; web search reaches
+        // out to the web, so it waits for --web-search.
+        server_tools: lumo_llm::LUMO_IMAGE_TOOLS
+            .iter()
+            .map(|t| t.to_string())
+            .chain(cli.web_search.then(|| "web_search".to_string()))
+            .collect(),
         hooks: context.hooks.clone(),
         permissions: context.permissions.clone(),
         harness: setup.harness.name.clone(),

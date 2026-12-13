@@ -14,7 +14,7 @@ use regex::Regex;
 use tokenizers::Tokenizer;
 
 use super::models;
-use super::{Hit, MlConfig, Recognizer};
+use super::{Hit, MlConfig, Progress, ProgressFn, Recognizer};
 
 /// Content tokens per model call (BERT takes 512 including the two special tokens; shorter
 /// windows are quicker, as attention cost grows with the square of the length).
@@ -396,18 +396,24 @@ impl Engine {
             .collect())
     }
 
-    fn find(&self, text: &str) -> Result<Vec<Span>, String> {
+    fn find(&self, text: &str, progress: Option<&ProgressFn>) -> Result<Vec<Span>, String> {
         let enc = self
             .tokenizer
             .encode(text, false)
             .map_err(|e| format!("tokenizing: {e}"))?;
         let (ids, offsets) = (enc.get_ids(), enc.get_offsets());
         let n = ids.len();
+        let total = windows(n);
+        let mut done = 0;
         let mut guesses: Vec<Option<Guess>> = vec![None; n];
         let mut start = 0;
         while start < n {
+            if let Some(p) = progress {
+                p(Progress::Scanning { done, total });
+            }
             let end = (start + WINDOW).min(n);
             let window = self.classify(&ids[start..end])?;
+            done += 1;
             // Use each window's middle: not the edges it shares with a neighbour.
             let (from, to) = (
                 if start > 0 { start + OVERLAP / 2 } else { 0 },
@@ -434,12 +440,22 @@ impl Engine {
     }
 }
 
+/// How many model calls [`Engine::find`] makes for `n` tokens.
+fn windows(n: usize) -> usize {
+    if n <= WINDOW {
+        1
+    } else {
+        1 + (n - WINDOW).div_ceil(WINDOW - OVERLAP)
+    }
+}
+
 pub struct NerRecognizer {
     wanted: Vec<Kind>,
     min_score: f32,
     model: Option<String>,
     models_dir: PathBuf,
     engine: OnceLock<Result<Engine, String>>,
+    progress: Option<ProgressFn>,
 }
 
 impl NerRecognizer {
@@ -455,12 +471,22 @@ impl NerRecognizer {
             model: cfg.model.clone(),
             models_dir: models_dir.to_path_buf(),
             engine: OnceLock::new(),
+            progress: None,
         }
+    }
+
+    /// Tell `progress` when the model loads and how far through the text it is.
+    pub fn with_progress(mut self, progress: ProgressFn) -> Self {
+        self.progress = Some(progress);
+        self
     }
 
     fn engine(&self) -> Result<&Engine, String> {
         self.engine
             .get_or_init(|| {
+                if let Some(p) = &self.progress {
+                    p(Progress::LoadingModel);
+                }
                 // The runtime first: on a build that can't load it, downloading won't help.
                 load_runtime(&self.models_dir)?;
                 let dir = models::resolve(&self.models_dir, self.model.as_deref())?;
@@ -479,7 +505,7 @@ impl Recognizer for NerRecognizer {
         }
         let mut found: Vec<Span> = self
             .engine()?
-            .find(text)?
+            .find(text, self.progress.as_ref())?
             .into_iter()
             .filter(|s| self.wanted.contains(&s.kind))
             .map(|mut s| {
@@ -517,6 +543,22 @@ mod tests {
 
     fn g(label: Label, score: f32) -> Guess {
         Guess { label, score }
+    }
+
+    #[test]
+    fn the_window_count_matches_the_calls_made() {
+        for n in [0, 1, WINDOW - 1, WINDOW, WINDOW + 1, 2 * WINDOW, 1000, 5000] {
+            let (mut calls, mut start) = (0, 0);
+            loop {
+                calls += 1;
+                let end = (start + WINDOW).min(n);
+                if end == n {
+                    break;
+                }
+                start = end - OVERLAP;
+            }
+            assert_eq!(windows(n), calls, "{n} tokens");
+        }
     }
 
     #[test]

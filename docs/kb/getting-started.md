@@ -28,6 +28,18 @@ Options, set before `sh`:
   for example `https://lumo.protondownload.com/code/0.2.0/install.sh`.
 - `LUMO_INSTALL_DIR=/somewhere/bin` installs somewhere else.
 
+### Homebrew
+
+On macOS or Linux with [Homebrew](https://brew.sh), you can install it as a formula instead:
+
+```sh
+brew install protonlumo/tap/lumo
+```
+
+Use the full name, `protonlumo/tap/lumo`: a plain `lumo` is the Lumo desktop app's cask. The
+formula installs the same signed release, and Homebrew updates it: run
+`brew upgrade protonlumo/tap/lumo`. `lumo update` leaves it to Homebrew.
+
 ### Windows
 
 Lumo Code runs on Windows x64, and on Windows on Arm through emulation:
@@ -131,8 +143,21 @@ Type `/` to see every command, or `/help` for commands and keys.
 | ctrl+z | suspend to the shell; `fg` brings it back |
 | ctrl+c twice, or ctrl+d | quit |
 
-Lumo sees a pasted image for the rest of that request. When you send the next message, the image
-is no longer sent, so later requests stay fast. Paste it again if Lumo should look at it again.
+With Lumo, a pasted image keeps being sent with the conversation, so you can ask about it again
+later ("can you read the highlighted text?"). The 10 most recent images are kept, because a Lumo
+request takes 10 at most; older ones are left out, with a note to the model saying so. With other
+providers, an image is sent for the rest of its request only, which keeps later requests fast:
+paste it again if the model should look at it again.
+
+With Lumo, you can also ask for images: "make a 512px app icon of a cat", or "make the background
+of this screenshot transparent" with an image pasted, and then "make it green". Lumo runs its image
+tools on the server (`describe_image`, `edit_image` and `generate_image`), so models that can't see
+images themselves can still read one. Each image it makes or edits is saved in the project as
+`lumo-images/<id>.jpg` (or `.png`), and a notice says where. An image with the same name is never
+replaced: the new one gets `-2`, `-3` and so on. In plan mode nothing is written to the project,
+so the image goes to `~/.lumo/images/` instead. Images Lumo makes stay in the conversation too, so
+it can keep changing them. A model that says it can't take images doesn't get the image tools,
+and other providers never do.
 
 ## Scrolling and copying
 

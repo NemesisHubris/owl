@@ -37,6 +37,15 @@ On macOS (Apple silicon or Intel) and Linux (x86_64 or arm64):
 curl -fsSL https://lumo.protondownload.com/code/latest/install.sh | sh
 ```
 
+With [Homebrew](https://brew.sh), on macOS or Linux:
+
+```sh
+brew install protonlumo/tap/lumo
+```
+
+Use the full name: a plain `lumo` is the Lumo desktop app's cask. Update with
+`brew upgrade protonlumo/tap/lumo`.
+
 On Windows (x64, or Arm through emulation), in PowerShell:
 
 ```powershell

@@ -213,14 +213,30 @@ struct Guard {
 }
 
 impl Guard {
-    fn new(cfg: &PrivacyConfig, mut extra: Vec<Box<dyn Recognizer>>) -> Self {
+    fn new(cfg: &PrivacyConfig, extra: Vec<Box<dyn Recognizer>>) -> Self {
+        Self::build(cfg, extra, None)
+    }
+
+    fn with_progress(cfg: &PrivacyConfig, progress: Option<ProgressFn>) -> Self {
+        Self::build(cfg, Vec::new(), progress)
+    }
+
+    fn build(
+        cfg: &PrivacyConfig,
+        mut extra: Vec<Box<dyn Recognizer>>,
+        progress: Option<ProgressFn>,
+    ) -> Self {
         if let Some(ml) = &cfg.ml {
-            extra.push(Box::new(ml::NerRecognizer::new(
+            let mut ner = ml::NerRecognizer::new(
                 ml,
                 cfg.models_dir
                     .as_deref()
                     .unwrap_or(std::path::Path::new(".lumo/models")),
-            )));
+            );
+            if let Some(p) = progress {
+                ner = ner.with_progress(p);
+            }
+            extra.push(Box::new(ner));
         }
         Self {
             detector: recognize::Detector::new(cfg, extra),
@@ -363,6 +379,7 @@ impl Guard {
                 ChatMessage::Assistant {
                     content,
                     tool_calls,
+                    ..
                 } => {
                     *content = self.mask(content)?;
                     for c in tool_calls {
@@ -385,6 +402,27 @@ impl Guard {
 /// from 1 as in a fresh session.
 pub fn preview(cfg: &PrivacyConfig, text: &str) -> Result<String, String> {
     Guard::new(cfg, Vec::new()).mask(text)
+}
+
+/// How far a [`preview_with_progress`] has got. Only the name-finding model is slow enough to
+/// report on: the patterns take no time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Progress {
+    /// Loading ONNX Runtime and the model, once per process.
+    LoadingModel,
+    /// About to run model call `done + 1` of `total`.
+    Scanning { done: usize, total: usize },
+}
+
+pub type ProgressFn = Box<dyn Fn(Progress) + Send + Sync>;
+
+/// [`preview`], telling `progress` how the name-finding model is getting on, if it's set up.
+pub fn preview_with_progress(
+    cfg: &PrivacyConfig,
+    text: &str,
+    progress: ProgressFn,
+) -> Result<String, String> {
+    Guard::with_progress(cfg, Some(progress)).mask(text)
 }
 
 /// Holds back the end of a streamed chunk that might be the start of a placeholder.
@@ -459,6 +497,10 @@ impl Provider for PrivacyProvider {
 
     fn encrypted(&self) -> bool {
         self.inner.encrypted()
+    }
+
+    fn server_image_tools(&self) -> bool {
+        self.inner.server_image_tools()
     }
 
     fn privacy_guard(&self) -> bool {
@@ -727,6 +769,7 @@ mod tests {
                     content: text.into(),
                 },
                 ChatMessage::Assistant {
+                    images: vec![],
                     content: String::new(),
                     tool_calls: vec![ToolCall {
                         id: "2".into(),
