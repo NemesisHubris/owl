@@ -11,14 +11,16 @@
 //! emails, phone numbers, payment cards, IBANs, US SSNs, IP addresses and common credentials,
 //! plus the user's deny list (see [`PrivacyConfig`]). Names, organisations and places need a
 //! model: with an `ml` section in `privacy.json` (and the model downloaded), an ONNX token-
-//! classification model finds them too. Images are not scanned.
+//! classification model finds them too. Images are not scanned. A model that needs to see a
+//! value can ask for it, once, with a reason (see [`REVEAL_TOOL`]).
 
 mod recognize;
 
 mod ml;
 pub mod models;
+mod reveal;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 
@@ -27,6 +29,7 @@ use serde::Deserialize;
 use tokio::sync::mpsc;
 
 pub use recognize::{Hit, Recognizer};
+pub use reveal::REVEAL_TOOL;
 
 /// Where in `text` there are API keys, tokens or passwords of a known shape (the privacy guard's
 /// `SECRET` patterns), as byte spans. For checks that are not a request, such as a commit.
@@ -93,6 +96,13 @@ pub struct PrivacyConfig {
     /// here. A project's file can switch it on but not off, and `--privacy` forces it on for one
     /// run.
     pub enabled: Option<bool>,
+    /// Kinds the model may ask to see with [`REVEAL_TOOL`]. Empty means all not denied.
+    pub reveal_allow_kinds: Vec<String>,
+    /// Kinds it may not ask to see, besides `SECRET` and `DENYLIST`, which never are.
+    pub reveal_deny_kinds: Vec<String>,
+    /// Where requests to see a value are logged. Set by the program, not the file.
+    #[serde(skip)]
+    pub reveal_log: Option<std::path::PathBuf>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -164,6 +174,11 @@ impl PrivacyConfig {
         if other.ml.is_some() {
             ignored.push("ml");
         }
+        // Denying more only tightens; an allow list could undo the user's own.
+        self.reveal_deny_kinds.extend(other.reveal_deny_kinds);
+        if !other.reveal_allow_kinds.is_empty() {
+            ignored.push("reveal_allow_kinds");
+        }
         if other.never_ask_about_model {
             ignored.push("never_ask_about_model");
         }
@@ -177,6 +192,17 @@ impl PrivacyConfig {
                     "unknown entity `{e}`; known: {}",
                     ENTITIES.join(", ")
                 ));
+            }
+        }
+        for k in self
+            .reveal_allow_kinds
+            .iter()
+            .chain(&self.reveal_deny_kinds)
+        {
+            let k = k.to_uppercase();
+            let known = ENTITIES.contains(&k.as_str()) || ML_ENTITIES.contains(&k.as_str());
+            if !known && k != "DENYLIST" {
+                return Err(format!("unknown kind `{k}` in a reveal list"));
             }
         }
         if let Some(ml) = &self.ml {
@@ -203,6 +229,8 @@ struct Vault {
     by_value: HashMap<(&'static str, String), String>,
     by_token: HashMap<String, String>,
     counts: HashMap<&'static str, usize>,
+    /// Encodings of a secret found in the text, so they aren't encoded again.
+    derived: HashSet<String>,
 }
 
 impl Vault {
@@ -225,6 +253,7 @@ struct Guard {
     vault: Mutex<Vault>,
     /// Whether a model looks for names and places too.
     ml: bool,
+    grants: reveal::Grants,
 }
 
 impl Guard {
@@ -241,6 +270,11 @@ impl Guard {
             detector: recognize::Detector::new(cfg, extra),
             vault: Mutex::default(),
             ml: cfg.ml.is_some(),
+            grants: reveal::Grants::new(
+                &cfg.reveal_allow_kinds,
+                &cfg.reveal_deny_kinds,
+                cfg.reveal_log.clone(),
+            ),
         }
     }
 
@@ -284,6 +318,24 @@ impl Guard {
                             .is_some_and(char::is_alphanumeric));
                 if !glued && !hits.iter().any(|&(s, e, _)| start < e && s < end) {
                     hits.push((start, end, token.clone()));
+                }
+            }
+        }
+        // A secret written another way (base64, hex, backwards…) is still the secret. Each
+        // form gets its own placeholder, so it comes back exactly as it was.
+        let secrets: Vec<String> = vault
+            .by_token
+            .iter()
+            .filter(|(t, v)| t.starts_with("<SECRET_") && !vault.derived.contains(v.as_str()))
+            .filter(|(_, v)| !self.detector.allowed(v))
+            .map(|(_, v)| v.clone())
+            .collect();
+        for form in secrets.iter().flat_map(|v| recognize::variants(v)) {
+            for (start, _) in text.match_indices(form.as_str()) {
+                let end = start + form.len();
+                if !hits.iter().any(|&(s, e, _)| start < e && s < end) {
+                    vault.derived.insert(form.clone());
+                    hits.push((start, end, vault.token("SECRET", &form)));
                 }
             }
         }
@@ -369,7 +421,59 @@ impl Guard {
             .into_owned()
     }
 
-    fn mask_request(&self, mut req: ChatRequest) -> Result<ChatRequest, String> {
+    /// Grant a look at the value behind `placeholder`: the text of the tool's result, or why
+    /// not. See [`reveal`].
+    fn reveal(&self, placeholder: &str, reason: &str) -> Result<String, String> {
+        use reveal::Outcome;
+        // The reason can quote what it's about, so it's masked before it's written anywhere.
+        let why = self
+            .mask(reason)
+            .unwrap_or_else(|_| "(not logged)".to_string());
+        let what = reveal::parse(placeholder);
+        let refuse = |outcome: Outcome| {
+            self.grants.record(what, &why, outcome);
+            Err(outcome.refusal().to_string())
+        };
+        let Some((kind, n)) = what else {
+            return refuse(Outcome::RejectedPlaceholder);
+        };
+        if !reveal::reason_ok(reason) {
+            return refuse(Outcome::RejectedReason);
+        }
+        if !self.grants.may_show(kind) {
+            return refuse(Outcome::RefusedKind);
+        }
+        let token = format!("<{kind}_{n}>");
+        let value = {
+            let vault = self.lock();
+            let Some(value) = vault.by_token.get(&token) else {
+                drop(vault);
+                return refuse(Outcome::UnknownPlaceholder);
+            };
+            // The same text can be known as more than one kind, or hold a secret.
+            let holds_hidden = vault.by_token.iter().any(|(t, v)| {
+                let other = t[1..].rsplit_once('_').map_or("", |p| p.0);
+                !self.grants.may_show(other) && value.contains(v.as_str())
+            });
+            if holds_hidden {
+                drop(vault);
+                return refuse(Outcome::RefusedKind);
+            }
+            value.clone()
+        };
+        // Nothing is shown that isn't on record.
+        if !self.grants.record(what, &why, Outcome::Issued) {
+            return Err("The reveal log couldn't be written, so nothing is shown.".to_string());
+        }
+        let marker = self.grants.grant(value);
+        Ok(format!(
+            "One-time reveal of {kind}_{n}. It is masked again after your next reply. Logged \
+             with your reason.\nValue: {marker}"
+        ))
+    }
+
+    /// The masked request, and the reveals put into it.
+    fn mask_request(&self, mut req: ChatRequest) -> Result<(ChatRequest, Vec<String>), String> {
         for m in &mut req.messages {
             match m {
                 ChatMessage::System { content }
@@ -396,7 +500,8 @@ impl Guard {
             t.description = self.mask(&t.description)?;
             self.mask_value(&mut t.parameters, false)?;
         }
-        Ok(req)
+        let filled = self.grants.fill(&mut req.messages);
+        Ok((req, filled))
     }
 }
 
@@ -516,6 +621,13 @@ impl Provider for PrivacyProvider {
         true
     }
 
+    fn privacy_reveal(&self, placeholder: &str, reason: &str) -> Result<String, String> {
+        if !self.privacy_guard() {
+            return Err("Privacy mode is off, so nothing is being hidden.".to_string());
+        }
+        self.guard.reveal(placeholder, reason)
+    }
+
     fn models(&self) -> crate::ModelsFuture {
         self.inner.models()
     }
@@ -526,7 +638,7 @@ impl Provider for PrivacyProvider {
         let (tx, rx) = mpsc::channel(64);
         tokio::spawn(async move {
             // Scanning can take a while with a model, so it stays off the async threads.
-            let request = if masking {
+            let (request, filled) = if masking {
                 let g = guard.clone();
                 let masked =
                     match tokio::task::spawn_blocking(move || g.mask_request(request)).await {
@@ -546,7 +658,7 @@ impl Provider for PrivacyProvider {
                     }
                 }
             } else {
-                request
+                (request, Vec::new())
             };
             let mut inner = inner_provider.stream(request);
             let (mut text, mut reasoning) = (Pending::default(), Pending::default());
@@ -566,6 +678,8 @@ impl Provider for PrivacyProvider {
                         }
                     }
                     Ok(StreamEvent::Finish { reason, tool_calls }) => {
+                        // The model has had its one look.
+                        guard.grants.spend(&filled);
                         for (p, wrap) in [(&mut reasoning, false), (&mut text, true)] {
                             let rest = p.flush(&guard);
                             if !rest.is_empty() {
@@ -578,9 +692,15 @@ impl Provider for PrivacyProvider {
                         }
                         let tool_calls = tool_calls
                             .into_iter()
-                            .map(|c| ToolCall {
-                                arguments: guard.unmask(&c.arguments, true),
-                                ..c
+                            .map(|c| {
+                                // A request to see a value names the placeholder, so it stays.
+                                if c.name == REVEAL_TOOL {
+                                    return c;
+                                }
+                                ToolCall {
+                                    arguments: guard.unmask(&c.arguments, true),
+                                    ..c
+                                }
                             })
                             .collect();
                         out.push(Ok(StreamEvent::Finish { reason, tool_calls }));
@@ -662,6 +782,91 @@ mod tests {
             assert!(!masked.contains(leaked), "{leaked} leaked: {masked}");
             assert_eq!(g.unmask(&masked, false), text);
         }
+    }
+
+    #[test]
+    fn a_value_is_shown_once_to_the_model_that_asked() {
+        let log = std::env::temp_dir().join(format!("owl-audit-{}.jsonl", uuid::Uuid::new_v4()));
+        let g = guard(PrivacyConfig {
+            reveal_log: Some(log.clone()),
+            ..Default::default()
+        });
+        assert_eq!(mask(&g, "jane@acme.io"), "<EMAIL_ADDRESS_1>");
+        let body = g
+            .reveal("EMAIL_ADDRESS_1", "check how jane@acme.io is spelt")
+            .unwrap();
+        assert!(!body.contains("jane@acme.io"), "{body}");
+
+        let turn = |content: &str| ChatMessage::Assistant {
+            content: content.into(),
+            tool_calls: vec![],
+            reasoning: None,
+        };
+        let sent = |answered: bool| {
+            let mut req = ask("hello there");
+            req.messages.push(turn("looking"));
+            req.messages.push(ChatMessage::Tool {
+                tool_call_id: "1".into(),
+                content: body.clone(),
+            });
+            if answered {
+                req.messages.push(turn("seen"));
+            }
+            let (req, filled) = g.mask_request(req).unwrap();
+            (format!("{:?}", req.messages), filled)
+        };
+        // A retry before any reply still carries it.
+        assert!(sent(false).0.contains("jane@acme.io"));
+        let (text, filled) = sent(false);
+        assert!(text.contains("jane@acme.io"));
+        g.grants.spend(&filled);
+        assert!(!sent(false).0.contains("jane@acme.io"));
+
+        // Once the model has had a turn, an unused grant isn't filled into older results.
+        g.reveal("<EMAIL_ADDRESS_1>", "check it once more").unwrap();
+        assert!(sent(true).1.is_empty());
+
+        let logged = std::fs::read_to_string(&log).unwrap();
+        std::fs::remove_file(&log).unwrap();
+        assert_eq!(logged.lines().count(), 2, "{logged}");
+        assert!(logged.contains("issued") && !logged.contains("jane@acme.io"));
+    }
+
+    #[test]
+    fn keys_and_listed_words_are_never_shown() {
+        let g = guard(PrivacyConfig {
+            deny: vec!["Bluebird".into()],
+            reveal_deny_kinds: vec!["us_ssn".into()],
+            ..Default::default()
+        });
+        mask(
+            &g,
+            "PASSWORD=hunter2hunter2 Bluebird ssn 219-09-9999 jane@acme.io",
+        );
+        let why = "need to check the format";
+        for p in ["SECRET_1", "DENYLIST_1", "US_SSN_1"] {
+            assert!(g.reveal(p, why).unwrap_err().contains("never shown"), "{p}");
+        }
+        assert!(g.reveal("EMAIL_ADDRESS_9", why).is_err());
+        assert!(g.reveal("jane@acme.io", why).is_err());
+        assert!(g.reveal("EMAIL_ADDRESS_1", "because").is_err());
+        assert!(g.reveal("EMAIL_ADDRESS_1", why).is_ok());
+    }
+
+    #[test]
+    fn a_key_written_another_way_is_still_hidden() {
+        let g = guard(PrivacyConfig::default());
+        let value = "Zq8vN2mXk4Lw9RtY";
+        mask(&g, &format!("PASSWORD={value}"));
+        let encoded = "WnE4dk4ybVhrNEx3OVJ0WQ==";
+        let backwards: String = value.chars().rev().collect();
+        let text = format!("{encoded} {backwards}");
+        let masked = mask(&g, &text);
+        assert!(
+            !masked.contains(encoded) && !masked.contains(&backwards),
+            "{masked}"
+        );
+        assert_eq!(g.unmask(&masked, false), text);
     }
 
     #[test]
@@ -777,7 +982,7 @@ mod tests {
             ],
             ..ask("")
         };
-        let out = g.mask_request(req).unwrap();
+        let out = g.mask_request(req).unwrap().0;
         let ChatMessage::Tool { content, .. } = &out.messages[0] else {
             unreachable!()
         };
@@ -863,7 +1068,7 @@ mod tests {
             }],
             ..ask("hi")
         };
-        let out = g.mask_request(req).unwrap();
+        let out = g.mask_request(req).unwrap().0;
         let t = &out.tools[0];
         assert_eq!(t.name, "acme__Acme_lookup");
         assert_eq!(t.description, "Ask <EMAIL_ADDRESS_1> at <DENYLIST_1>");

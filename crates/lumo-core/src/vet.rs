@@ -18,7 +18,8 @@ pub const WINDOW_DAYS: u64 = 30;
 const LISTING_BYTES: usize = 8 * 1024;
 const DESCRIPTION_CHARS: usize = 1024;
 
-const USER_KEYS: &[&str] = &[
+/// The settings `config.json` may hold (`owl config` lists them).
+pub const USER_KEYS: &[&str] = &[
     "model",
     "provider",
     "mouse_selection",
@@ -27,6 +28,27 @@ const USER_KEYS: &[&str] = &[
     "memory",
     "search",
     "git",
+    "subagent_model",
+    "auto_model",
+    "custom_models",
+    "hidden_models",
+    "effort",
+    "context_window",
+    "mode",
+    "sandbox",
+    "shell",
+    "trust",
+    "terse",
+    "web_search",
+    "past_sessions",
+    "compact_at",
+    "details",
+    "editorMode",
+    "statusLine",
+    "keybindings",
+    "update_check",
+    "onboarded",
+    "telemetry",
 ];
 const PROJECT_KEYS: &[&str] = &["plugins", "memory", "search"];
 

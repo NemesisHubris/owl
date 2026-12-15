@@ -240,6 +240,11 @@ pub trait Provider: Send + Sync {
     fn privacy_report(&self) -> Vec<(String, usize)> {
         Vec::new()
     }
+    /// Let the model see the value behind a privacy-guard placeholder, once. Returns the text
+    /// for the tool's result, or why it isn't shown.
+    fn privacy_reveal(&self, _placeholder: &str, _reason: &str) -> Result<String, String> {
+        Err("Privacy mode isn't available here.".to_string())
+    }
     /// Turn the privacy guard on or off. Returns false when this provider has no guard.
     fn set_privacy_guard(&self, _on: bool) -> bool {
         false

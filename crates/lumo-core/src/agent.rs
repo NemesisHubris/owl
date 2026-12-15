@@ -1198,6 +1198,8 @@ impl Agent {
         let mut specs = self.cfg.registry.specs();
         if self.side.is_some() {
             specs.retain(|t| !t.name.starts_with("agent__"));
+        } else if self.cfg.provider.privacy_guard() {
+            specs.push(crate::reveal::spec());
         }
         specs
     }
@@ -2809,6 +2811,10 @@ impl Agent {
                 return Prepared::Done(Some(Box::new(Answer::finished(view, out))), false);
             }
         };
+        if call.name == crate::reveal::NAME && self.side.is_none() {
+            self.reveal(&call, &args);
+            return Prepared::Done(None, false);
+        }
         let Some(tool) = self.cfg.registry.get(&call.name) else {
             let view = self.view(&call, &args);
             let out = match self.cfg.registry.group_of(&call.name).map(String::from) {
@@ -3451,6 +3457,25 @@ impl Agent {
             self.emit(e);
         }
         self.tool_result(&a.view, &a.out, 0);
+    }
+
+    /// `privacy__reveal`: hand the request to the privacy guard and answer with what it says.
+    fn reveal(&mut self, call: &ToolCall, args: &Value) {
+        let text = |key: &str| args.get(key).and_then(Value::as_str).unwrap_or_default();
+        let placeholder = text("placeholder");
+        let reason = text("reason");
+        let mut view = self.view(call, args);
+        view.title = format!("{placeholder}: {reason}");
+        let out = match self.cfg.provider.privacy_reveal(placeholder, reason) {
+            Ok(body) => ToolOutput::ok(body, "shown to the model once".to_string()),
+            Err(why) => ToolOutput::error(why),
+        };
+        self.emit(Event::ToolFinished {
+            call: view.clone(),
+            output: out.clone(),
+            duration_ms: 0,
+        });
+        self.tool_result(&view, &out, 0);
     }
 
     /// `user__ask`: show the questions and wait for the answers. True if interrupted.

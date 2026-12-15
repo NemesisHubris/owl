@@ -206,11 +206,11 @@ async fn privacy_step(ui: &mut impl Ui, picked: &Picked) -> Result<()> {
         ),
         (
             "No, send everything as written",
-            "/privacy on turns it on later.",
+            "/privacy on turns it on again.",
         ),
     ];
     let title = "Hide personal details before sending?";
-    let skip = "Decide later. /privacy on turns it on.";
+    let skip = "Decide later. It stays on until you turn it off.";
     let answer = choose_or_skip(
         ui,
         title,

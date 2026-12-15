@@ -313,3 +313,20 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - Version `1.0.0`, prepared as the first official release. Owl has its own version numbers from here; the API is still told the Lumo Code version it is based on (`lumo-auth/src/lib.rs`).
 - The release workflow takes its title and notes from `docs/releases/`, marks a normal tag as the latest release, and both workflows can also be started by hand.
 - README, install notes and help pages no longer describe Owl as a beta or as unreleased.
+
+## 2026-12-14: fewer false matches in the privacy guard
+
+- `crates/lumo-llm/src/privacy/recognize.rs`: US SSNs and phone numbers without a `+` are masked only when a nearby word says what they are. Numbers in the 555 area code, role mailboxes (`info@`, `admin@`, `test@` and the like), private IPv4 addresses, and short hex or hex named as a commit or colour are no longer masked. `docs/kb/privacy.md` lists what is left alone.
+
+## 2026-12-14: privacy guard on by default, and a way to show the model one value
+
+- `crates/lumo-cli/src/privacy.rs`, `onboarding.rs`: the privacy guard starts on unless `privacy.json` says `"enabled": false`.
+- `crates/lumo-llm/src/privacy/reveal.rs` (new), `mod.rs`, `lib.rs`, `hermes.rs`, `crates/lumo-core/src/reveal.rs` (new), `agent.rs`: a `privacy__reveal` tool lets the model see one masked value once, with a reason. Keys, passwords and `deny` words are never shown. Requests are logged to `~/.lumo/privacy-audit.jsonl`. New settings `reveal_allow_kinds` and `reveal_deny_kinds`.
+- `crates/lumo-llm/src/privacy/`: a secret is also hidden when written as base64, hex, URL or JSON escapes, reversed, spaced out or in one case. Environment values under names with `AUTH`, `COOKIE` or `PAT` are treated as secrets; names ending in `_PATH`, `_FILE`, `_URL` and the like are not.
+
+## 2026-12-14: fixes
+
+- `crates/lumo-llm/src/privacy/ml.rs`: with the name-finding model on, the program no longer aborts as it exits (`corrupted size vs. prev_size`).
+- `crates/lumo-core/src/vet.rs`: `owl vet` no longer reports documented settings as unread.
+- `crates/lumo-cli/src/main.rs`: `owl insights` takes `--days N` as well as `--since`.
+- `docs/kb/privacy.md`: says that reserved example domains are not masked.

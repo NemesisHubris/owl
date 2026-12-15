@@ -787,6 +787,9 @@ enum Command {
         /// How far back to look, e.g. 90m, 24h, 7d.
         #[arg(long, default_value = "24h")]
         since: String,
+        /// The same as `--since <DAYS>d`.
+        #[arg(long, conflicts_with = "since")]
+        days: Option<u32>,
         /// Have the agent turn the findings into notes in .lumo/memory.md.
         #[arg(long)]
         apply: bool,
@@ -1513,12 +1516,14 @@ fn lumo_main() -> Result<()> {
         Some(Command::Ui { plugin, action }) => return ui::run(plugin.clone(), action),
         Some(Command::Insights {
             since,
+            days,
             apply,
             json,
             provider,
             model,
         }) => {
-            let (since, apply, json) = (since.clone(), *apply, *json);
+            let since = days.map_or_else(|| since.clone(), |d| format!("{d}d"));
+            let (apply, json) = (*apply, *json);
             cli.provider = provider.clone().or(cli.provider);
             cli.model = model.clone().or(cli.model);
             return runtime()?.block_on(insights(&cli, &root, &since, apply, json));

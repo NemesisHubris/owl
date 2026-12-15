@@ -15,7 +15,7 @@ Only what is new compared with Lumo Code. The full dated list is in [CHANGES.md]
 | **Picks up where you were** | `/resume last`, and `/resume claude`, `codex`, `grok` or `opencode` to carry on a session you started in those programs. Starting Owl in a folder where another Owl is working says so. `/import` brings over your skills, commands, instructions and MCP servers. |
 | **More control** | `--add-dir`, `--worktree`, `--max-turns`, `--allowedTools`, `--system-prompt`, `/effort`, `/context`, `/loop`, a status line you script, and vim keys in the prompt. |
 | **Works with what you have** | Every Lumo plugin, hook, skill, MCP file and extension still works, and Owl reads `.claude/` skills, commands and agents. |
-| **Private** | No usage reports and no self-update. A privacy guard (`--privacy`) hides emails, phone numbers, cards and common API keys before a request leaves your machine. |
+| **Private** | No usage reports and no self-update. A privacy guard, on unless you turn it off, hides emails, phone numbers, cards and common API keys before a request leaves your machine. |
 
 ### New slash commands
 
@@ -161,4 +161,4 @@ Said plainly, so nothing here surprises you:
 
 ### Privacy
 
-Owl never sends usage reports and never updates itself: to update, install the new release again. The privacy guard (`/privacy on`, `--privacy`) masks emails, phone numbers, cards, IBANs, SSNs, IP addresses, common API keys and secrets, birth dates written after "born" or "DOB", street addresses and the account name in home-folder paths before a request leaves your machine, and puts them back in the answer. The optional name-finding model adds people, places and companies (English). [`docs/kb/privacy.md`](kb/privacy.md) says what it does not hide.
+Owl never sends usage reports and never updates itself: to update, install the new release again. The privacy guard, on unless you turn it off with `/privacy off`, masks emails, phone numbers, cards, IBANs, SSNs, IP addresses, common API keys and secrets, birth dates written after "born" or "DOB", street addresses and the account name in home-folder paths before a request leaves your machine, and puts them back in the answer. The optional name-finding model adds people, places and companies (English). [`docs/kb/privacy.md`](kb/privacy.md) says what it does not hide.

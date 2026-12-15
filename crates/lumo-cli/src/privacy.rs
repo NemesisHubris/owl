@@ -48,14 +48,20 @@ pub fn config(root: &Path) -> Result<PrivacyConfig, String> {
         }
     };
     cfg.models_dir = Some(models_dir());
+    cfg.reveal_log = Some(audit_file());
     Ok(cfg)
+}
+
+/// Where requests to see a masked value are logged.
+fn audit_file() -> PathBuf {
+    user_file().with_file_name("privacy-audit.jsonl")
 }
 
 /// Wraps `provider` in the privacy guard, for every way a session or agent gets a model (chat,
 /// `--print`, ACP, insights, hunt). It's always installed so `/privacy` can turn it on mid-run;
-/// it starts on when `forced` (`--privacy`) or the saved choice says so. If the user's own
-/// `privacy.json` can't be loaded, `--privacy` stops with the error; otherwise the guard starts
-/// on with the default settings, since the broken file may be the one that switched it on.
+/// it starts on unless the saved choice says off, and `--privacy` overrides that. If the user's
+/// own `privacy.json` can't be loaded, `--privacy` stops with the error; otherwise the guard
+/// starts on with the default settings.
 /// The names model is not offered here: `/privacy download-model` fetches it.
 pub async fn guard(
     provider: Arc<dyn Provider>,
@@ -65,7 +71,7 @@ pub async fn guard(
 ) -> Result<Arc<dyn Provider>> {
     let (cfg, on, _loaded) = match config(root) {
         Ok(cfg) => {
-            let on = forced || cfg.enabled.unwrap_or(false);
+            let on = forced || cfg.enabled.unwrap_or(true);
             (cfg, on, true)
         }
         Err(e) if forced => bail!("privacy.json: {e}"),
@@ -79,6 +85,7 @@ pub async fn guard(
             WARNED.call_once(|| eprintln!("{warning}"));
             let cfg = PrivacyConfig {
                 models_dir: Some(models_dir()),
+                reveal_log: Some(audit_file()),
                 ..Default::default()
             };
             (cfg, true, false)
@@ -526,6 +533,12 @@ mod tests {
             assert!(guarded(root, false).unwrap().privacy_guard());
         });
         with_files(None, None, |root| {
+            assert!(
+                guarded(root, false).unwrap().privacy_guard(),
+                "on by default"
+            );
+        });
+        with_files(Some(r#"{"enabled": false}"#), None, |root| {
             let p = guarded(root, false).unwrap();
             assert!(!p.privacy_guard(), "installed, but off");
             assert!(p.set_privacy_guard(true), "so /privacy can turn it on");
@@ -549,7 +562,7 @@ mod tests {
             });
         }
         // A broken project file is ignored: the user's settings apply.
-        with_files(Some("{}"), Some("{not json"), |root| {
+        with_files(Some(r#"{"enabled": false}"#), Some("{not json"), |root| {
             assert!(!guarded(root, false).unwrap().privacy_guard());
         });
     }

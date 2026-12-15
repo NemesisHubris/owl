@@ -295,6 +295,11 @@ fn load_runtime(models_dir: &Path) -> Result<(), String> {
             let _ = ort::init_from(&path)
                 .map_err(|e| format!("loading {}: {e}", path.display()))?
                 .commit();
+            // `ort` frees the environment as the process exits, and ONNX Runtime aborts there
+            // ("corrupted size vs. prev_size"). A handle that is never dropped keeps it alive;
+            // the system takes the memory back anyway.
+            let env = ort::environment::Environment::current().map_err(|e| e.to_string())?;
+            std::mem::forget(env);
             Ok(())
         })
         .clone()

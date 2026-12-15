@@ -546,6 +546,13 @@ pub fn where_is(home: &Path, out: &mut impl std::io::Write) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn vet_knows_every_setting() {
+        for s in SETTINGS {
+            assert!(lumo_core::vet::USER_KEYS.contains(&s.name), "{}", s.name);
+        }
+    }
+
     use super::*;
 
     fn words(w: &[&str]) -> Vec<String> {

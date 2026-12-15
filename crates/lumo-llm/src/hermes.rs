@@ -38,6 +38,10 @@ impl Provider for HermesProvider {
         self.inner.privacy_report()
     }
 
+    fn privacy_reveal(&self, placeholder: &str, reason: &str) -> Result<String, String> {
+        self.inner.privacy_reveal(placeholder, reason)
+    }
+
     fn set_privacy_guard(&self, on: bool) -> bool {
         self.inner.set_privacy_guard(on)
     }

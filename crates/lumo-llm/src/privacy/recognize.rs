@@ -39,6 +39,15 @@ static PHONE_US: LazyLock<Regex> = re!(r"(?:\(\d{3}\)|\b\d{3})[ .\-]\d{3}[ .\-]\
 /// A national number with its trunk 0 and separators: `020 7946 0958`, `079 123 45 67`,
 /// `01 23 45 67 89`. The digits are counted after matching.
 static PHONE_NATIONAL: LazyLock<Regex> = re!(r"\b0\d{1,4}(?:[ .\-]\d{2,6}){1,4}\b");
+/// A nine-digit or ten-digit number is only a social security or phone number when the text
+/// around it says so: codes, part numbers and test data share those shapes (see `around`).
+static SSN_CONTEXT: LazyLock<Regex> =
+    re!(r"(?i)(?:^|[^a-z])(?:ssns?|social[ _.\-]?security|tax[ _.\-]?id|itin|tin)(?:[^a-z]|$)");
+static PHONE_CONTEXT: LazyLock<Regex> = re!(concat!(
+    r"(?i)(?:^|[^a-z])(?:(?:cell|tele)?phones?(?:number)?|tel|mobile|cell|fax|call(?:ed|s)?",
+    r"|contact|reach|sms|whatsapp|signal|numbers?|dial)(?:[^a-z]|$)",
+    r"|(?:^|[^a-z])ph ?:",
+));
 static CARD: LazyLock<Regex> = re!(r"\b(?:\d[ \-]?){12,18}\d\b");
 static SSN: LazyLock<Regex> = re!(r"\b(\d{3})-(\d{2})-(\d{4})\b");
 static IBAN: LazyLock<Regex> = re!(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?\b");
@@ -136,6 +145,43 @@ fn secret_value_ok(v: &str) -> bool {
     (digits && letters) || v.len() >= 20
 }
 
+/// The match and up to `reach` characters on each side of it.
+fn around(text: &str, start: usize, end: usize, reach: usize) -> &str {
+    let from = text[..start]
+        .char_indices()
+        .rev()
+        .nth(reach - 1)
+        .map_or(0, |(i, _)| i);
+    let to = text[end..]
+        .char_indices()
+        .nth(reach)
+        .map_or(text.len(), |(i, _)| end + i);
+    &text[from..to]
+}
+
+/// A North American number in the 555 area code, which is made up for examples.
+fn made_up_phone(number: &str) -> bool {
+    let digits: String = number.chars().filter(char::is_ascii_digit).collect();
+    let national = match digits.len() {
+        11 => digits.strip_prefix('1'),
+        10 if !number.starts_with('+') => Some(digits.as_str()),
+        _ => None,
+    };
+    national.is_some_and(|d| d.starts_with("555"))
+}
+
+/// A colour or a commit id rather than a key: hex of eight characters or fewer, or hex under a
+/// name that says which it is. Longer hex stays hidden, since many real keys are hex.
+fn hash_or_colour(key: &str, value: &str) -> bool {
+    let hex = value.strip_prefix('#').unwrap_or(value);
+    let key = key.to_lowercase();
+    hex.chars().all(|c| c.is_ascii_hexdigit())
+        && (hex.len() <= 8
+            || ["_sha", "_commit", "_color", "_colour"]
+                .iter()
+                .any(|s| key.ends_with(s)))
+}
+
 fn ipv6_ok(text: &str, m: &regex::Match) -> bool {
     let s = m.as_str();
     // Not part of something longer (`a::b::c`, `x:1:2:3`), and not a Rust or C++ path.
@@ -201,15 +247,44 @@ fn ipv4_ok(s: &str) -> bool {
         && parts
             .iter()
             .all(|p| p.parse::<u8>().is_ok() && (p.len() == 1 || !p.starts_with('0')))
-        // Loopback, "any" and broadcast addresses identify nothing.
+        // Loopback, "any", broadcast and private network addresses identify nothing.
         && !(parts[0] == "127" || s == "0.0.0.0" || s == "255.255.255.255")
+        && !s.parse::<std::net::Ipv4Addr>().is_ok_and(|a| a.is_private())
 }
+
+/// Mailbox names that stand for a role or an example rather than a person.
+const ROLE_MAILBOXES: &[&str] = &[
+    "git",
+    "test",
+    "user",
+    "admin",
+    "example",
+    "demo",
+    "sample",
+    "foo",
+    "bar",
+    "baz",
+    "info",
+    "support",
+    "hello",
+    "contact",
+    "mail",
+    "email",
+    "someone",
+    "anyone",
+    "postmaster",
+    "webmaster",
+    "hostmaster",
+    "abuse",
+    "noreply",
+    "no-reply",
+];
 
 /// Email addresses that are placeholders or tooling conventions rather than people.
 fn email_ok(s: &str) -> bool {
     let lower = s.to_lowercase();
     let (local, domain) = lower.split_once('@').unwrap_or((&lower, ""));
-    local != "git"
+    !ROLE_MAILBOXES.contains(&local)
         && !matches!(
             domain,
             "example.com" | "example.org" | "example.net" | "localhost"
@@ -249,11 +324,12 @@ impl Recognizer for Patterns {
             SECRET.find_iter(text).for_each(|m| add("SECRET", m));
             for re in KEYED_SECRETS.iter() {
                 for c in re.captures_iter(text) {
-                    let key_ok = c.name("key").is_none_or(|k| secret_key_ok(k.as_str()));
-                    if let Some(m) = c
-                        .name("v")
-                        .filter(|v| key_ok && secret_value_ok(v.as_str()))
-                    {
+                    let key = c.name("key").map_or("", |k| k.as_str());
+                    if let Some(m) = c.name("v").filter(|v| {
+                        secret_key_ok(key)
+                            && secret_value_ok(v.as_str())
+                            && !hash_or_colour(key, v.as_str())
+                    }) {
                         add("SECRET", m);
                     }
                 }
@@ -277,7 +353,9 @@ impl Recognizer for Patterns {
         }
         if self.on("US_SSN") {
             for c in SSN.captures_iter(text) {
-                if let Some(m) = c.get(0).filter(|_| ssn_ok(&c)) {
+                if let Some(m) = c.get(0).filter(|m| {
+                    ssn_ok(&c) && SSN_CONTEXT.is_match(around(text, m.start(), m.end(), 60))
+                }) {
                     add("US_SSN", m);
                 }
             }
@@ -292,13 +370,17 @@ impl Recognizer for Patterns {
         if self.on("PHONE_NUMBER") {
             for m in PHONE_INTL.find_iter(text) {
                 let n = m.as_str().chars().filter(char::is_ascii_digit).count();
-                if (8..=15).contains(&n) {
+                if (8..=15).contains(&n) && !made_up_phone(m.as_str()) {
                     add("PHONE_NUMBER", m);
                 }
             }
-            PHONE_US
-                .find_iter(text)
-                .for_each(|m| add("PHONE_NUMBER", m));
+            for m in PHONE_US.find_iter(text) {
+                if !made_up_phone(m.as_str())
+                    && PHONE_CONTEXT.is_match(around(text, m.start(), m.end(), 80))
+                {
+                    add("PHONE_NUMBER", m);
+                }
+            }
             for m in PHONE_NATIONAL.find_iter(text) {
                 let n = m.as_str().chars().filter(char::is_ascii_digit).count();
                 if (9..=11).contains(&n) {
@@ -392,21 +474,41 @@ impl EnvSecrets {
         let values: Vec<String> = vars
             .filter(|(name, value)| {
                 let up = name.to_ascii_uppercase();
+                // Where a secret lives, or who it belongs to, isn't the secret.
+                let about = [
+                    "_PATH", "_FILE", "_DIR", "_SOCK", "_SOCKET", "_HOME", "_URL", "_URI", "_NAME",
+                    "_USER", "_TYPE", "_MODE",
+                ]
+                .iter()
+                .any(|s| up.ends_with(s));
                 let named = up.split(['_', '-', '.']).any(|w| {
                     matches!(
                         w,
-                        "KEY" | "TOKEN" | "SECRET" | "PASSWORD" | "PASSWD" | "APIKEY"
+                        "KEY"
+                            | "TOKEN"
+                            | "SECRET"
+                            | "PASSWORD"
+                            | "PASSWD"
+                            | "APIKEY"
+                            | "AUTH"
+                            | "COOKIE"
+                            | "PAT"
                     )
                 }) || ["APIKEY", "TOKEN", "SECRET", "PASSWORD"]
                     .iter()
                     .any(|e| up.ends_with(e));
                 // Short or plain values (`1`, `true`, `none`) would mask ordinary words.
                 named
+                    && !about
                     && value.len() >= 12
                     && value.chars().any(|c| c.is_ascii_digit())
                     && !value.contains(char::is_whitespace)
             })
-            .map(|(_, v)| v)
+            .flat_map(|(_, v)| {
+                let mut forms = variants(&v);
+                forms.push(v);
+                forms
+            })
             .collect();
         Deny::new(&values).map(Self)
     }
@@ -421,6 +523,51 @@ impl Recognizer for EnvSecrets {
         }));
         Ok(())
     }
+}
+
+/// Other ways a secret gets written: base64, hex, URL and JSON escaping, backwards, one
+/// character at a time, and all one case. Short values are left alone, as their forms would
+/// match ordinary words.
+pub(super) fn variants(value: &str) -> Vec<String> {
+    use base64::Engine as _;
+    use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE_NO_PAD};
+
+    if value.chars().count() < 8 {
+        return Vec::new();
+    }
+    let bytes = value.as_bytes();
+    let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    let url: String = bytes
+        .iter()
+        .map(|&b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                char::from(b).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect();
+    let json = serde_json::to_string(value).unwrap_or_default();
+    let spaced: Vec<String> = value.chars().map(String::from).collect();
+    let mut forms = vec![
+        STANDARD.encode(bytes),
+        STANDARD_NO_PAD.encode(bytes),
+        URL_SAFE_NO_PAD.encode(bytes),
+        hex.to_uppercase(),
+        hex,
+        url,
+        json.get(1..json.len().saturating_sub(1))
+            .unwrap_or_default()
+            .to_string(),
+        value.chars().rev().collect(),
+        value.to_uppercase(),
+        value.to_lowercase(),
+        spaced.join(" "),
+    ];
+    // Longest first, so padded base64 is taken whole.
+    forms.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
+    forms.dedup();
+    forms.retain(|f| f != value && !f.is_empty());
+    forms
 }
 
 /// Texts shorter than this aren't worth a cache entry: scanning them costs less than hashing.
@@ -575,6 +722,55 @@ mod tests {
             ["March 12, 1985"]
         );
         assert!(found("released on 2024-05-01, built 12/03/2024", "BIRTH_DATE").is_empty());
+    }
+
+    #[test]
+    fn bare_numbers_are_only_found_when_the_text_says_what_they_are() {
+        for text in [
+            "SSN: 219-09-9999",
+            "user_ssn = 219-09-9999",
+            "219-09-9999 (tax id)",
+        ] {
+            assert_eq!(found(text, "US_SSN"), ["219-09-9999"], "{text}");
+        }
+        assert_eq!(found("field_ssn: 219-09-9999", "US_SSN"), ["219-09-9999"]);
+        assert!(found("assign 219-09-9999", "US_SSN").is_empty());
+        assert!(found("part 219-09-9999 in the testing table", "US_SSN").is_empty());
+        let far = format!("ssn{}219-09-9999", " ".repeat(70));
+        assert!(found(&far, "US_SSN").is_empty());
+
+        for text in [
+            "call 212-867-5309",
+            "phone_number: (212) 867-5309",
+            "tel. 212.867.5309",
+        ] {
+            assert_eq!(found(text, "PHONE_NUMBER").len(), 1, "{text}");
+        }
+        assert!(found("build 212-867-5309 shipped", "PHONE_NUMBER").is_empty());
+        assert!(found("hotel 212-867-5309", "PHONE_NUMBER").is_empty());
+        assert_eq!(
+            found("+1 212 867 5309", "PHONE_NUMBER"),
+            ["+1 212 867 5309"]
+        );
+        assert!(found("call 555-867-5309 or +1 555 867 5309", "PHONE_NUMBER").is_empty());
+    }
+
+    #[test]
+    fn role_mailboxes_private_hosts_and_short_hex_are_left_alone() {
+        let roles = "info@acme.io admin@acme.io Test@acme.io noreply@acme.io no-reply@acme.io";
+        assert!(found(roles, "EMAIL_ADDRESS").is_empty());
+        assert_eq!(found("jane@acme.io", "EMAIL_ADDRESS"), ["jane@acme.io"]);
+        assert!(found("10.1.2.3 172.31.0.9 192.168.1.1", "IP_ADDRESS").is_empty());
+        assert_eq!(found("172.32.0.1", "IP_ADDRESS"), ["172.32.0.1"]);
+        assert!(found("TOKEN=1a2b3c4d", "SECRET").is_empty());
+        assert!(
+            found(
+                "TOKEN_SHA=9f8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c",
+                "SECRET"
+            )
+            .is_empty()
+        );
+        assert!(!found("SECRET_KEY=9f8e7d6c5b4a39281706f5e4", "SECRET").is_empty());
     }
 
     #[test]

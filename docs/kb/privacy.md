@@ -45,7 +45,7 @@ Inside Owl, `/privacy report` counts what the guard has hidden so far in the ses
 the values), and `/privacy deny add <word or phrase>` adds to the words that are always hidden
 (they apply from the next session).
 
-`lumo --privacy` (or `LUMO_PRIVACY=1`) masks personal data on your computer before a request
+The guard is on unless you turn it off. It masks personal data on your computer before a request
 goes to any model, even a U2L-encrypted one. Each value becomes a placeholder such as
 `<EMAIL_ADDRESS_1>`, the same one every time it appears in a session. When the model's reply or a
 tool call comes back, the placeholders are swapped for the real values, so you see the real
@@ -56,6 +56,35 @@ It recognises emails, phone numbers (international, and national ones written wi
 credentials: private keys, JWTs, AWS, GitHub, GitLab, Slack, Stripe, Google, Hugging Face, npm and
 OpenAI-style keys, the password in a URL, Bearer tokens, and values set under keys named like
 secrets (`password = "…"`, `DB_PASSWORD=…`). Owl also masks a date written after "born", "date of birth" or "DOB" (`BIRTH_DATE`), street addresses such as `221 Baker Street` or `Hauptstraße 12` (`STREET_ADDRESS`), and the account name in a home folder path such as `/home/ada/…` (`OS_USER`; shared names like `runner` and `root` are left alone).
+
+### When the model needs to see a value
+
+A model rarely needs a hidden value: the tools it calls get the real one. When it has to read one,
+to check its format for instance, it asks with the `privacy__reveal` tool, naming one placeholder
+and a reason. It is not put to you first. The model sees the value in that one request, and the
+value is not saved in the session. The reason shows in the chat.
+
+Keys, passwords, secrets and your `deny` words are never shown. To narrow it further, set
+`reveal_allow_kinds` (only these may be asked for) or `reveal_deny_kinds` (never these) in
+`~/.lumo/privacy.json`. A project's file can only add to `reveal_deny_kinds`.
+
+Every request is logged to `~/.lumo/privacy-audit.jsonl`: time, kind, number, the masked reason
+and the outcome, never the value.
+
+To keep code readable, Owl leaves these alone:
+
+- A US SSN unless "SSN", "social security", "tax ID", "ITIN" or "TIN" is within 60 characters.
+- A phone number written like `212-867-5309` unless a word such as "phone", "call", "tel" or
+  "number" is within 80 characters. Numbers starting with `+` are always masked.
+- Numbers in the 555 area code.
+- Role and example mailboxes such as `info@`, `admin@`, `support@`, `noreply@` or `test@`, on any domain.
+- Private network addresses (`10.x`, `172.16-31.x`, `192.168.x`).
+- Addresses at `example.com`, `example.org`, `example.net` and `localhost`, which are reserved
+  for examples.
+- Hex of eight characters or fewer, or hex under a name ending `_sha`, `_commit` or `_color`.
+
+A table with "SSN" or "phone" only in its header is therefore not masked further down. Add values
+that must always be hidden to `deny`.
 
 **What it does not hide:** names of people, places and companies unless the optional name-finding model is on (it reads English only); a birth date with no word before it; addresses in other formats; user names and handles on their own; and a secret with no known shape and no name that says it is one. Use `deny` for terms you always want masked.
 The start screen and the status line under the input show **🛡️ Privacy mode on** while it's on,
@@ -68,7 +97,7 @@ and replies are always restored. The change is recorded in the session.
 
 The switch is remembered: `/privacy on` and `/privacy off` save `"enabled": true` or `false` in
 `~/.lumo/privacy.json`, and new sessions start that way. A project's `.lumo/privacy.json` can
-switch it on for that project, but not off. `--privacy` (or `LUMO_PRIVACY`) forces the guard on for
+switch it on for that project, but not off. `--privacy` (or `LUMO_PRIVACY=1`) forces the guard on for
 one run without saving anything. A resumed session starts from these, not from how it was left.
 If `~/.lumo/privacy.json` can't be read (bad JSON, an unknown entity name), the guard starts on
 with the default settings and a warning names the file and the problem; with `--privacy` the run

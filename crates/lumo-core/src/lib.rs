@@ -32,6 +32,7 @@ mod prompt;
 mod protocol;
 pub mod recall;
 mod repeats;
+mod reveal;
 pub mod session;
 pub mod shell;
 pub mod subagent;
