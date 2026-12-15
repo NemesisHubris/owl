@@ -294,7 +294,15 @@ fn check(s: &Setting, v: &Value) -> Result<(), String> {
             .filter(|a| a.iter().all(Value::is_string))
             .map(|_| ())
             .map_or_else(bad, Ok),
-        Kind::Json(_) | Kind::Managed(_) => Ok(()),
+        Kind::Json(_) => {
+            let extra = lumo_core::vet::unknown_fields(s.name, v);
+            if extra.is_empty() {
+                Ok(())
+            } else {
+                Err(format!("`{}` has fields Owl doesn't read: {}", s.name, extra.join(", ")))
+            }
+        }
+        Kind::Managed(_) => Ok(()),
     }
 }
 
@@ -357,7 +365,21 @@ fn parse(s: &Setting, words: &[String]) -> Result<Value, String> {
             Ok(Value::from(names))
         }
         Kind::Json(_) => match serde_json::from_str::<Value>(text) {
-            Ok(v) if v.is_object() || v.is_boolean() => Ok(v),
+            Ok(v) if v.is_object() || v.is_boolean() => {
+                let extra = lumo_core::vet::unknown_fields(s.name, &v);
+                if extra.is_empty() {
+                    Ok(v)
+                } else {
+                    Err(format!(
+                        "`{}` has no field {}. It can hold: {}.",
+                        s.name,
+                        extra.join(", "),
+                        lumo_core::vet::object_fields(s.name)
+                            .unwrap_or_default()
+                            .join(", ")
+                    ))
+                }
+            }
             _ => match word.as_str() {
                 "on" | "yes" => Ok(true.into()),
                 "off" | "no" => Ok(false.into()),
@@ -429,6 +451,16 @@ pub fn set(home: &Path, name: &str, words: &[String], out: &mut impl std::io::Wr
     })
     .map_err(anyhow::Error::msg)?;
     writeln!(out, "{} = {}", s.name, shown(&value))?;
+    if matches!(s.name, "subagent_model" | "auto_model")
+        && let Some(model) = value.as_str()
+        && !known_model(home, model)
+    {
+        writeln!(
+            out,
+            "Warning: `{model}` isn't a model Owl knows. It is saved anyway, since a custom \
+             provider may have it; add it to `custom_models` to stop this warning."
+        )?;
+    }
     writeln!(
         out,
         "Saved in {}. New sessions use it; one already open keeps what it had.",
@@ -452,6 +484,24 @@ pub fn unset(home: &Path, name: &str, out: &mut impl std::io::Write) -> Result<(
         writeln!(out, "{} was not set. It is: {}.", s.name, s.default)?;
     }
     Ok(())
+}
+
+/// Model families the built-in providers serve. A name outside these, the main `model` and
+/// `custom_models` gets a warning, never an error.
+const MODEL_FAMILIES: &[&str] = &[
+    "claude", "gpt", "o1", "o3", "o4", "gemini", "lumo", "mistral", "codestral", "llama",
+    "qwen", "deepseek", "grok", "kimi", "glm", "mock",
+];
+
+fn known_model(home: &Path, name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    let base = lower.rsplit('/').next().unwrap_or(&lower);
+    let file = read(home).unwrap_or_default();
+    file.get("model").and_then(Value::as_str) == Some(name)
+        || lumo_tools::config::names(home, "custom_models")
+            .iter()
+            .any(|m| m == name)
+        || MODEL_FAMILIES.iter().any(|f| base.starts_with(f))
 }
 
 fn distance(a: &str, b: &str) -> usize {

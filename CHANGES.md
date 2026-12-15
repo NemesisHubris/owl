@@ -351,3 +351,8 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
   files in subdirectories for work there, and fix only the root cause of the stated problem.
 - `crates/lumo-cli/src/headless.rs`: in `--print` mode, a first reply that asks for clarification (ends with a question, or says
   "clarify" or "unclear") with no tool run prints a clarification note to stderr and exits with code 2.
+
+## 2026-12-15: config and vet checks
+
+- `crates/lumo-core/src/vet.rs`: `owl vet` now flags settings of the wrong type (true/false, number, text, object), unknown fields inside object settings (sandbox, shell, trust, git, memory, keybindings), and HTTP MCP servers that cannot be reached.
+- `crates/lumo-cli/src/settings_cmd.rs`: `owl config set` rejects unknown fields in object settings and warns when `subagent_model` or `auto_model` names a model Owl does not know.

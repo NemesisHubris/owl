@@ -52,6 +52,85 @@ pub const USER_KEYS: &[&str] = &[
 ];
 const PROJECT_KEYS: &[&str] = &["plugins", "memory", "search"];
 
+/// The fields an object-typed setting may hold. `None`: not an object setting.
+pub fn object_fields(key: &str) -> Option<&'static [&'static str]> {
+    Some(match key {
+        "sandbox" => &["enabled", "network", "also", "writable"],
+        "shell" => &["pass_env", "keep_secrets"],
+        "trust" => &["all_folders"],
+        "git" => &["co_author"],
+        "memory" => &["builtin"],
+        "keybindings" => &[
+            "mode",
+            "editor",
+            "transcript",
+            "review",
+            "background",
+            "pane",
+            "clear",
+            "newline",
+            "queue",
+        ],
+        _ => return None,
+    })
+}
+
+/// Fields in an object setting that Owl doesn't read. Empty when the value isn't an object.
+pub fn unknown_fields(key: &str, v: &Value) -> Vec<String> {
+    match (object_fields(key), v.as_object()) {
+        (Some(known), Some(o)) => o
+            .keys()
+            .filter(|k| !known.contains(&k.as_str()))
+            .cloned()
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Settings that must be `true` or `false`.
+const BOOL_KEYS: &[&str] = &[
+    "terse",
+    "web_search",
+    "past_sessions",
+    "update_check",
+    "onboarded",
+];
+/// Settings that must be a whole number.
+const NUMBER_KEYS: &[&str] = &["context_window"];
+/// Settings that must be text.
+const TEXT_KEYS: &[&str] = &[
+    "model",
+    "provider",
+    "subagent_model",
+    "auto_model",
+    "compact_at",
+    "details",
+    "effort",
+    "mode",
+    "statusLine",
+    "editorMode",
+];
+
+/// What is wrong with the type of `key`'s value, if anything.
+fn type_problem(key: &str, v: &Value) -> Option<&'static str> {
+    if BOOL_KEYS.contains(&key) && !v.is_boolean() {
+        return Some("true or false");
+    }
+    if NUMBER_KEYS.contains(&key) && !v.is_u64() {
+        return Some("a whole number such as 200000");
+    }
+    if TEXT_KEYS.contains(&key) && !v.is_string() {
+        return Some("text in quotes");
+    }
+    if key == "sandbox" && !(v.is_boolean() || v.is_object()) {
+        return Some("true, false, or an object");
+    }
+    if object_fields(key).is_some() && key != "sandbox" && !v.is_object() {
+        return Some("an object { }");
+    }
+    None
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Level {
     /// Broken: something doesn't work.
@@ -360,6 +439,36 @@ fn config(r: &mut Report, home: &Path, root: &Path) {
             };
             push(r, Level::Warning, Area::Config, message, fix, &path);
         }
+        for (key, v) in object.iter().filter(|_| user) {
+            if let Some(want) = type_problem(key, v) {
+                push(
+                    r,
+                    Level::Problem,
+                    Area::Config,
+                    format!("`{key}` is {v} in {}, which isn't {want}", path.display()),
+                    &format!("set `{key}` to {want}"),
+                    &path,
+                );
+            }
+            let extra = unknown_fields(key, v);
+            if !extra.is_empty() {
+                push(
+                    r,
+                    Level::Warning,
+                    Area::Config,
+                    format!(
+                        "`{key}` in {} has {}, which Owl doesn't read",
+                        path.display(),
+                        extra.join(", ")
+                    ),
+                    &format!(
+                        "use only: {}",
+                        object_fields(key).unwrap_or_default().join(", ")
+                    ),
+                    &path,
+                );
+            }
+        }
         for (key, allowed) in [
             ("mouse_selection", &["smart", "classic"][..]),
             ("theme", &["auto", "light", "dark"][..]),
@@ -614,9 +723,46 @@ fn mcp(r: &mut Report, cx: &Context) {
                 &s.source,
             );
         }
+        if let crate::mcp::Transport::Http { url, .. } = &s.transport
+            && !reachable(url)
+        {
+            push(
+                r,
+                Level::Warning,
+                Area::Mcp,
+                format!("MCP server `{}` at {url} can't be reached", s.name),
+                "check the address and your network, or turn the server off in /mcp",
+                &s.source,
+            );
+        }
     }
     r.checked
         .push((Area::Mcp, format!("{} set up", cx.mcp.len())));
+}
+
+/// Can a TCP connection to the host of `url` be opened within a few seconds?
+fn reachable(url: &str) -> bool {
+    use std::net::{TcpStream, ToSocketAddrs};
+    let (https, rest) = match url.split_once("://") {
+        Some((scheme, rest)) => (scheme.eq_ignore_ascii_case("https"), rest),
+        None => (false, url),
+    };
+    let host = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+    let host = host.rsplit_once('@').map_or(host, |(_, h)| h);
+    let has_port = host
+        .rsplit_once(':')
+        .is_some_and(|(_, p)| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
+    let addr = if has_port {
+        host.to_string()
+    } else {
+        format!("{host}:{}", if https { 443 } else { 80 })
+    };
+    let Ok(addrs) = addr.to_socket_addrs() else {
+        return false;
+    };
+    addrs
+        .into_iter()
+        .any(|a| TcpStream::connect_timeout(&a, Duration::from_secs(3)).is_ok())
 }
 
 fn trust(r: &mut Report, cx: &Context) {
