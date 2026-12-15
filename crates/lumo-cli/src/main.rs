@@ -1109,6 +1109,7 @@ fn provider(cli: &Cli, account: Option<&lumo_auth::Account>) -> Result<Chosen> {
         .clone()
         .or_else(|| cfg.api_key())
         .or_else(|| (!cfg.lumo).then(|| onboarding::saved_key(&name)).flatten());
+    let mut uses_session_token = false;
     let via_account = key.is_none() && cfg.lumo && account.is_some();
     let now = (lumo_auth::time::now_ms() / 1000) as i64;
     if key.is_none()
@@ -1125,6 +1126,7 @@ fn provider(cli: &Cli, account: Option<&lumo_auth::Account>) -> Result<Chosen> {
         && cfg.lumo
         && let Some(a) = account
     {
+        uses_session_token = true;
         key = Some(a.tokens.access_token.clone());
         cfg.headers.insert("x-pm-uid".into(), a.tokens.uid.clone());
         cfg.headers
@@ -1155,7 +1157,12 @@ fn provider(cli: &Cli, account: Option<&lumo_auth::Account>) -> Result<Chosen> {
     if let Some(w) = cfg.context_window.filter(|_| cli.context_window.is_none()) {
         lumo_core::compaction::set_window(w);
     }
-    let mut built = cfg.build(&name, key, !cli.no_u2l);
+    let mut built = cfg
+        .build(&name, key, !cli.no_u2l)
+        .with_chat_completions_url(chat_completions_url(
+            &cfg.base_url,
+            cfg.lumo && !uses_session_token && cli.base_url.is_none(),
+        ));
     if !cfg.lumo {
         built = built.with_effort_style(cfg.effort_style());
         if let Some(level) = &cli.effort {
