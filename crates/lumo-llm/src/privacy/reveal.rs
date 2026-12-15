@@ -207,6 +207,7 @@ mod tests {
                 content: String::new(),
                 tool_calls: vec![],
                 reasoning: None,
+                images: vec![],
             },
             ChatMessage::Tool {
                 tool_call_id: "c1".into(),
@@ -268,6 +269,7 @@ mod tests {
                 content: format!("it said {real}"),
                 tool_calls: vec![],
                 reasoning: None,
+                images: vec![],
             },
         ];
         assert!(g.fill(&mut echoed).is_empty());

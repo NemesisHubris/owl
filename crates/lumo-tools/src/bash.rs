@@ -200,10 +200,18 @@ pub fn read_output(outputs: &OutputStore, args: &Value, again: &str) -> Result<T
             continue;
         }
         if out.len() + line.len() > MODEL_OUTPUT_LIMIT {
-            // A line too long for any call: show its start, or reading never gets past it.
+            // A line too long for any call: show part of it and move on, or reading never gets
+            // past it (each call would stop at the same line with nothing to show).
             if shown == 0 {
-                let start = &line[..line.floor_char_boundary(MODEL_OUTPUT_LIMIT)];
-                out.push_str(&format!("{}: {start}… [line cut]\n", n + 1));
+                let at = grep.as_deref().map_or(0, |g| match_at(line, g));
+                let (part, start, end) = window(line, at, MODEL_OUTPUT_LIMIT);
+                out.push_str(&format!(
+                    "{}: {}{part}{} [line cut: bytes {start}–{end} of {}]\n",
+                    n + 1,
+                    if start > 0 { "…" } else { "" },
+                    if end < line.len() { "…" } else { "" },
+                    line.len()
+                ));
                 last = n + 1;
                 shown = 1;
             }

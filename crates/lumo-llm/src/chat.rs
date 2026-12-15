@@ -121,6 +121,11 @@ impl ChatCompletions {
         self.lumo.is_none() && (self.id == "deepseek" || self.url.contains("api.deepseek.com"))
     }
 
+    pub fn with_chat_completions_url(mut self, url: impl Into<String>) -> Self {
+        self.url = url.into();
+        self
+    }
+
     pub fn with_lumo(mut self, ext: LumoExtensions) -> Self {
         self.lumo = Some(ext);
         self
@@ -227,9 +232,15 @@ impl ChatCompletions {
                     content,
                     tool_calls,
                     reasoning,
+                    images,
                     ..
                 } => {
-                    let mut msg = json!({ "role": "assistant", "content": content });
+                    // Images the assistant made go back only to Lumo, which made them.
+                    let mut msg = if lumo && !images.is_empty() {
+                        multimodal("assistant", content, images, enc, lumo)?
+                    } else {
+                        json!({ "role": "assistant", "content": content })
+                    };
                     // DeepSeek's thinking mode wants the thinking behind these tool calls back.
                     if let Some(r) = reasoning.as_ref().filter(|_| {
                         at > this_turn && !tool_calls.is_empty() && self.replays_reasoning()
@@ -1319,6 +1330,7 @@ mod tests {
                 ChatMessage::Assistant {
                     content: "A cat. Here's a dog.".into(),
                     tool_calls: vec![],
+                    reasoning: None,
                     images: vec![img("made-2")],
                 },
             ],
@@ -1432,6 +1444,7 @@ mod tests {
                 content: String::new(),
                 tool_calls: vec![call()],
                 reasoning: Some("old thought".into()),
+                images: vec![],
             },
             ChatMessage::Tool {
                 tool_call_id: "c1".into(),
@@ -1442,6 +1455,7 @@ mod tests {
                 content: String::new(),
                 tool_calls: vec![call()],
                 reasoning: Some("new thought".into()),
+                images: vec![],
             },
         ];
         let req = ChatRequest {

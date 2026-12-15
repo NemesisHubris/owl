@@ -895,6 +895,7 @@ mod tests {
             content: content.into(),
             tool_calls: vec![],
             reasoning: None,
+            images: vec![],
         };
         let sent = |answered: bool| {
             let mut req = ask("hello there");

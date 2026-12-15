@@ -2635,11 +2635,12 @@ impl Agent {
             self.record("assistant", body);
             // The thinking behind tool calls is kept for the rest of the turn, in memory only.
             let kept = (!calls.is_empty() && !reasoning.is_empty()).then(|| reasoning.clone());
+            notes::append(&mut text, &image_notes);
             self.messages.push(ChatMessage::Assistant {
                 content: text,
                 tool_calls: calls.clone(),
                 reasoning: kept,
-                images: vec![],
+                images: load_images(&made).0,
             });
             if let Some(tokens) = context {
                 self.reported = Some((tokens, self.messages.len()));
@@ -4360,6 +4361,7 @@ mod tests {
             content: "a cat".into(),
             tool_calls: vec![],
             reasoning: None,
+            images: (0..n).map(|_| image()).collect(),
         };
         // Stopped or failed before any answer: the model never saw it.
         let mut stopped = vec![user("what is this?")];
@@ -4778,6 +4780,7 @@ mod tests {
                 content: String::new(),
                 tool_calls: vec![call("a"), call("b")],
                 reasoning: None,
+                images: vec![],
             },
             ChatMessage::Tool {
                 tool_call_id: "a".into(),
@@ -5294,6 +5297,7 @@ mod tests {
                 arguments: "{}".into(),
             }],
             reasoning: None,
+            images: vec![],
         };
         let messages = vec![
             ChatMessage::User {

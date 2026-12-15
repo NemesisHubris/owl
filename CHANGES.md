@@ -394,3 +394,11 @@ After resolving merge conflicts taking Owl's side, several compilation errors re
 - `crates/lumo-core/src/agent.rs`: added `StreamEvent::Image` handler calling `keep_image`; fixed `content: text` naming; added `images: vec![]` to two struct initializers.
 - `crates/lumo-core/src/compaction.rs`: bound `images` in the token-count match arm.
 - `crates/lumo-core/src/session.rs`: added `images: vec![]` to Assistant struct initializer.
+
+## 2026-12-15: more post-merge fixes
+
+- `crates/lumo-llm/src/lib.rs`: added `server_image_tools()` default to Provider trait (returns false); added `images: Vec<Image>` to ChatMessage::Assistant with serde skip-if-empty.
+- `crates/lumo-llm/src/chat.rs`: added `with_chat_completions_url()` builder method (upstream MR !162); fixed Assistant handling in non-lumo_roles branch to call `multimodal()` for Lumo when images present; fixed missing fields in test code.
+- `crates/lumo-llm/src/privacy/reveal.rs` and `crates/lumo-llm/src/privacy/mod.rs`: added `images: vec![]` to Assistant struct initializers in test code.
+- `crates/lumo-core/src/agent.rs`: Assistant message push now stores made images via `load_images(&made).0` and appends image notes to content text; fixed answer() test closure to populate images from count parameter.
+- `crates/lumo-tools/src/bash.rs`: updated line-cut format to upstream's `[line cut: bytes {start}–{end} of {}]` using `match_at()` and `window()` helpers (MR !162 improvement).
