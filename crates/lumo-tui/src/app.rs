@@ -4725,7 +4725,7 @@ impl App {
                     self.note("no sessions yet");
                 } else {
                     self.commit(Kind::Other, lines);
-                    self.note("resume one with `lumo -r <id>`");
+                    self.note("resume one with `owl -r <id>`");
                 }
             }
             "/clear" => {
@@ -5109,7 +5109,7 @@ impl App {
             }
             lines.push(Line::from(vec![
                 Span::raw("  Run "),
-                Span::styled("lumo hunt", theme::accent()),
+                Span::styled("owl hunt", theme::accent()),
                 Span::raw(" in a shell to set it up on a page, or "),
                 Span::styled("/hunt <what to watch>", theme::accent()),
                 Span::raw(" to have me do it."),
@@ -7279,7 +7279,7 @@ impl App {
             let id = i.id[..8].to_string();
             self.commit(
                 Kind::Other,
-                vec![Line::styled(format!("Session {id} saved and signed. Resume: lumo -r {id} · Verify: lumo verify {id}"), theme::muted())],
+                vec![Line::styled(format!("Session {id} saved and signed. Resume: owl -r {id} · Verify: owl verify {id}"), theme::muted())],
             );
         }
         std::mem::take(&mut self.commits)

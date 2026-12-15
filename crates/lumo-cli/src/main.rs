@@ -672,6 +672,8 @@ enum HuntAction {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Print the version and exit.
+    Version,
     /// Sign in to your Proton account in the browser. Sessions are then saved to your Lumo
     /// account as zero-access encrypted conversations, and Lumo needs no API key.
     Login {
@@ -1227,6 +1229,10 @@ fn main() -> std::process::ExitCode {
 fn lumo_main() -> Result<()> {
     let matches = Cli::command().get_matches();
     let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
+    if matches!(cli.command, Some(Command::Version)) {
+        println!("owl {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
     cli.mode_unset = matches.value_source("mode") == Some(ValueSource::DefaultValue);
     // Owl: the shortcuts other agents use for the permission mode, the strongest last.
     if let Some(m) = cli.permission_mode {
@@ -1736,6 +1742,7 @@ fn lumo_main() -> Result<()> {
             });
         }
         Some(Command::Acp) => unreachable!("handled above"),
+        Some(Command::Version) => unreachable!("handled above"),
         None => {}
     }
 
