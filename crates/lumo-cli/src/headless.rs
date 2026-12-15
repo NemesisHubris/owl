@@ -21,6 +21,8 @@ pub async fn run(mut h: AgentHandle, prompt: String, output: Output) -> Result<b
     let mut sent = false;
     let mut ok = true;
     let mut last_text = String::new();
+    let mut first_text: Option<String> = None;
+    let mut used_tools = false;
     let mut session = None;
     let mut stdout = std::io::stdout();
 
@@ -54,12 +56,16 @@ pub async fn run(mut h: AgentHandle, prompt: String, output: Output) -> Result<b
                 stdout.flush()?;
             }
             Event::AssistantEnd { text } if !text.is_empty() => {
+                if first_text.is_none() {
+                    first_text = Some(text.clone());
+                }
                 last_text = text.clone();
                 if output == Output::Text && !text.ends_with('\n') {
                     writeln!(stdout)?;
                 }
             }
             Event::ToolPending { call, warning, .. } => {
+                used_tools = true;
                 let reason = match warning {
                     Some(why) => format!("this command {why}, so it needs confirming, and nobody is here to confirm it"),
                     None => "running non-interactively; rerun with --mode auto-edit or --mode yolo to allow this".into(),
@@ -69,9 +75,14 @@ pub async fn run(mut h: AgentHandle, prompt: String, output: Output) -> Result<b
                     reason: Some(reason),
                 })?;
             }
+            Event::ToolStarted { .. } => used_tools = true,
+            Event::ToolFinished { .. } | Event::ToolDenied { .. } if output != Output::Text => {
+                used_tools = true;
+            }
             Event::ToolFinished {
                 call, output: out, ..
             } if output == Output::Text => {
+                used_tools = true;
                 let mark = if out.is_error { "✗" } else { "✓" };
                 eprintln!(
                     "{mark} {} {} · {}",
@@ -119,7 +130,27 @@ pub async fn run(mut h: AgentHandle, prompt: String, output: Output) -> Result<b
             }))?
         );
     }
+    // A first answer that only asks for clarification, with no tool run, means the task was too
+    // ambiguous to act on: say so and exit 2 so a script can tell it apart from success (0) or
+    // failure (1).
+    if ok && !used_tools {
+        if let Some(text) = first_text.as_deref().filter(|t| asks_for_clarification(t)) {
+            if output == Output::StreamJson {
+                eprintln!("clarification needed: {}", sanitize(text.trim()));
+            } else {
+                eprintln!("clarification needed; rerun with a more specific prompt");
+            }
+            stdout.flush()?;
+            std::process::exit(2);
+        }
+    }
     Ok(ok)
+}
+
+/// Whether a reply reads as a request for clarification rather than an answer.
+fn asks_for_clarification(text: &str) -> bool {
+    let lower = text.to_lowercase();
+    text.trim_end().ends_with('?') || lower.contains("clarify") || lower.contains("unclear")
 }
 
 #[cfg(test)]
