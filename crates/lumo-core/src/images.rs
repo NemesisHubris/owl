@@ -211,11 +211,14 @@ mod tests {
             save("../../etc/x", png),
             Path::new("lumo-images/------etc-x.png")
         );
-        assert!(
-            save("..", other)
-                .to_string_lossy()
-                .starts_with("lumo-images/image-")
-        );
+        assert!({
+            let p = save("..", other);
+            p.starts_with("lumo-images")
+                && p.file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .starts_with("image-")
+        });
         assert_eq!(
             save("j", b"\xFF\xD8\xFFjpeg"),
             Path::new("lumo-images/j.jpg")

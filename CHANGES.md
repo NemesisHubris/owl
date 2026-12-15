@@ -414,3 +414,8 @@ After resolving merge conflicts taking Owl's side, several compilation errors re
 - `crates/lumo-llm/src/privacy/recognize.rs`: national phone numbers (`020 7946 0958`) need a phone word nearby or to stand alone, so dates, versions and firmware ids stay unmasked; the phone words now include `tél`, `telefon`, `portable`, `numéro` and others. New seven-digit `NXX-XXXX` pattern, masked when it stands alone or has a phone word nearby, never as the end of a longer number or in the 555-01XX fiction range. `no_reply` added to the role mailboxes left alone.
 - `crates/lumo-cli/src/settings_cmd.rs`: new test that every setting `owl config` lists is a key `owl vet` knows.
 - Not reproduced, so unchanged: `owl version` already works (added in an earlier commit). `owl vet` does not flag `details`, `mode` or `onboarded` in `~/.lumo/config.json`; it flags them only in a project's `.lumo/config.json`, where they really are ignored.
+
+## 2026-12-15: fix Windows path separator in image tests
+
+- `crates/lumo-core/src/agent.rs`: test assertion for the saved-image message now uses `std::path::MAIN_SEPARATOR` instead of a hardcoded `/`, so it passes on Windows.
+- `crates/lumo-core/src/images.rs`: `starts_with("lumo-images/image-")` on the returned path string replaced with `Path::starts_with("lumo-images")` plus a filename prefix check, avoiding the platform-specific separator.

@@ -4185,7 +4185,13 @@ mod tests {
             assert!(content.contains("never say an image was made"), "{content}");
             let saved = root.path().join("lumo-images/cat.png");
             if in_project {
-                assert_eq!(told, "Lumo made image `cat`, saved to lumo-images/cat.png");
+                assert_eq!(
+                    told,
+                    format!(
+                        "Lumo made image `cat`, saved to lumo-images{}cat.png",
+                        std::path::MAIN_SEPARATOR
+                    )
+                );
                 assert_eq!(std::fs::read(&saved).unwrap(), b"\x89PNG\r\n\x1a\ncat");
                 std::fs::remove_dir_all(saved.parent().unwrap()).unwrap();
             } else {
