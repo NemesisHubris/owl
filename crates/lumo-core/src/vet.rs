@@ -363,7 +363,6 @@ fn vet_with(
             });
         }
     }
-    r.findings.sort_by_key(|f| (f.area, f.level));
     r
 }
 
@@ -686,16 +685,16 @@ fn memory(r: &mut Report, root: &Path, home: &Path, cx: &Context) {
             continue;
         };
         total += text.len();
-        if text.chars().count() > context::MAX_MEMORY_BYTES {
+        let chars = text.chars().count();
+        if chars > context::MAX_MEMORY_CHARS {
             push(
                 r,
                 Level::Warning,
                 Area::Memory,
                 format!(
-                    "{} is {} KB; only the first {} KB is read",
+                    "{} is {chars} characters; only the first {} are read",
                     path.display(),
-                    text.len() / 1024,
-                    context::MAX_MEMORY_BYTES / 1024
+                    context::MAX_MEMORY_CHARS
                 ),
                 "merge duplicate notes and drop ones that are out of date",
                 &path,

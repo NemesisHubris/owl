@@ -636,6 +636,17 @@ mod tests {
     }
 
     #[test]
+    fn every_setting_owl_config_lists_is_a_key_vet_knows() {
+        for s in SETTINGS {
+            assert!(
+                lumo_core::vet::USER_KEYS.contains(&s.name),
+                "`{}` is listed by `owl config` but `owl vet` would flag it",
+                s.name
+            );
+        }
+    }
+
+    #[test]
     fn get_prints_the_value_or_the_default_and_rejects_unknown_names() {
         let home = tempfile::tempdir().unwrap();
         run(|o| set(home.path(), "effort", &words(&["high"]), o));

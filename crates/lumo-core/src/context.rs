@@ -11,7 +11,7 @@ use lumo_tools::memory::PROJECT_MEMORY;
 use lumo_tools::{CommandTool, Effect, LoadSkill, Registry, Remember, SkillInfo};
 use serde::Deserialize;
 
-pub(crate) const MAX_MEMORY_BYTES: usize = 16 * 1024;
+pub(crate) const MAX_MEMORY_CHARS: usize = 16 * 1024;
 const DEFAULT_EXTENSION_TIMEOUT_MS: u64 = 120_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -313,7 +313,7 @@ pub fn discover(root: &Path) -> Context {
         if let Some(text) = text
             && !text.trim().is_empty()
         {
-            let text = text.chars().take(MAX_MEMORY_BYTES).collect();
+            let text = text.chars().take(MAX_MEMORY_CHARS).collect();
             cx.memory.push(Memory { scope, path, text });
         }
     }
