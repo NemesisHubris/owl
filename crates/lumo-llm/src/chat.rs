@@ -581,11 +581,39 @@ fn stream_failure(v: &Value) -> Option<LlmError> {
         ));
     }
     let message = message.unwrap_or_else(|| "unknown error".into());
-    let code = err
-        .and_then(|e| e.get("code"))
+    let code_value = err.and_then(|e| e.get("code"));
+    let code = code_value
         .map(|c| format!(" ({c})"))
         .unwrap_or_default();
-    Some(LlmError::Stream(format!("{message}{code}")))
+    let text = format!("{message}{code}");
+    // Asking again only helps for a failure that passes: an overload, a rate limit, a timeout, or
+    // the service's own "An error occurred during generation." Anything else (a model that does
+    // not exist, a request that is too long, a shape this code has not met) would fail the same
+    // way every time, so it is final: shown at once, not retried for minutes.
+    let said = format!(
+        "{} {} {}",
+        kind.unwrap_or_default(),
+        code_value.map(|c| c.to_string()).unwrap_or_default(),
+        message
+    )
+    .to_ascii_lowercase();
+    let passing = [
+        "overloaded",
+        "rate_limit",
+        "rate limit",
+        "timeout",
+        "timed out",
+        "unavailable",
+        "temporarily",
+        "error occurred during generation",
+    ]
+    .iter()
+    .any(|w| said.contains(w));
+    Some(if passing {
+        LlmError::Stream(text)
+    } else {
+        LlmError::Server(text)
+    })
 }
 
 fn stalled() -> LlmError {
@@ -1429,7 +1457,32 @@ mod tests {
         let mut st = StreamState::default();
         let e = st
             .handle(r#"{"error":{"message":"context too long","code":"context_length_exceeded"}}"#);
-        assert!(matches!(e, Err(LlmError::Stream(m)) if m.contains("context too long")));
+        // An error nobody expects to pass is final, so it shows at once and is not retried.
+        assert!(matches!(&e, Err(LlmError::Server(m)) if m.contains("context too long")), "{e:?}");
+        assert!(!e.unwrap_err().is_transient());
+    }
+
+    #[test]
+    fn a_missing_model_or_an_unknown_error_shape_is_final_a_passing_one_is_retried() {
+        for chunk in [
+            r#"{"error":{"message":"The model `x` does not exist","type":"invalid_request_error","code":"model_not_found"}}"#,
+            r#"{"error":{"code":"model_not_found"}}"#,
+            r#"{"error":{"message":"something odd"}}"#,
+            r#"{"type":"error"}"#,
+        ] {
+            let e = StreamState::default().handle(chunk).unwrap_err();
+            assert!(matches!(e, LlmError::Server(_)), "{chunk}: {e}");
+            assert!(!e.is_transient(), "{chunk}");
+        }
+        for chunk in [
+            r#"{"error":{"type":"overloaded_error","message":"Overloaded"}}"#,
+            r#"{"error":{"message":"An error occurred during generation."}}"#,
+            r#"{"error":{"message":"slow","code":"rate_limit_exceeded"}}"#,
+        ] {
+            let e = StreamState::default().handle(chunk).unwrap_err();
+            assert!(matches!(e, LlmError::Stream(_)), "{chunk}: {e}");
+            assert!(e.is_transient(), "{chunk}");
+        }
     }
 
     #[test]

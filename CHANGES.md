@@ -419,3 +419,11 @@ After resolving merge conflicts taking Owl's side, several compilation errors re
 
 - `crates/lumo-core/src/agent.rs`: test assertion for the saved-image message now uses `std::path::MAIN_SEPARATOR` instead of a hardcoded `/`, so it passes on Windows.
 - `crates/lumo-core/src/images.rs`: `starts_with("lumo-images/image-")` on the returned path string replaced with `Path::starts_with("lumo-images")` plus a filename prefix check, avoiding the platform-specific separator.
+
+## 2026-12-15: five more bug fixes
+
+- `crates/lumo-cli/src/main.rs`: `owl insights --apply` with `--worktree` left the checkout behind, because `process::exit` skips what `main` does afterwards. It now calls `finish_worktree()` (then the scratch cleanup) before exiting, as the normal session exit does.
+- `crates/lumo-llm/src/lib.rs`, `chat.rs`, `crates/lumo-core/src/hunt/mod.rs`: a `model_not_found` error was retried about ten times at ten seconds each. It is now final and shows at once. This covers the stream (an error chunk) and an HTTP reply whose body says `model_not_found` (`LlmError::is_transient`). The final error's text is now "the service reported an error: ..." (it said "server error"); the hunt counts it as a stop caused by the model, like the other service errors.
+- `crates/lumo-llm/src/chat.rs`: `stream_failure` made an error chunk with no recognised type a retried `Failure`. Now every error chunk is final unless it says it passes (overloaded, rate limit, timeout, unavailable, "temporarily", or the service's "An error occurred during generation."), which are still retried. Before this, a chunk like `{"error":{"message":"context too long"}}` was retried for minutes.
+- `crates/lumo-cli/src/main.rs`: removed `uses_session_token`, a variable set but never read (it produced a build warning). It controlled nothing; `via_account` already records account use.
+- `crates/lumo-llm/src/privacy/recognize.rs`: the phone words now include `at`, `available` and `is` (`reach` was already there), so "I'm available at 867-5309" is masked. Downside: these are very common words, so a phone-shaped number within 80 characters of any "at" or "is" now counts as a phone number. That errs toward masking more.

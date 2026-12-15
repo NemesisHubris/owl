@@ -48,7 +48,7 @@ static SSN_CONTEXT: LazyLock<Regex> =
     re!(r"(?i)(?:^|[^a-z])(?:ssns?|social[ _.\-]?security|tax[ _.\-]?id|itin|tin)(?:[^a-z]|$)");
 static PHONE_CONTEXT: LazyLock<Regex> = re!(concat!(
     r"(?i)(?:^|[^a-z])(?:(?:cell|tele)?phones?(?:number)?|tel|mobile|cell|fax|call(?:ed|s)?",
-    r"|contact|reach|sms|whatsapp|signal|numbers?|dial",
+    r"|contact|reach|sms|whatsapp|signal|numbers?|dial|available|at|is",
     r"|t[eé]l[eé]?(?:phone|fono|efon)?|portable|handy|num[eé]ro|n[uú]mero)(?:[^a-z]|$)",
     r"|(?:^|[^a-z])ph ?:",
 ));
@@ -903,6 +903,9 @@ mod tests {
         assert_eq!(found("555-1234", "PHONE_NUMBER"), ["555-1234"]);
         assert_eq!(found("\"555-1234\"", "PHONE_NUMBER"), ["555-1234"]);
         assert_eq!(found("call 867-5309 after five", "PHONE_NUMBER"), ["867-5309"]);
+        // "at", "available" and "is" lead into a number as often as "call" does.
+        assert_eq!(found("I'm available at 867-5309", "PHONE_NUMBER"), ["867-5309"]);
+        assert_eq!(found("my number is 867-5309", "PHONE_NUMBER"), ["867-5309"]);
         assert!(found("call 555-0142", "PHONE_NUMBER").is_empty());
         assert!(found("build 867-5309 shipped", "PHONE_NUMBER").is_empty());
         assert!(found("call 555-867-5309", "PHONE_NUMBER").is_empty());

@@ -1109,7 +1109,6 @@ fn provider(cli: &Cli, account: Option<&lumo_auth::Account>) -> Result<Chosen> {
         .clone()
         .or_else(|| cfg.api_key())
         .or_else(|| (!cfg.lumo).then(|| onboarding::saved_key(&name)).flatten());
-    let mut uses_session_token = false;
     let via_account = key.is_none() && cfg.lumo && account.is_some();
     let now = (lumo_auth::time::now_ms() / 1000) as i64;
     if key.is_none()
@@ -1126,7 +1125,6 @@ fn provider(cli: &Cli, account: Option<&lumo_auth::Account>) -> Result<Chosen> {
         && cfg.lumo
         && let Some(a) = account
     {
-        uses_session_token = true;
         key = Some(a.tokens.access_token.clone());
         cfg.headers.insert("x-pm-uid".into(), a.tokens.uid.clone());
         cfg.headers
@@ -1995,6 +1993,9 @@ async fn insights(
     )?;
     eprintln!();
     let code = headless::run(handle, insights::apply_prompt(&md), Output::Text).await?;
+    // Same way out as the session path: the `--worktree` checkout goes first, then the scratch
+    // folder, because `process::exit` skips what `main` does after `run` returns.
+    finish_worktree().await;
     lumo_tools::scratch::cleanup();
     std::process::exit(code);
 }

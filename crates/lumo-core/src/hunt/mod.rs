@@ -1443,7 +1443,7 @@ impl FixRecord {
     pub fn stopped_by_model(&self) -> bool {
         self.status == FixStatus::Failed
             && self.note.strip_prefix(FIX_STOPPED).is_some_and(|e| {
-                ["rate limited:", "network:", "stream error:", "HTTP 5"]
+                ["rate limited:", "network:", "stream error:", "the service reported", "HTTP 5"]
                     .iter()
                     .any(|p| e.starts_with(p))
             })

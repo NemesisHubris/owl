@@ -213,9 +213,10 @@ pub enum LlmError {
     #[error("stream error: {0}")]
     Stream(String),
     /// The service said, inside a reply that had started, that it failed on its side
-    /// (`{"type":"server_error"}`). Final: asking again right away does not help, so the session
-    /// shows the error and stops instead of waiting through the retries.
-    #[error("the service reported a server error: {0}")]
+    /// (`{"type":"server_error"}`), or sent an error that asking again will not change (a model
+    /// that does not exist, an error shape not known to pass). Final: the session shows the error
+    /// and stops instead of waiting through the retries.
+    #[error("the service reported an error: {0}")]
     Server(String),
     #[error("encryption: {0}")]
     Crypto(String),
@@ -231,6 +232,8 @@ impl LlmError {
     pub fn is_transient(&self) -> bool {
         match self {
             Self::RateLimited(_) | Self::Network(_) | Self::Stream(_) => true,
+            // A model that does not exist stays missing, whatever status carries the word.
+            Self::Http { body, .. } if body.contains("model_not_found") => false,
             Self::Http { status, .. } => matches!(status, 408 | 500 | 502 | 503 | 504 | 529),
             Self::Server(_) | Self::Crypto(_) | Self::Config(_) | Self::Image(_) => false,
         }
@@ -319,6 +322,10 @@ mod tests {
             http(400),
             http(401),
             http(404),
+            LlmError::Http {
+                status: 503,
+                body: r#"{"error":{"code":"model_not_found"}}"#.into(),
+            },
             LlmError::Config("no key".into()),
             LlmError::Crypto("bad key".into()),
             LlmError::Server("overloaded".into()),
