@@ -556,6 +556,38 @@ impl ChatCompletions {
     }
 }
 
+/// What a chunk says went wrong, if it is a failure and not a piece of the reply: an `error`
+/// field (an object or plain text), or a bare `{"type":"server_error"}` / `{"type":"error"}`.
+/// A server error, whether it is the chunk's type or its error's, is [`LlmError::Server`]:
+/// final, so the failure shows at once instead of the stream running out and being retried.
+fn stream_failure(v: &Value) -> Option<LlmError> {
+    let err = v.get("error").filter(|e| !e.is_null());
+    let top = v.get("type").and_then(Value::as_str);
+    if err.is_none() && !matches!(top, Some("error" | "server_error")) {
+        return None;
+    }
+    let kind = err
+        .and_then(|e| e.get("type"))
+        .and_then(Value::as_str)
+        .or(top);
+    let message = err
+        .and_then(|e| e.get("message").or(Some(e)))
+        .and_then(Value::as_str)
+        .or_else(|| v.get("message").and_then(Value::as_str))
+        .map(str::to_string);
+    if kind.as_deref() == Some("server_error") {
+        return Some(LlmError::Server(
+            message.unwrap_or_else(|| "server_error".into()),
+        ));
+    }
+    let message = message.unwrap_or_else(|| "unknown error".into());
+    let code = err
+        .and_then(|e| e.get("code"))
+        .map(|c| format!(" ({c})"))
+        .unwrap_or_default();
+    Some(LlmError::Stream(format!("{message}{code}")))
+}
+
 fn stalled() -> LlmError {
     LlmError::Network(format!("no reply for {}s", STALL.as_secs()))
 }
@@ -723,16 +755,8 @@ impl StreamState {
             .map_err(|e| LlmError::Stream(format!("bad chunk: {e}: {data}")))?;
         let mut out = Vec::new();
 
-        if let Some(err) = v.get("error").filter(|e| !e.is_null()) {
-            let msg = err
-                .get("message")
-                .and_then(Value::as_str)
-                .unwrap_or("unknown error");
-            let code = err
-                .get("code")
-                .map(|c| format!(" ({c})"))
-                .unwrap_or_default();
-            return Err(LlmError::Stream(format!("{msg}{code}")));
+        if let Some(failure) = stream_failure(&v) {
+            return Err(failure);
         }
         if v.get("object").and_then(Value::as_str) == Some("lumo.image_data") {
             out.extend(self.image(&v)?);
@@ -1406,6 +1430,29 @@ mod tests {
         let e = st
             .handle(r#"{"error":{"message":"context too long","code":"context_length_exceeded"}}"#);
         assert!(matches!(e, Err(LlmError::Stream(m)) if m.contains("context too long")));
+    }
+
+    #[test]
+    fn a_server_error_chunk_is_a_final_failure_not_an_empty_one() {
+        for chunk in [
+            r#"{"type":"server_error"}"#,
+            r#"{"type":"server_error","message":"boom"}"#,
+            r#"{"error":{"type":"server_error","message":"boom"}}"#,
+        ] {
+            let e = StreamState::default().handle(chunk).unwrap_err();
+            assert!(matches!(e, LlmError::Server(_)), "{chunk}: {e}");
+            assert!(!e.is_transient(), "{chunk}");
+        }
+        let e = StreamState::default()
+            .handle(r#"{"type":"server_error","message":"boom"}"#)
+            .unwrap_err();
+        assert!(e.to_string().contains("boom"), "{e}");
+        // An error given as plain text, or a bare error type, still fails the stream.
+        let e = StreamState::default().handle(r#"{"error":"nope"}"#).unwrap_err();
+        assert!(e.to_string().contains("nope"), "{e}");
+        assert!(StreamState::default().handle(r#"{"type":"error"}"#).is_err());
+        // Chunks that merely have a `type` of their own are left alone.
+        assert!(StreamState::default().handle(r#"{"type":"ping"}"#).unwrap().is_empty());
     }
 
     #[test]

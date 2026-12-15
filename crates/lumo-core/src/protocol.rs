@@ -355,6 +355,7 @@ impl ModelFailure {
             E::Http { status: 429, .. } => Self::RateLimited,
             E::Http { status, .. } if *status >= 500 || matches!(status, 408) => Self::Server,
             E::Http { .. } => Self::Request,
+            E::Server(_) => Self::Server,
             E::Crypto(_) => Self::Encryption,
             E::Config(_) => Self::Config,
             E::Image(_) => Self::Image,

@@ -212,6 +212,11 @@ pub enum LlmError {
     Network(String),
     #[error("stream error: {0}")]
     Stream(String),
+    /// The service said, inside a reply that had started, that it failed on its side
+    /// (`{"type":"server_error"}`). Final: asking again right away does not help, so the session
+    /// shows the error and stops instead of waiting through the retries.
+    #[error("the service reported a server error: {0}")]
+    Server(String),
     #[error("encryption: {0}")]
     Crypto(String),
     #[error("configuration: {0}")]
@@ -227,7 +232,7 @@ impl LlmError {
         match self {
             Self::RateLimited(_) | Self::Network(_) | Self::Stream(_) => true,
             Self::Http { status, .. } => matches!(status, 408 | 500 | 502 | 503 | 504 | 529),
-            Self::Crypto(_) | Self::Config(_) | Self::Image(_) => false,
+            Self::Server(_) | Self::Crypto(_) | Self::Config(_) | Self::Image(_) => false,
         }
     }
 }
@@ -316,6 +321,7 @@ mod tests {
             http(404),
             LlmError::Config("no key".into()),
             LlmError::Crypto("bad key".into()),
+            LlmError::Server("overloaded".into()),
         ] {
             assert!(!e.is_transient(), "{e}");
         }
