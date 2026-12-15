@@ -39,13 +39,17 @@ static PHONE_US: LazyLock<Regex> = re!(r"(?:\(\d{3}\)|\b\d{3})[ .\-]\d{3}[ .\-]\
 /// A national number with its trunk 0 and separators: `020 7946 0958`, `079 123 45 67`,
 /// `01 23 45 67 89`. The digits are counted after matching.
 static PHONE_NATIONAL: LazyLock<Regex> = re!(r"\b0\d{1,4}(?:[ .\-]\d{2,6}){1,4}\b");
+/// A seven-digit local number, `NXX-XXXX`: no area code, so alone it is any code or id. See
+/// `local_phone_ok` for when it counts.
+static PHONE_LOCAL: LazyLock<Regex> = re!(r"\b[2-9]\d{2}[ .\-]\d{4}\b");
 /// A nine-digit or ten-digit number is only a social security or phone number when the text
 /// around it says so: codes, part numbers and test data share those shapes (see `around`).
 static SSN_CONTEXT: LazyLock<Regex> =
     re!(r"(?i)(?:^|[^a-z])(?:ssns?|social[ _.\-]?security|tax[ _.\-]?id|itin|tin)(?:[^a-z]|$)");
 static PHONE_CONTEXT: LazyLock<Regex> = re!(concat!(
     r"(?i)(?:^|[^a-z])(?:(?:cell|tele)?phones?(?:number)?|tel|mobile|cell|fax|call(?:ed|s)?",
-    r"|contact|reach|sms|whatsapp|signal|numbers?|dial)(?:[^a-z]|$)",
+    r"|contact|reach|sms|whatsapp|signal|numbers?|dial",
+    r"|t[eé]l[eé]?(?:phone|fono|efon)?|portable|handy|num[eé]ro|n[uú]mero)(?:[^a-z]|$)",
     r"|(?:^|[^a-z])ph ?:",
 ));
 static CARD: LazyLock<Regex> = re!(r"\b(?:\d[ \-]?){12,18}\d\b");
@@ -143,6 +147,36 @@ fn secret_value_ok(v: &str) -> bool {
     let digits = v.chars().any(|c| c.is_ascii_digit());
     let letters = v.chars().any(char::is_alphabetic);
     (digits && letters) || v.len() >= 20
+}
+
+/// Whether the match is all the text says (ignoring spaces and quotes): a number given on its
+/// own is a number, with no word around it to say so.
+fn stands_alone(text: &str, start: usize, end: usize) -> bool {
+    let blank = |t: &str| t.trim_matches(|c: char| c.is_whitespace() || c == '"' || c == '\'').is_empty();
+    blank(&text[..start]) && blank(&text[end..])
+}
+
+/// Whether a seven-digit `NXX-XXXX` match is a local phone number: the text near it says phone,
+/// or it stands alone, and it is neither the end of a longer number (`555-867-5309`, `(555)
+/// 867-5309`, `123-4567-8901`) nor one of the 555-01XX lines reserved for fiction.
+fn local_phone_ok(text: &str, start: usize, end: usize) -> bool {
+    let sep = |c: char| matches!(c, ' ' | '.' | '-');
+    let mut before = text[..start].chars().rev();
+    let prev = before.next();
+    let glued_on = prev.is_some_and(|c| sep(c) || c == '(' || c == ')')
+        && before.next().is_some_and(|c| c.is_ascii_digit() || c == ')');
+    if glued_on {
+        return false;
+    }
+    let mut after = text[end..].chars();
+    if after.next().is_some_and(sep) && after.next().is_some_and(|c| c.is_ascii_digit()) {
+        return false;
+    }
+    if text[start..].starts_with("555") && text[start + 4..].starts_with("01") {
+        return false;
+    }
+    stands_alone(text, start, end)
+        || PHONE_CONTEXT.is_match(around(text, start, end, 80))
 }
 
 /// The match and up to `reach` characters on each side of it.
@@ -278,6 +312,7 @@ const ROLE_MAILBOXES: &[&str] = &[
     "abuse",
     "noreply",
     "no-reply",
+    "no_reply",
 ];
 
 /// Email addresses that are placeholders or tooling conventions rather than people.
@@ -425,7 +460,17 @@ impl Patterns {
             }
             for m in PHONE_NATIONAL.find_iter(text) {
                 let n = m.as_str().chars().filter(char::is_ascii_digit).count();
-                if (9..=11).contains(&n) {
+                // Dates, version strings and firmware ids share this shape, so it takes a
+                // word that says phone nearby, as a US number does, unless it stands alone.
+                if (9..=11).contains(&n)
+                    && (stands_alone(text, m.start(), m.end())
+                        || PHONE_CONTEXT.is_match(around(text, m.start(), m.end(), 80)))
+                {
+                    add("PHONE_NUMBER", m);
+                }
+            }
+            for m in PHONE_LOCAL.find_iter(text) {
+                if local_phone_ok(text, m.start(), m.end()) {
                     add("PHONE_NUMBER", m);
                 }
             }
@@ -840,6 +885,31 @@ mod tests {
     }
 
     #[test]
+    fn national_and_local_numbers_need_a_word_that_says_phone_or_to_stand_alone() {
+        // Dates, versions and firmware ids have the national shape.
+        for text in [
+            "released 01-02-2024 with 0.1.2",
+            "firmware 0123 456 789 rev",
+            "see build 012 345 6789 notes",
+            "ticket 555-1234 closed",
+        ] {
+            assert!(found(text, "PHONE_NUMBER").is_empty(), "{text}");
+        }
+        assert_eq!(found("call 020 7946 0958", "PHONE_NUMBER").len(), 1);
+        assert_eq!(found("tél. 01 23 45 67 89", "PHONE_NUMBER").len(), 1);
+        assert_eq!(found("020 7946 0958", "PHONE_NUMBER").len(), 1);
+        // Seven digits: masked alone or after a word that says phone, not as the end of a longer
+        // number, and not the 555-01XX lines kept for fiction.
+        assert_eq!(found("555-1234", "PHONE_NUMBER"), ["555-1234"]);
+        assert_eq!(found("\"555-1234\"", "PHONE_NUMBER"), ["555-1234"]);
+        assert_eq!(found("call 867-5309 after five", "PHONE_NUMBER"), ["867-5309"]);
+        assert!(found("call 555-0142", "PHONE_NUMBER").is_empty());
+        assert!(found("build 867-5309 shipped", "PHONE_NUMBER").is_empty());
+        assert!(found("call 555-867-5309", "PHONE_NUMBER").is_empty());
+        assert!(found("call 123-4567-8901", "PHONE_NUMBER").is_empty());
+    }
+
+    #[test]
     fn invisible_characters_do_not_hide_an_address_or_number() {
         let text = "mail jane.doe\u{200B}@gmail.com or jane\u{00AD}.doe@gmail.com";
         let mut hits = vec![];
@@ -887,7 +957,7 @@ mod tests {
 
     #[test]
     fn role_mailboxes_private_hosts_and_short_hex_are_left_alone() {
-        let roles = "info@acme.io admin@acme.io Test@acme.io noreply@acme.io no-reply@acme.io";
+        let roles = "info@acme.io admin@acme.io Test@acme.io noreply@acme.io no-reply@acme.io no_reply@acme.io";
         assert!(found(roles, "EMAIL_ADDRESS").is_empty());
         assert_eq!(found("jane@acme.io", "EMAIL_ADDRESS"), ["jane@acme.io"]);
         assert!(found("10.1.2.3 172.31.0.9 192.168.1.1", "IP_ADDRESS").is_empty());

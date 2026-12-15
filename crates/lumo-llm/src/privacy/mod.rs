@@ -350,6 +350,11 @@ impl Guard {
             .iter()
             .map(|h| (h.start, h.end, vault.token(h.kind, &text[h.start..h.end])))
             .collect();
+        // The spans taken so far, so "does this one overlap a hit" is a lookup, not a pass.
+        let mut taken = Taken::default();
+        for &(start, end, _) in &hits {
+            taken.take(start, end);
+        }
         for (value, token) in known.iter() {
             for (start, _) in text.match_indices(value.as_str()) {
                 let end = start + value.len();
@@ -364,7 +369,8 @@ impl Guard {
                             .chars()
                             .next()
                             .is_some_and(char::is_alphanumeric));
-                if !glued && !hits.iter().any(|&(s, e, _)| start < e && s < end) {
+                if !glued && taken.free(start, end) {
+                    taken.take(start, end);
                     hits.push((start, end, token.clone()));
                 }
             }
@@ -381,7 +387,8 @@ impl Guard {
         for form in secrets.iter().flat_map(|v| recognize::variants(v)) {
             for (start, _) in text.match_indices(form.as_str()) {
                 let end = start + form.len();
-                if !hits.iter().any(|&(s, e, _)| start < e && s < end) {
+                if taken.free(start, end) {
+                    taken.take(start, end);
                     vault.derived.insert(form.clone());
                     hits.push((start, end, vault.token("SECRET", &form)));
                 }
@@ -458,10 +465,13 @@ impl Guard {
         TOKEN
             .replace_all(text, |c: &regex::Captures| {
                 match vault.by_token.get(&c[0]) {
-                    Some(v) if json => {
-                        let s = serde_json::to_string(v).unwrap_or_default();
-                        s[1..s.len().saturating_sub(1)].to_string()
-                    }
+                    Some(v) if json => match serde_json::to_string(v) {
+                        // Without its quotes, escaped to stay inside a JSON string.
+                        Ok(s) if s.len() >= 2 => s[1..s.len() - 1].to_string(),
+                        // Never an empty string in the real value's place: the placeholder
+                        // stays, so the loss shows and nothing is lost without a trace.
+                        _ => c[0].to_string(),
+                    },
                     Some(v) => v.clone(),
                     None => c[0].to_string(),
                 }
@@ -501,7 +511,7 @@ impl Guard {
             // The same text can be known as more than one kind, or hold a secret.
             let holds_hidden = vault.by_token.iter().any(|(t, v)| {
                 let other = t[1..].rsplit_once('_').map_or("", |p| p.0);
-                !self.grants.may_show(other) && value.contains(v.as_str())
+                !self.grants.may_show(other) && holds(value, v)
             });
             if holds_hidden {
                 drop(vault);
@@ -792,8 +802,69 @@ impl Provider for PrivacyProvider {
     }
 }
 
+/// Byte spans of the text already claimed by a hit, by start. The spans never overlap, so
+/// whether a new one is free is one lookup of the span just before its end.
+#[derive(Default)]
+struct Taken(std::collections::BTreeMap<usize, usize>);
+
+impl Taken {
+    fn free(&self, start: usize, end: usize) -> bool {
+        !self
+            .0
+            .range(..end)
+            .next_back()
+            .is_some_and(|(_, e)| *e > start)
+    }
+
+    fn take(&mut self, start: usize, end: usize) {
+        let e = self.0.entry(start).or_insert(end);
+        *e = (*e).max(end);
+    }
+}
+
+/// Whether `value` is, or contains as a whole word or token, the hidden value `hidden`. A bare
+/// substring test would refuse a reveal because a short hidden value ("an") sits inside an
+/// ordinary word ("banana"); an empty value is in nothing.
+fn holds(value: &str, hidden: &str) -> bool {
+    if hidden.is_empty() {
+        return false;
+    }
+    if value == hidden {
+        return true;
+    }
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    value.match_indices(hidden).any(|(start, m)| {
+        let before = value[..start].chars().next_back();
+        let after = value[start + m.len()..].chars().next();
+        let first = m.chars().next().is_some_and(word);
+        let last = m.chars().next_back().is_some_and(word);
+        !(first && before.is_some_and(word)) && !(last && after.is_some_and(word))
+    })
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_hidden_value_is_held_whole_not_as_a_piece_of_a_word() {
+        assert!(holds("hunter2", "hunter2"));
+        assert!(holds("password is hunter2.", "hunter2"));
+        assert!(!holds("banana", "an"));
+        assert!(!holds("anything", ""));
+        assert!(!holds("hunter22", "hunter2"));
+    }
+
+    #[test]
+    fn taken_spans_find_overlaps_like_a_scan_of_every_span() {
+        let mut t = Taken::default();
+        t.take(10, 20);
+        t.take(30, 40);
+        let tries = [(0, 10), (20, 30), (40, 50), (5, 11), (19, 25), (12, 15), (0, 100), (35, 36)];
+        for (s, e) in tries {
+            let overlaps = [(10, 20), (30, 40)].iter().any(|&(a, b)| s < b && a < e);
+            assert_eq!(t.free(s, e), !overlaps, "{s}..{e}");
+        }
+    }
+
     use super::*;
     use crate::{FinishReason, MockProvider};
 
