@@ -344,3 +344,10 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - `crates/lumo-llm/src/privacy/reveal.rs`: tests for granting once, expiry, markers the model made up, the log and its failure.
 - `crates/lumo-tools/tests_tmp.rs` (empty) deleted; the unused `rand` dependency of `lumo-auth` removed.
 - `docs/kb/privacy.md`: says that environment values are read when the program starts.
+
+## 2026-12-15: prompt rules and headless clarification exit
+
+- `crates/lumo-core/src/prompt.rs`: three more system prompt rules: commit only when the user explicitly asks, follow `AGENTS.md`
+  files in subdirectories for work there, and fix only the root cause of the stated problem.
+- `crates/lumo-cli/src/headless.rs`: in `--print` mode, a first reply that asks for clarification (ends with a question, or says
+  "clarify" or "unclear") with no tool run prints a clarification note to stderr and exits with code 2.
