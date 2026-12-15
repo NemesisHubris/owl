@@ -17,7 +17,11 @@ fn keep_tabs_sanitize(text: &str) -> String {
 }
 
 /// Run one prompt to completion. Tool calls that would need approval are denied.
-pub async fn run(mut h: AgentHandle, prompt: String, output: Output) -> Result<bool> {
+///
+/// Returns the exit code the caller should leave with, after its own cleanup: 0 on success,
+/// 1 on failure, 2 when the reply only asked for clarification. This function never calls
+/// `process::exit` itself, so the caller's cleanup (scratch folder, worktree) always runs.
+pub async fn run(mut h: AgentHandle, prompt: String, output: Output) -> Result<i32> {
     let mut sent = false;
     let mut ok = true;
     let mut last_text = String::new();
@@ -144,17 +148,27 @@ pub async fn run(mut h: AgentHandle, prompt: String, output: Output) -> Result<b
                 eprintln!("clarification needed; rerun with a more specific prompt");
             }
             stdout.flush()?;
-            std::process::exit(2);
+            return Ok(2);
         }
     }
-    Ok(ok)
+    Ok(if ok { 0 } else { 1 })
 }
 
 /// Whether a reply reads as a request for clarification rather than an answer. All three must
 /// hold: no tool ran this turn, the reply ends with a question mark, and it uses a word that
 /// asks for more detail. A reply that ends with a question after real work is just an answer.
 fn asks_for_clarification(text: &str, used_tools: bool) -> bool {
-    const KEYWORDS: [&str; 5] = ["clarify", "clarification", "unclear", "specify", "more detail"];
+    const KEYWORDS: [&str; 9] = [
+        "clarify",
+        "clarification",
+        "unclear",
+        "specify",
+        "more detail",
+        "which one",
+        "could you be more specific",
+        "please provide",
+        "what exactly",
+    ];
     if used_tools || !text.trim_end().ends_with('?') {
         return false;
     }
@@ -178,5 +192,10 @@ mod tests {
         assert!(!asks_for_clarification("Could you clarify which file you mean?", true));
         assert!(!asks_for_clarification("Done. Anything else?", false));
         assert!(!asks_for_clarification("The request is unclear.", false));
+        assert!(asks_for_clarification("Which one do you mean?", false));
+        assert!(asks_for_clarification("Could you be more specific?", false));
+        assert!(asks_for_clarification("Please provide the file name?", false));
+        assert!(asks_for_clarification("What exactly should I change?", false));
+        assert!(!asks_for_clarification("Which one do you mean?", true));
     }
 }

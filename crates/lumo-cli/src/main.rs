@@ -177,7 +177,9 @@ struct Cli {
     #[arg(long, value_name = "LEVEL", value_parser = parse_effort)]
     effort: Option<String>,
 
-    /// Override the provider's OpenAI-compatible base URL (`/chat/completions` is appended).
+    /// Override the provider's OpenAI-compatible base URL. `/chat/completions` is added to the end of
+    /// it as written, so include the version part yourself: `http://localhost:11434/v1`, not
+    /// `http://localhost:11434`.
     #[arg(long, global = true)]
     base_url: Option<String>,
 
@@ -1248,8 +1250,15 @@ fn main() -> std::process::ExitCode {
 }
 
 fn lumo_main() -> Result<()> {
-    let matches = Cli::command().get_matches();
-    let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
+    // `get_matches` and `e.exit()` end the process on a bad argument, past `main`'s cleanup.
+    let matches = Cli::command().try_get_matches().unwrap_or_else(|e| {
+        lumo_tools::scratch::cleanup();
+        e.exit()
+    });
+    let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| {
+        lumo_tools::scratch::cleanup();
+        e.exit()
+    });
     if matches!(cli.command, Some(Command::Version)) {
         println!("owl {}", env!("CARGO_PKG_VERSION"));
         return Ok(());
@@ -1985,8 +1994,9 @@ async fn insights(
         None,
     )?;
     eprintln!();
-    let ok = headless::run(handle, insights::apply_prompt(&md), Output::Text).await?;
-    std::process::exit(if ok { 0 } else { 1 });
+    let code = headless::run(handle, insights::apply_prompt(&md), Output::Text).await?;
+    lumo_tools::scratch::cleanup();
+    std::process::exit(code);
 }
 
 fn latest(root: &std::path::Path) -> Result<PathBuf> {
@@ -2197,7 +2207,7 @@ async fn run(mut cli: Cli, root: PathBuf) -> Result<()> {
         let ran = headless::run(handle, prompt, cli.output).await;
         tally.end(
             &usage,
-            if matches!(ran, Ok(true)) {
+            if matches!(ran, Ok(0)) {
                 "ok"
             } else {
                 "failed"
@@ -2206,14 +2216,16 @@ async fn run(mut cli: Cli, root: PathBuf) -> Result<()> {
         if ran.is_err() {
             usage.finish(telemetry::FLUSH).await;
         }
-        let ok = ran?;
+        let code = ran?;
         if let Some(s) = syncer {
             s.finish().await;
         }
         setup.shutdown().await;
         usage.finish(telemetry::FLUSH).await;
         finish_worktree().await;
-        std::process::exit(if ok { 0 } else { 1 });
+        // Leave through the same cleanup `main` does: `process::exit` skips it.
+        lumo_tools::scratch::cleanup();
+        std::process::exit(code);
     }
     notices.extend(update_notice);
     notices.extend(busy_folder_notice(&root));
