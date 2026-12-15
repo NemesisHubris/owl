@@ -17,6 +17,9 @@ pub struct ImageRef {
     pub sha256: String,
     pub media_type: String,
     pub bytes: u64,
+    /// The ID Lumo gave an image its tools made; others are named from their hash.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
 }
 
 impl ImageRef {
@@ -101,6 +104,7 @@ pub fn store(bytes: &[u8]) -> Result<ImageRef> {
         sha256,
         media_type: media_type.into(),
         bytes: bytes.len() as u64,
+        id: None,
     })
 }
 
@@ -117,18 +121,107 @@ pub fn store_file(path: &Path) -> Result<ImageRef> {
     store(&bytes).with_context(|| path.display().to_string())
 }
 
+/// Where generated images go in the project.
+pub const GENERATED_DIR: &str = "lumo-images";
+
+/// Where [`store`] keeps an image's bytes.
+pub fn stored_path(r: &ImageRef) -> PathBuf {
+    blob_path(&r.sha256)
+}
+
+/// Save an image Lumo's image tools made to `<root>/lumo-images/<id>.<ext>`, and return that
+/// path relative to `root`. The id becomes a file name only after anything but letters, digits,
+/// `-` and `_` is replaced, so it can't name a path outside the folder. The same bytes saved again
+/// keep their file; different bytes under the same id get `-2`, `-3`… rather than replacing it.
+pub fn save_generated(root: &Path, id: &str, bytes: &[u8]) -> Result<PathBuf> {
+    let Some(media_type) = media_type(bytes) else {
+        bail!("not a PNG, JPEG, GIF or WebP image");
+    };
+    let ext = media_type.strip_prefix("image/").unwrap_or("png");
+    let ext = if ext == "jpeg" { "jpg" } else { ext };
+    let mut stem: String = id
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '-'
+            }
+        })
+        .take(64)
+        .collect();
+    if stem.trim_matches('-').is_empty() {
+        stem = format!("image-{}", &lumo_tools::sha256_hex(bytes)[..12]);
+    }
+    let dir = root.join(GENERATED_DIR);
+    std::fs::create_dir_all(&dir).with_context(|| dir.display().to_string())?;
+    for n in 1.. {
+        let name = match n {
+            1 => format!("{stem}.{ext}"),
+            n => format!("{stem}-{n}.{ext}"),
+        };
+        let path = dir.join(&name);
+        match std::fs::read(&path) {
+            Ok(old) if old == bytes => return Ok(Path::new(GENERATED_DIR).join(name)),
+            Ok(_) => continue,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e).with_context(|| path.display().to_string()),
+        }
+        let tmp = dir.join(format!(".{name}.tmp"));
+        std::fs::write(&tmp, bytes).with_context(|| tmp.display().to_string())?;
+        std::fs::rename(&tmp, &path).with_context(|| path.display().to_string())?;
+        return Ok(Path::new(GENERATED_DIR).join(name));
+    }
+    unreachable!("the loop returns")
+}
+
 /// The image for the model, if its bytes are still stored and still match the hash.
 pub fn load(r: &ImageRef) -> Option<Image> {
     let bytes = std::fs::read(blob_path(&r.sha256)).ok()?;
     (lumo_tools::sha256_hex(&bytes) == r.sha256).then(|| Image {
         media_type: r.media_type.clone(),
         data: BASE64.encode(&bytes),
+        id: Some(
+            r.id.clone()
+                .unwrap_or_else(|| format!("image-{}", &r.sha256[..12])),
+        ),
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn generated_images_land_in_the_project_without_replacing_anything() {
+        let dir = tempfile::tempdir().unwrap();
+        let png = b"\x89PNG\r\n\x1a\none";
+        let other = b"\x89PNG\r\n\x1a\ntwo";
+        let save = |id: &str, b: &[u8]| save_generated(dir.path(), id, b).unwrap();
+        assert_eq!(save("img_1", png), Path::new("lumo-images/img_1.png"));
+        assert_eq!(
+            std::fs::read(dir.path().join("lumo-images/img_1.png")).unwrap(),
+            png
+        );
+        // The same image again keeps its file; another under the same id gets its own.
+        assert_eq!(save("img_1", png), Path::new("lumo-images/img_1.png"));
+        assert_eq!(save("img_1", other), Path::new("lumo-images/img_1-2.png"));
+        // An id can't reach outside the folder, and one with nothing usable gets a name.
+        assert_eq!(
+            save("../../etc/x", png),
+            Path::new("lumo-images/------etc-x.png")
+        );
+        assert!(
+            save("..", other)
+                .to_string_lossy()
+                .starts_with("lumo-images/image-")
+        );
+        assert_eq!(
+            save("j", b"\xFF\xD8\xFFjpeg"),
+            Path::new("lumo-images/j.jpg")
+        );
+        assert!(save_generated(dir.path(), "t", b"text").is_err());
+    }
 
     #[test]
     fn store_and_load_round_trip() {

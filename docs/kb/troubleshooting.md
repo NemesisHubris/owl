@@ -130,9 +130,9 @@ and `lumo update` works again.
 now, run `LUMO_REF=main lumo update --force`: builds on main often keep the same version number.
 
 **"…is managed by Homebrew" / "…installed with cargo" / "…system package manager"**
-Update it the same way you installed it: `brew upgrade lumo`, `cargo install` again, or for the
-deb/rpm package in `/usr/bin` run `apt-get install --only-upgrade lumo` (Debian/Ubuntu) or
-`dnf upgrade lumo` (Fedora/RHEL). `lumo update` refuses these deliberately: putting a binary of
+Update it the same way you installed it: `brew upgrade protonlumo/tap/lumo`, `cargo install`
+again, or for the deb/rpm package in `/usr/bin` run `apt-get install --only-upgrade lumo`
+(Debian/Ubuntu) or `dnf upgrade lumo` (Fedora/RHEL). `lumo update` refuses these deliberately: putting a binary of
 your own over `/usr/bin/lumo` leaves it disagreeing with the package database.
 
 ## Getting help
@@ -140,3 +140,6 @@ your own over `/usr/bin/lumo` leaves it disagreeing with the package database.
 Include the output of `lumo --version` and `lumo whoami`, and what you ran. For a session
 problem, `lumo verify --json <id>` helps. Don't share session files without checking them: they
 contain your code and conversation in plain text.
+
+To see exactly what a provider sends back, set `LUMO_DEBUG_SSE=<file>`: the raw response stream is
+appended to that file. It holds whole replies, so treat it like a session file.

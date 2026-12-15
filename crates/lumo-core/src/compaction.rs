@@ -160,6 +160,7 @@ pub fn message_tokens(m: &ChatMessage) -> u64 {
                 ..
             } => {
                 tokens(content)
+                    + images.len() as u64 * IMAGE_TOKENS
                     + tool_calls
                         .iter()
                         .map(|c| tokens(&c.name) + tokens(&c.arguments))
@@ -360,6 +361,7 @@ mod tests {
 
     fn call(id: &str) -> ChatMessage {
         ChatMessage::Assistant {
+            images: vec![],
             content: String::new(),
             tool_calls: vec![ToolCall {
                 id: id.into(),
@@ -389,6 +391,7 @@ mod tests {
             m.push(result(&format!("c{i}"), 4_000));
         }
         m.push(ChatMessage::Assistant {
+            images: vec![],
             content: "Fixed it.".into(),
             tool_calls: vec![],
             reasoning: None,
@@ -404,6 +407,7 @@ mod tests {
         let img = ChatMessage::User {
             content: "abcd".into(),
             images: vec![lumo_llm::Image {
+                id: None,
                 media_type: "image/png".into(),
                 data: String::new(),
             }],

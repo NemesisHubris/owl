@@ -515,6 +515,12 @@ fn git_head(root: &Path) -> Option<String> {
 /// Rebuild the model conversation from trace entries. Tool calls left without a result (crash or
 /// interrupt) get a synthetic one so the history stays valid for the API.
 pub fn messages_from_entries(entries: &[Entry]) -> Vec<ChatMessage> {
+    messages_keeping_images(entries, 0)
+}
+
+/// [`messages_from_entries`], keeping the newest `keep` images as the live session did (see
+/// `agent::retire_images`).
+pub(crate) fn messages_keeping_images(entries: &[Entry], keep: usize) -> Vec<ChatMessage> {
     let mut msgs = Vec::new();
     if let Some(p) = entries
         .first()
@@ -546,7 +552,7 @@ pub fn messages_from_entries(entries: &[Entry]) -> Vec<ChatMessage> {
             "user" => {
                 close_open(&mut msgs, &mut open);
                 if e.body.get("steer").and_then(Value::as_bool) != Some(true) {
-                    crate::agent::retire_images(&mut msgs);
+                    crate::agent::retire_images(&mut msgs, keep);
                 }
                 let attachments: Vec<crate::mentions::Attachment> = e
                     .body
@@ -598,8 +604,22 @@ pub fn messages_from_entries(entries: &[Entry]) -> Vec<ChatMessage> {
                     .and_then(|v| serde_json::from_value(v).ok())
                     .unwrap_or_default();
                 open = tool_calls.iter().map(|c| c.id.clone()).collect();
+                let refs: Vec<crate::ImageRef> = e
+                    .body
+                    .get("images")
+                    .and_then(|a| serde_json::from_value(a.clone()).ok())
+                    .unwrap_or_default();
+                let mut content = text();
+                if !refs.is_empty() {
+                    let notes: Vec<String> = e
+                        .body
+                        .get("notes")
+                        .and_then(|n| serde_json::from_value(n.clone()).ok())
+                        .unwrap_or_default();
+                    crate::notes::append(&mut content, &notes);
+                }
                 msgs.push(ChatMessage::Assistant {
-                    content: text(),
+                    content,
                     tool_calls,
                     reasoning: None,
                 });

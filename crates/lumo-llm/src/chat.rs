@@ -199,14 +199,16 @@ impl ChatCompletions {
                     messages.push(text("user", content)?)
                 }
                 ChatMessage::User { content, images } => {
-                    messages.push(multimodal_user(content, images, enc)?)
+                    messages.push(multimodal("user", content, images, enc, lumo)?)
                 }
                 ChatMessage::Assistant {
                     content,
                     tool_calls,
                     ..
                 } if lumo_roles => {
-                    if !content.is_empty() {
+                    if !images.is_empty() {
+                        messages.push(multimodal("assistant", content, images, enc, lumo)?);
+                    } else if !content.is_empty() {
                         messages.push(text("assistant", content)?);
                     }
                     for tc in tool_calls {
@@ -415,11 +417,28 @@ impl Provider for ChatCompletions {
 }
 
 impl ChatCompletions {
+    /// Whether `model` takes images, as `/models` says. The image tools need it; when the list
+    /// can't be had or doesn't say, the answer is yes and the API decides.
+    async fn takes_images(&self, model: &str) -> bool {
+        let models = (self.models)
+            .get_or_init(|| async { Provider::models(self).await.ok() })
+            .await;
+        let listed = models.iter().flatten().find(|m| m.answers_to(model));
+        listed.and_then(|m| m.vision) != Some(false)
+    }
+
     async fn run(
         &self,
-        request: ChatRequest,
+        mut request: ChatRequest,
         tx: &mpsc::Sender<Result<StreamEvent, LlmError>>,
     ) -> Result<(), LlmError> {
+        let image_tool = |t: &String| crate::LUMO_IMAGE_TOOLS.contains(&t.as_str());
+        if self.lumo.is_some()
+            && request.server_tools.iter().any(image_tool)
+            && !self.takes_images(&request.model).await
+        {
+            request.server_tools.retain(|t| !image_tool(t));
+        }
         let enc = self.encryption();
         let body = self.build_body(&request, enc.as_ref())?;
 
@@ -492,6 +511,7 @@ impl ChatCompletions {
             .map_err(|_| stalled())?
         {
             let chunk = chunk.map_err(|e| LlmError::Network(e.to_string()))?;
+            debug_sse(&chunk);
             for data in decoder.push(&chunk) {
                 if data.trim() == "[DONE]" {
                     done = true;
@@ -524,16 +544,35 @@ fn stalled() -> LlmError {
     LlmError::Network(format!("no reply for {}s", STALL.as_secs()))
 }
 
-/// A user message as OpenAI content parts. Under U2L each part carries its own `encrypted` flag
-/// and an image's data URL holds ciphertext of the raw bytes
-/// (`lumo-api-client/core/chat-completions.ts` `serializeMessages`).
-fn multimodal_user(
+/// A message with images as OpenAI content parts. Under U2L each part carries its own
+/// `encrypted` flag and an image's data URL holds ciphertext of the raw bytes
+/// (`lumo-api-client/core/chat-completions.ts` `serializeMessages`). For Lumo, when every image
+/// has an ID, the text names them with `<lumo-image id="…" />` markers, which Lumo matches to the
+/// images by position, so its image tools and the model know them by the same name every turn.
+fn multimodal(
+    role: &str,
     content: &str,
     images: &[Image],
     enc: Option<&RequestEncryption>,
+    lumo: bool,
 ) -> Result<Value, LlmError> {
     let crypto = |e: lumo_crypto::Error| LlmError::Crypto(e.to_string());
     let mut parts = Vec::new();
+    let marked;
+    let content = if lumo && images.iter().all(|i| i.id.is_some()) {
+        let markers: Vec<String> = (images.iter())
+            .filter_map(|i| i.id.as_deref())
+            .map(|id| format!("<lumo-image id=\"{}\" />", id.replace('"', "")))
+            .collect();
+        marked = [content, &markers.join("\n")]
+            .into_iter()
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n");
+        marked.as_str()
+    } else {
+        content
+    };
     if !content.is_empty() {
         parts.push(match enc {
             Some(e) => json!({
@@ -567,7 +606,7 @@ fn multimodal_user(
             }),
         });
     }
-    let mut msg = json!({ "role": "user", "content": parts });
+    let mut msg = json!({ "role": role, "content": parts });
     if enc.is_some() {
         msg["encrypted"] = json!(true);
     }
@@ -581,6 +620,26 @@ fn error_message(body: &str) -> Option<String> {
         .or_else(|| v.get("message"))
         .and_then(Value::as_str)
         .map(str::to_string)
+}
+
+/// With `LUMO_DEBUG_SSE=<file>`, the response stream's bytes as they came, appended to that file:
+/// for seeing what a provider actually sends. Off unless set; it holds the whole reply.
+fn debug_sse(bytes: &[u8]) {
+    use std::io::Write;
+    static FILE: std::sync::LazyLock<Option<std::sync::Mutex<std::fs::File>>> =
+        std::sync::LazyLock::new(|| {
+            let path = std::env::var_os("LUMO_DEBUG_SSE").filter(|p| !p.is_empty())?;
+            let file = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(path);
+            file.ok().map(std::sync::Mutex::new)
+        });
+    if let Some(f) = FILE.as_ref()
+        && let Ok(mut f) = f.lock()
+    {
+        let _ = f.write_all(bytes);
+    }
 }
 
 #[derive(Default)]
@@ -602,6 +661,47 @@ impl StreamState {
         }
     }
 
+    /// A `lumo.image_data` event's image. As the API sends it (seen 2026-12-13):
+    /// `{"object":"lumo.image_data","image":{"id":…,"data":<base64>,"seed":…}}`, the data a JPEG
+    /// though the guide says PNG. The Lumo web client's fields (`image_id`, `is_final`, at the top
+    /// level) are read too, and a preview that isn't final is skipped.
+    fn image(&self, v: &Value) -> Result<Option<StreamEvent>, LlmError> {
+        let body = (v.get("image").filter(|b| b.is_object()))
+            .or_else(|| v.get("image_data").filter(|b| b.is_object()))
+            .unwrap_or(v);
+        let field = |k: &str| body.get(k).and_then(Value::as_str);
+        if body.get("is_final").and_then(Value::as_bool) == Some(false) {
+            return Ok(None);
+        }
+        let Some(data) = field("data").or_else(|| field("b64_json")) else {
+            return Ok(None);
+        };
+        let data = data.rsplit_once(";base64,").map_or(data, |(_, d)| d);
+        let bad = |e: String| LlmError::Stream(format!("bad image from lumo.image_data: {e}"));
+        let encrypted = body.get("encrypted").and_then(Value::as_bool) == Some(true);
+        let bytes = match (&self.enc, encrypted) {
+            (Some(e), true) => {
+                let plain = e
+                    .decrypt_chunk_bytes(data)
+                    .map_err(|e| LlmError::Crypto(e.to_string()))?;
+                // The PNG itself, or its base64 as the unencrypted event carries it.
+                if plain.starts_with(b"\x89PNG") || plain.starts_with(b"\xFF\xD8\xFF") {
+                    plain
+                } else {
+                    BASE64
+                        .decode(plain.trim_ascii())
+                        .map_err(|e| bad(e.to_string()))?
+                }
+            }
+            _ => BASE64.decode(data.trim()).map_err(|e| bad(e.to_string()))?,
+        };
+        let id = field("image_id")
+            .or_else(|| field("id"))
+            .unwrap_or_default()
+            .to_string();
+        Ok(Some(StreamEvent::Image { id, bytes }))
+    }
+
     pub(crate) fn handle(&mut self, data: &str) -> Result<Vec<StreamEvent>, LlmError> {
         let v: Value = serde_json::from_str(data)
             .map_err(|e| LlmError::Stream(format!("bad chunk: {e}: {data}")))?;
@@ -617,6 +717,10 @@ impl StreamState {
                 .map(|c| format!(" ({c})"))
                 .unwrap_or_default();
             return Err(LlmError::Stream(format!("{msg}{code}")));
+        }
+        if v.get("object").and_then(Value::as_str) == Some("lumo.image_data") {
+            out.extend(self.image(&v)?);
+            return Ok(out);
         }
         if v.get("object").and_then(Value::as_str) == Some("chat.tool_call") {
             if let Some(name) = v.pointer("/tool_call/name").and_then(Value::as_str) {
@@ -773,6 +877,7 @@ mod tests {
                 },
                 ChatMessage::user("read it"),
                 ChatMessage::Assistant {
+                    images: vec![],
                     content: String::new(),
                     tool_calls: vec![ToolCall {
                         id: "c1".into(),
@@ -799,6 +904,20 @@ mod tests {
 
     fn lumo(u2l: bool) -> ChatCompletions {
         ChatCompletions::new("lumo", "https://x/api/ai/v1", None).with_lumo(LumoExtensions { u2l })
+    }
+
+    #[test]
+    fn chat_url_override_preserves_model_discovery_url() {
+        let provider = ChatCompletions::new("lumo", crate::LUMO_API_BASE_URL, None)
+            .with_chat_completions_url(crate::LUMO_CHAT_COMPLETIONS_URL);
+        assert_eq!(
+            provider.url(),
+            "https://lumo-api.proton.me/v1/chat/completions"
+        );
+        assert_eq!(
+            provider.models_url,
+            "https://lumo.proton.me/api/ai/v1/models"
+        );
     }
 
     #[test]
@@ -995,6 +1114,7 @@ mod tests {
         req.messages = vec![ChatMessage::User {
             content: "what is this? [Image #1]".into(),
             images: vec![Image {
+                id: None,
                 media_type: "image/png".into(),
                 data: BASE64.encode(b"\x89PNG fake"),
             }],
@@ -1086,6 +1206,181 @@ mod tests {
                 }],
             }
         );
+    }
+
+    /// A server for one model list and any number of chat requests, whose bodies it keeps.
+    async fn serve(models: Value) -> (String, std::sync::Arc<std::sync::Mutex<Vec<Value>>>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let bodies = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let kept = bodies.clone();
+        tokio::spawn(async move {
+            while let Ok((mut sock, _)) = listener.accept().await {
+                let (models, kept) = (models.clone(), kept.clone());
+                tokio::spawn(async move {
+                    let mut buf = Vec::new();
+                    let mut chunk = [0u8; 8192];
+                    // Headers, then as much body as Content-Length says.
+                    let body = loop {
+                        let n = sock.read(&mut chunk).await.unwrap_or(0);
+                        if n == 0 {
+                            return;
+                        }
+                        buf.extend_from_slice(&chunk[..n]);
+                        let text = String::from_utf8_lossy(&buf).to_string();
+                        if let Some(end) = text.find("\r\n\r\n") {
+                            let len = (text[..end].lines())
+                                .find_map(|l| {
+                                    l.to_ascii_lowercase()
+                                        .strip_prefix("content-length:")
+                                        .map(|v| v.trim().parse::<usize>().unwrap_or(0))
+                                })
+                                .unwrap_or(0);
+                            if buf.len() >= end + 4 + len {
+                                break (
+                                    text[..end].to_string(),
+                                    buf[end + 4..end + 4 + len].to_vec(),
+                                );
+                            }
+                        }
+                    };
+                    let (head, payload) = body;
+                    let reply = if head.starts_with("GET") {
+                        ("application/json", models.to_string())
+                    } else {
+                        kept.lock()
+                            .unwrap()
+                            .push(serde_json::from_slice(&payload).unwrap());
+                        let done = r#"{"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}"#;
+                        (
+                            "text/event-stream",
+                            format!("data: {done}\n\ndata: [DONE]\n\n"),
+                        )
+                    };
+                    let _ = sock
+                        .write_all(format!("HTTP/1.1 200 OK\r\ncontent-type: {}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}", reply.0, reply.1.len(), reply.1).as_bytes())
+                        .await;
+                });
+            }
+        });
+        (url, bodies)
+    }
+
+    #[tokio::test]
+    async fn image_tools_go_only_to_models_that_take_images() {
+        let models = json!({"object": "list", "data": [
+            {"id": "seer", "capabilities": {"vision": true}},
+            {"id": "blind", "capabilities": {"vision": false}},
+        ]});
+        let (url, bodies) = serve(models).await;
+        let p = ChatCompletions::new("lumo", &url, None).with_lumo(LumoExtensions { u2l: false });
+        let names = |b: &Value| -> Vec<String> {
+            (b["tools"].as_array().into_iter().flatten())
+                .filter_map(|t| t["name"].as_str().map(String::from))
+                .collect()
+        };
+        for model in ["seer", "blind", "unlisted"] {
+            let req = ChatRequest {
+                model: model.into(),
+                server_tools: crate::LUMO_IMAGE_TOOLS.map(String::from).to_vec(),
+                ..request()
+            };
+            let mut rx = p.stream(req);
+            while let Some(ev) = rx.recv().await {
+                ev.unwrap();
+            }
+        }
+        let bodies = bodies.lock().unwrap();
+        assert_eq!(names(&bodies[0]), crate::LUMO_IMAGE_TOOLS);
+        assert!(names(&bodies[1]).is_empty(), "{}", bodies[1]);
+        // A model the list doesn't name: the API decides.
+        assert_eq!(names(&bodies[2]), crate::LUMO_IMAGE_TOOLS);
+    }
+
+    #[test]
+    fn images_go_with_their_ids_and_made_ones_go_back_only_to_lumo() {
+        let img = |id: &str| Image {
+            media_type: "image/png".into(),
+            data: "AAAA".into(),
+            id: Some(id.into()),
+        };
+        let req = ChatRequest {
+            messages: vec![
+                ChatMessage::User {
+                    content: "what is this?".into(),
+                    images: vec![img("image-1")],
+                },
+                ChatMessage::Assistant {
+                    content: "A cat. Here's a dog.".into(),
+                    tool_calls: vec![],
+                    images: vec![img("made-2")],
+                },
+            ],
+            ..request()
+        };
+        let b = lumo(false).build_body(&req, None).unwrap();
+        let (user, assistant) = (&b["messages"][0], &b["messages"][1]);
+        assert_eq!(
+            user["content"][0]["text"],
+            "what is this?\n<lumo-image id=\"image-1\" />"
+        );
+        assert_eq!(user["content"][1]["type"], "image_url");
+        assert_eq!(assistant["role"], "assistant");
+        assert_eq!(
+            assistant["content"][0]["text"],
+            "A cat. Here's a dog.\n<lumo-image id=\"made-2\" />"
+        );
+        assert_eq!(assistant["content"][1]["type"], "image_url");
+        // Another API gets the user's image without Lumo's markers, and the reply as text.
+        let other = ChatCompletions::new("openai", "https://x/v1", None);
+        let b = other.build_body(&req, None).unwrap();
+        assert_eq!(b["messages"][0]["content"][0]["text"], "what is this?");
+        assert_eq!(b["messages"][1]["content"], "A cat. Here's a dog.");
+        // Under U2L the made image travels encrypted, like the user's.
+        let enc = RequestEncryption::generate();
+        let b = lumo(true).build_body(&req, Some(&enc)).unwrap();
+        let made = &b["messages"][1]["content"][1]["image_url"];
+        assert_eq!(made["encrypted"], true, "{b}");
+    }
+
+    #[test]
+    fn image_data_events_become_images() {
+        let png = b"\x89PNG\r\n\x1a\nrest";
+        let b64 = BASE64.encode(png);
+        let image = |evs: Vec<StreamEvent>| match evs.as_slice() {
+            [StreamEvent::Image { id, bytes }] => (id.clone(), bytes.clone()),
+            other => panic!("{other:?}"),
+        };
+        let mut st = StreamState::default();
+        // As the API sent it on 2026-12-13 (a JPEG, despite the guide saying PNG).
+        let jpeg = b"\xFF\xD8\xFF\xE0jpeg";
+        let live = json!({"object": "lumo.image_data", "id": "chatcmpl-efiy0mw0", "created": null,
+            "model": null, "image": {"id": "cd804f47", "data": BASE64.encode(jpeg), "seed": 541}});
+        assert_eq!(
+            image(st.handle(&live.to_string()).unwrap()),
+            ("cd804f47".into(), jpeg.to_vec())
+        );
+        // At the top level, as the Lumo web client reads it, or nested under `image_data`.
+        let top = json!({"object": "lumo.image_data", "image_id": "img-1", "data": b64, "is_final": true});
+        assert_eq!(
+            image(st.handle(&top.to_string()).unwrap()),
+            ("img-1".into(), png.to_vec())
+        );
+        let nested =
+            json!({"object": "lumo.image_data", "image_data": {"image_id": "img-2", "data": b64}});
+        assert_eq!(
+            image(st.handle(&nested.to_string()).unwrap()),
+            ("img-2".into(), png.to_vec())
+        );
+        // A preview that isn't final is skipped; so is an event without data.
+        let preview = json!({"object": "lumo.image_data", "image_id": "img-3", "data": b64, "is_final": false});
+        assert!(st.handle(&preview.to_string()).unwrap().is_empty());
+        let empty = json!({"object": "lumo.image_data", "image_id": "img-4"});
+        assert!(st.handle(&empty.to_string()).unwrap().is_empty());
+        // Broken base64 is an error, not an empty image.
+        let broken = json!({"object": "lumo.image_data", "image_id": "img-5", "data": "%%%"});
+        assert!(st.handle(&broken.to_string()).is_err());
     }
 
     #[test]

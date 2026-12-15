@@ -56,6 +56,20 @@ pub(crate) fn repeating(tool: &str, n: usize) -> String {
 /// In an earlier turn's message whose images were taken out of the conversation.
 pub(crate) const IMAGES_RETIRED: &str = "The images the user attached to this message were shown to you in that turn and have since been left out of the conversation. Rely on what you saw and said about them; if you need to look at one again, ask the user to attach it again.";
 
+/// Where Lumo Code saved an image Lumo's image tools made in a reply. Said in a note because a
+/// line like it in the reply's own text gets copied: the model writes one instead of calling the
+/// tool, and no image is made.
+pub(crate) fn image_saved(saved: &str) -> String {
+    format!(
+        "{saved}. Lumo's image tools made it during this reply. An image exists only when \
+         generate_image or edit_image makes it: to make or change one, call the tool, and never \
+         say an image was made, changed or saved unless the tool did it in that reply."
+    )
+}
+
+/// An image Lumo's image tools made, once it's no longer sent.
+pub(crate) const MADE_IMAGES_RETIRED: &str = "The images made in this reply have since been left out of the conversation, so the image tools can no longer work on them. To change one, ask the user to attach it from lumo-images/.";
+
 /// After the same call failed twice in a row.
 pub(crate) const REPEATED: &str = "This exact call has now failed twice. Don't send it again unchanged: fix the arguments, or read the file again first.";
 

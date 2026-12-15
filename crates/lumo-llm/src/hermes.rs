@@ -26,6 +26,10 @@ impl Provider for HermesProvider {
         self.inner.encrypted()
     }
 
+    fn server_image_tools(&self) -> bool {
+        self.inner.server_image_tools()
+    }
+
     fn privacy_guard(&self) -> bool {
         self.inner.privacy_guard()
     }
@@ -287,6 +291,7 @@ mod tests {
                 },
                 ChatMessage::user("hi"),
                 ChatMessage::Assistant {
+                    images: vec![],
                     content: "ok".into(),
                     tool_calls: vec![ToolCall {
                         id: "1".into(),

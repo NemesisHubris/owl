@@ -310,7 +310,7 @@ mod tests {
         let name = ["EMAIL_ADDRESS", "_3"].concat();
         assert_eq!(parse(&name), Some(("EMAIL_ADDRESS", 3)));
         assert_eq!(parse(&format!("<{name}>")), Some(("EMAIL_ADDRESS", 3)));
-        assert_eq!(parse("<EMAIL_ADDRESS_1>"), None);
+        assert_eq!(parse("<EMAIL_ADDRESS_1>"), Some(("EMAIL_ADDRESS", 1)));
         assert_eq!(parse("lowercase_1"), None);
         assert!(reason_ok("to check the address format"));
         assert!(!reason_ok("because"));

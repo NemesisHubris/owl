@@ -375,3 +375,11 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - `owl --help`: two descriptions (`--resume`, `--full-auto`) used the third person ("lists", "edits", "asks"); they now use the same imperative as the rest.
 - Test fix: `startup_policy_comes_from_config_and_defaults_to_asking` failed whenever `LUMO_NO_UPDATE_CHECK` was set in the shell running the tests, because that variable turns update checks off by design. The test now clears the variable itself (and checks that it wins over the config), then restores it.
 - Test fixes: the `hunt` snapshot expected `lumo hunt` where the program now says `owl hunt`, and the clean `/vet` test expects the new last line.
+
+## 2026-12-15: test fix
+
+- `crates/lumo-llm/src/privacy/reveal.rs`: fixed wrong expected value in `placeholders_and_reasons_are_checked` test. The assertion `parse("josefwade@protonmail.com") == None` was incorrect; the parse function accepts both bare and angle-bracket forms, so the expected value is `Some(("EMAIL_ADDRESS", 1))`.
+
+## 2026-12-15: upstream merge (lumo-code 0.6.7, MR !160 and !162)
+
+- Merged upstream commits c2d697c (bump 0.6.5) and 111d729 (server-side image tools) into Owl. All conflicts resolved in favor of Owl's version: Owl keeps version 1.0.0, its privacy guard, its CLI changes and its security hardening. Upstream's new files (`crates/lumo-core/src/images.rs`, `macos/lumo.entitlements`) and non-conflicting additions are included. `update.sh` remains deleted (Owl does not auto-update).

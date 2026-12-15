@@ -129,6 +129,12 @@ Built-in presets (`lumo-llm/src/presets.rs`), overridable and extensible in
 | `lmstudio` | `http://localhost:1234/v1` | none |
 | `mock` | offline, scripted | none |
 
+Only production API-key chat completions use
+`https://lumo-api.proton.me/v1/chat/completions`. Model discovery and other requests keep
+their existing endpoints on `lumo.proton.me`. Signed-in accounts using session tokens keep `{account_api_url}/ai/v1`; the dedicated
+`lumo-api.proton.me` host accepts API keys only. Non-production accounts keep their account
+environment for both API-key and session-token requests.
+
 `providers.json`: `{"providers": {"<name>": {"base_url", "api_key_env", "api_key", "model",
 "context_window", "lumo", "headers", "extra_body"}}}`. A user entry with a built-in's name
 replaces it. `--base-url` and `--api-key` override per run. `context_window` is the tokens the
@@ -195,7 +201,9 @@ keys.
 ### 5.4 Plan check
 
 `lumo_auth::plan` reads `core/v4/users` and, for admins with a subscription,
-`payments/v4/subscription`. It returns `Paid(name)` for a plan with the Lumo API
+`payments/v4/subscription` (plus `payments/v5/subscription?no-redirect=1` when
+`HasMultipleSubscriptions` is set, to pick up secondary Lumo subscriptions alongside another plan).
+It returns `Paid(name)` for a plan with the Lumo API
 (`lumoultra2026` "Lumo Ultra", `lumobiz2025` "Lumo Professional", `bundlebiz2025` "Proton
 Workspace Premium", `visionary2022` "Proton Visionary"), `NoApi(name)` for a Lumo seat on
 another plan ("Lumo Plus", or "<plan> + Lumo Plus" for the add-on), or `Free {member,
@@ -1566,9 +1574,9 @@ entry for other sessions, §6.8).
    device from account settings.
 5. **Headless sign-in.** `--no-browser` prints the URL to open elsewhere; a device-code flow
    would suit SSH better.
-6. **Public distribution.** Where public releases are hosted, so the installers can work
-   without a GitLab token (`lumo update` needs one too), and what the Homebrew tap points at (it
-   still reads GitHub Releases, which nothing publishes to now).
+6. **Public distribution.** Settled: releases are public at
+   `https://lumo.protondownload.com/code/`, which the installers, `lumo update` and the Homebrew
+   tap (`ProtonLumo/homebrew-tap`) all read.
 7. **Signature context** `lumo.code.session` needs sign-off from the crypto team.
 8. **Replay scope.** Replay reproduces file state, not external side effects of commands.
 9. **Relay ownership.** The live relay is a new service: the Lumo backend team or Proton's

@@ -456,7 +456,20 @@ pub fn check(root: &Path, text: &[String]) -> Result<()> {
         text.join(" ")
     };
     let cfg = config(root).map_err(anyhow::Error::msg)?;
-    match lumo_llm::privacy::preview(&cfg, &text) {
+    let result = if cfg.ml.is_some() && std::io::stderr().is_terminal() {
+        let spinner = Spinner::start();
+        let status = spinner.status.clone();
+        let result = lumo_llm::privacy::preview_with_progress(
+            &cfg,
+            &text,
+            Box::new(move |p| *status.lock().unwrap() = progress_line(p)),
+        );
+        drop(spinner);
+        result
+    } else {
+        lumo_llm::privacy::preview(&cfg, &text)
+    };
+    match result {
         Ok(masked) => {
             print!("{masked}");
             if !masked.ends_with('\n') {
@@ -465,6 +478,70 @@ pub fn check(root: &Path, text: &[String]) -> Result<()> {
             Ok(())
         }
         Err(e) => bail!("{e}"),
+    }
+}
+
+fn progress_line(p: lumo_llm::privacy::Progress) -> String {
+    use lumo_llm::privacy::Progress;
+    match p {
+        Progress::LoadingModel => "Loading the name-finding model…".into(),
+        Progress::Scanning { total: 1, .. } => "Looking for names and places…".into(),
+        Progress::Scanning { done, total } => format!(
+            "Looking for names and places: {}% ({done}/{total} chunks)",
+            done * 100 / total
+        ),
+    }
+}
+
+/// A spinner and a status line on stderr while the model works, wiped when dropped so only the
+/// masked text is left.
+struct Spinner {
+    status: Arc<std::sync::Mutex<String>>,
+    stop: Arc<std::sync::atomic::AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Spinner {
+    fn start() -> Self {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let status = Arc::new(std::sync::Mutex::new("Checking…".to_string()));
+        let stop = Arc::new(AtomicBool::new(false));
+        let thread = std::thread::spawn({
+            let (status, stop) = (status.clone(), stop.clone());
+            move || {
+                const FRAMES: [char; 10] = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+                let started = std::time::Instant::now();
+                let mut err = std::io::stderr();
+                for frame in FRAMES.iter().cycle() {
+                    if stop.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    // Quick checks finish without the line ever flashing up.
+                    if started.elapsed() >= std::time::Duration::from_millis(150) {
+                        let line = status.lock().unwrap().clone();
+                        let _ = write!(err, "\r\x1b[2K{frame} {line}");
+                        let _ = err.flush();
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(80));
+                }
+                let _ = write!(err, "\r\x1b[2K");
+                let _ = err.flush();
+            }
+        });
+        Self {
+            status,
+            stop,
+            thread: Some(thread),
+        }
+    }
+}
+
+impl Drop for Spinner {
+    fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
     }
 }
 

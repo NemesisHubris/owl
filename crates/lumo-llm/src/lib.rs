@@ -17,7 +17,9 @@ pub use chat::{
 pub use hermes::HermesProvider;
 pub use mock::{MockProvider, MockScript};
 pub use models::{ModelInfo, parse_models};
-pub use presets::{PRESETS, Preset, ProviderConfig, load_providers};
+pub use presets::{
+    LUMO_API_BASE_URL, LUMO_CHAT_COMPLETIONS_URL, PRESETS, Preset, ProviderConfig, load_providers,
+};
 pub use privacy::{
     ENTITIES as PII_ENTITIES, Hit, ML_ENTITIES, MlConfig, PrivacyConfig, PrivacyProvider,
     Recognizer,
@@ -68,6 +70,10 @@ pub struct Image {
     pub media_type: String,
     /// Base64-encoded image bytes.
     pub data: String,
+    /// The ID Lumo's image tools know it by: given with a `<lumo-image id="…" />` marker in the
+    /// message's text, so the model can name it in a later turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
 }
 
 impl std::fmt::Debug for Image {
@@ -97,6 +103,11 @@ pub struct ToolSpec {
     /// JSON Schema for the arguments object.
     pub parameters: Value,
 }
+
+/// Lumo's server-side image tools, which Lumo runs itself: a model without vision can still
+/// read an image with `describe_image`. Generated and edited images come back as
+/// [`StreamEvent::Image`].
+pub const LUMO_IMAGE_TOOLS: [&str; 3] = ["describe_image", "edit_image", "generate_image"];
 
 #[derive(Debug, Clone)]
 pub struct ChatRequest {
@@ -172,6 +183,13 @@ pub enum StreamEvent {
     /// A server-side tool (e.g. web search) was run by the backend.
     ServerTool {
         name: String,
+    },
+    /// An image a server-side image tool (`generate_image`, `edit_image`) produced: Lumo's
+    /// `lumo.image_data` event, decoded.
+    Image {
+        /// The image's ID, which the image tools take to work on it again.
+        id: String,
+        bytes: Vec<u8>,
     },
     Usage(Usage),
     Finish {

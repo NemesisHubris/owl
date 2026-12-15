@@ -372,7 +372,7 @@ fn install_kind(exe: &Path) -> &'static str {
 pub(crate) fn managed_by(exe: &Path) -> Option<String> {
     let p = exe.to_string_lossy().replace('\\', "/");
     if p.contains("/Cellar/") || p.contains("/homebrew/") || p.contains("linuxbrew/") {
-        return Some("Homebrew; update it with `brew upgrade lumo`".into());
+        return Some("Homebrew; update it with `brew upgrade protonlumo/tap/lumo`".into());
     }
     if p.contains("/.cargo/bin/") {
         return Some(format!(

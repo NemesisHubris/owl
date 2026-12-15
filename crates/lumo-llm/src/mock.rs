@@ -342,6 +342,7 @@ mod tests {
         assert_eq!(calls[0].arguments, r#"{"path":"a.rs"}"#);
 
         msgs.push(ChatMessage::Assistant {
+            images: vec![],
             content: text,
             tool_calls: calls.clone(),
             reasoning: None,
