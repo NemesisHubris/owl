@@ -356,3 +356,9 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 
 - `crates/lumo-core/src/vet.rs`: `owl vet` now flags settings of the wrong type (true/false, number, text, object), unknown fields inside object settings (sandbox, shell, trust, git, memory, keybindings), and HTTP MCP servers that cannot be reached.
 - `crates/lumo-cli/src/settings_cmd.rs`: `owl config set` rejects unknown fields in object settings and warns when `subagent_model` or `auto_model` names a model Owl does not know.
+
+## 2026-12-15: security fixes
+
+- `crates/lumo-llm/src/privacy/recognize.rs`: the privacy guard now also ignores left-to-right and right-to-left marks, the combining grapheme joiner, the invisible math operators (U+2061 to U+2064) and the whole tag block (U+E0000 to U+E007F), so they can no longer hide an address or number. Added a bounds check (`debug_assert!`) where hits are mapped back onto the original text.
+- `crates/lumo-cli/src/headless.rs`: a reply now counts as a request for clarification only when no tool ran, it ends with a question mark and it contains a clarification word ("clarify", "clarification", "unclear", "specify", "more detail"). It used to fire on any reply ending with a question mark.
+- `crates/lumo-core/src/vet.rs`: `owl vet` checks all HTTP MCP servers at the same time, so unreachable servers cost one timeout in total instead of one each.

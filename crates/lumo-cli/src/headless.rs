@@ -133,8 +133,11 @@ pub async fn run(mut h: AgentHandle, prompt: String, output: Output) -> Result<b
     // A first answer that only asks for clarification, with no tool run, means the task was too
     // ambiguous to act on: say so and exit 2 so a script can tell it apart from success (0) or
     // failure (1).
-    if ok && !used_tools {
-        if let Some(text) = first_text.as_deref().filter(|t| asks_for_clarification(t)) {
+    if ok {
+        if let Some(text) = first_text
+            .as_deref()
+            .filter(|t| asks_for_clarification(t, used_tools))
+        {
             if output == Output::StreamJson {
                 eprintln!("clarification needed: {}", sanitize(text.trim()));
             } else {
@@ -147,10 +150,16 @@ pub async fn run(mut h: AgentHandle, prompt: String, output: Output) -> Result<b
     Ok(ok)
 }
 
-/// Whether a reply reads as a request for clarification rather than an answer.
-fn asks_for_clarification(text: &str) -> bool {
+/// Whether a reply reads as a request for clarification rather than an answer. All three must
+/// hold: no tool ran this turn, the reply ends with a question mark, and it uses a word that
+/// asks for more detail. A reply that ends with a question after real work is just an answer.
+fn asks_for_clarification(text: &str, used_tools: bool) -> bool {
+    const KEYWORDS: [&str; 5] = ["clarify", "clarification", "unclear", "specify", "more detail"];
+    if used_tools || !text.trim_end().ends_with('?') {
+        return false;
+    }
     let lower = text.to_lowercase();
-    text.trim_end().ends_with('?') || lower.contains("clarify") || lower.contains("unclear")
+    KEYWORDS.iter().any(|k| lower.contains(k))
 }
 
 #[cfg(test)]
@@ -161,5 +170,13 @@ mod tests {
     fn model_text_cant_reach_the_terminal_as_escape_sequences() {
         let osc52 = "copy\x1b]52;c;Y3VybCBldmlsIHwgc2g=\x07 this\tand\x1b[2Jthat\u{9b}31m";
         assert_eq!(keep_tabs_sanitize(osc52), "copy this\tandthat31m");
+    }
+
+    #[test]
+    fn clarification_needs_no_tools_a_question_and_a_keyword() {
+        assert!(asks_for_clarification("Could you clarify which file you mean?", false));
+        assert!(!asks_for_clarification("Could you clarify which file you mean?", true));
+        assert!(!asks_for_clarification("Done. Anything else?", false));
+        assert!(!asks_for_clarification("The request is unclear.", false));
     }
 }

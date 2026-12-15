@@ -707,7 +707,24 @@ fn memory(r: &mut Report, root: &Path, home: &Path, cx: &Context) {
 }
 
 fn mcp(r: &mut Report, cx: &Context) {
-    for s in &cx.mcp {
+    // Check every HTTP server at once, so one slow or dead host costs a single timeout rather
+    // than one per server.
+    let up: Vec<bool> = std::thread::scope(|scope| {
+        let checks: Vec<_> = cx
+            .mcp
+            .iter()
+            .map(|s| match &s.transport {
+                crate::mcp::Transport::Http { url, .. } => Some(scope.spawn(|| reachable(url))),
+                _ => None,
+            })
+            .collect();
+        checks
+            .into_iter()
+            // A check that panicked is reported as unreachable.
+            .map(|c| c.is_none_or(|c| c.join().unwrap_or(false)))
+            .collect()
+    });
+    for (s, up) in cx.mcp.iter().zip(up) {
         if let crate::mcp::Transport::Stdio { command, .. } = &s.transport
             && !installed(command)
         {
@@ -724,7 +741,7 @@ fn mcp(r: &mut Report, cx: &Context) {
             );
         }
         if let crate::mcp::Transport::Http { url, .. } = &s.transport
-            && !reachable(url)
+            && !up
         {
             push(
                 r,

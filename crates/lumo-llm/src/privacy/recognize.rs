@@ -314,7 +314,14 @@ impl Patterns {
 /// Characters that draw nothing. Put inside an address or number, they would split it so the
 /// patterns miss it, while the reader still sees the whole thing.
 fn invisible(c: char) -> bool {
-    matches!(c, '\u{200B}' | '\u{200C}' | '\u{200D}' | '\u{2060}' | '\u{FEFF}' | '\u{00AD}')
+    matches!(
+        c,
+        '\u{200B}' | '\u{200C}' | '\u{200D}' | '\u{2060}' | '\u{FEFF}' | '\u{00AD}'
+            // Direction marks, combining grapheme joiner and invisible math operators.
+            | '\u{200E}' | '\u{200F}' | '\u{034F}' | '\u{2061}' | '\u{2062}' | '\u{2063}' | '\u{2064}'
+            // The whole tag block, which draws nothing but can carry hidden text.
+            | '\u{E0000}'..='\u{E007F}'
+    )
 }
 
 impl Recognizer for Patterns {
@@ -334,10 +341,13 @@ impl Recognizer for Patterns {
         at.push(text.len());
         let mut found = Vec::new();
         self.find(&clean, &mut found);
-        hits.extend(found.into_iter().filter(|h| h.start < h.end).map(|h| Hit {
-            start: at[h.start],
-            end: at[h.end - 1] + 1,
-            kind: h.kind,
+        hits.extend(found.into_iter().filter(|h| h.start < h.end).map(|h| {
+            debug_assert!(h.end <= at.len());
+            Hit {
+                start: at[h.start],
+                end: at[h.end - 1] + 1,
+                kind: h.kind,
+            }
         }));
         Ok(())
     }
@@ -840,6 +850,14 @@ mod tests {
             .map(|h| &text[h.start..h.end])
             .collect();
         assert_eq!(emails, ["jane.doe\u{200B}@gmail.com", "jane\u{00AD}.doe@gmail.com"]);
+    }
+
+    #[test]
+    fn direction_marks_joiners_and_tag_characters_are_invisible_too() {
+        for c in ['\u{200E}', '\u{200F}', '\u{034F}', '\u{2061}', '\u{2062}', '\u{2063}', '\u{2064}', '\u{E0000}', '\u{E0041}', '\u{E007F}'] {
+            assert!(invisible(c), "{c:?}");
+        }
+        assert!(!invisible('a') && !invisible(' ') && !invisible('\u{E0080}'));
     }
 
     #[test]
