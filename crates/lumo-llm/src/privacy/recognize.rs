@@ -311,8 +311,40 @@ impl Patterns {
     }
 }
 
+/// Characters that draw nothing. Put inside an address or number, they would split it so the
+/// patterns miss it, while the reader still sees the whole thing.
+fn invisible(c: char) -> bool {
+    matches!(c, '\u{200B}' | '\u{200C}' | '\u{200D}' | '\u{2060}' | '\u{FEFF}' | '\u{00AD}')
+}
+
 impl Recognizer for Patterns {
     fn recognize(&self, text: &str, hits: &mut Vec<Hit>) -> Result<(), String> {
+        if !text.chars().any(invisible) {
+            self.find(text, hits);
+            return Ok(());
+        }
+        // Scan a copy without the invisible characters, then map each span back onto `text`.
+        // `at[i]` is the byte in `text` where byte `i` of the copy came from.
+        let mut clean = String::with_capacity(text.len());
+        let mut at = Vec::with_capacity(text.len() + 1);
+        for (i, c) in text.char_indices().filter(|(_, c)| !invisible(*c)) {
+            clean.push(c);
+            at.extend(i..i + c.len_utf8());
+        }
+        at.push(text.len());
+        let mut found = Vec::new();
+        self.find(&clean, &mut found);
+        hits.extend(found.into_iter().filter(|h| h.start < h.end).map(|h| Hit {
+            start: at[h.start],
+            end: at[h.end - 1] + 1,
+            kind: h.kind,
+        }));
+        Ok(())
+    }
+}
+
+impl Patterns {
+    fn find(&self, text: &str, hits: &mut Vec<Hit>) {
         let mut add = |kind: &'static str, m: regex::Match| {
             hits.push(Hit {
                 start: m.start(),
@@ -422,7 +454,6 @@ impl Recognizer for Patterns {
                 }
             }
         }
-        Ok(())
     }
 }
 
@@ -796,6 +827,44 @@ mod tests {
             ["+1 212 867 5309"]
         );
         assert!(found("call 555-867-5309 or +1 555 867 5309", "PHONE_NUMBER").is_empty());
+    }
+
+    #[test]
+    fn invisible_characters_do_not_hide_an_address_or_number() {
+        let text = "mail jane.doe\u{200B}@gmail.com or jane\u{00AD}.doe@gmail.com";
+        let mut hits = vec![];
+        Patterns::new(&[]).recognize(text, &mut hits).unwrap();
+        let emails: Vec<&str> = hits
+            .iter()
+            .filter(|h| h.kind == "EMAIL_ADDRESS")
+            .map(|h| &text[h.start..h.end])
+            .collect();
+        assert_eq!(emails, ["jane.doe\u{200B}@gmail.com", "jane\u{00AD}.doe@gmail.com"]);
+    }
+
+    #[test]
+    fn uri_prefixes_do_not_hide_an_address_or_number() {
+        assert_eq!(found("mailto:jane.doe@gmail.com", "EMAIL_ADDRESS"), ["jane.doe@gmail.com"]);
+        assert_eq!(found("tel:+442079460958", "PHONE_NUMBER"), ["+442079460958"]);
+        assert_eq!(found("sip:+442079460958", "PHONE_NUMBER"), ["+442079460958"]);
+    }
+
+    #[test]
+    fn parallel_scans_give_the_same_kinds() {
+        let text = "SSN: 078-05-1120, phone: +44 20 7946 0958";
+        let want = found(text, "US_SSN");
+        let phones = found(text, "PHONE_NUMBER");
+        assert_eq!(want.len(), 1);
+        std::thread::scope(|s| {
+            for _ in 0..8 {
+                s.spawn(|| {
+                    for _ in 0..200 {
+                        assert_eq!(found(text, "US_SSN"), want);
+                        assert_eq!(found(text, "PHONE_NUMBER"), phones);
+                    }
+                });
+            }
+        });
     }
 
     #[test]
