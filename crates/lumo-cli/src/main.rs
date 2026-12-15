@@ -117,7 +117,7 @@ struct Cli {
     #[arg(short = 'c', long = "continue")]
     continue_last: bool,
 
-    /// Resume a session by id prefix, name or path (lists sessions if none is given).
+    /// Resume a session by id prefix, name or path (list sessions if none is given).
     #[arg(short = 'r', long, value_name = "ID|NAME", num_args = 0..=1, default_missing_value = "")]
     resume: Option<String>,
 
@@ -161,7 +161,7 @@ struct Cli {
     )]
     yolo: bool,
 
-    /// Same as `--mode auto-edit`: edits files by itself, still asks before running commands.
+    /// Same as `--mode auto-edit`: edit files by itself, still ask before running commands.
     #[arg(long)]
     full_auto: bool,
 
@@ -326,12 +326,18 @@ enum ConfigAction {
     Path,
     /// Open the settings file in your editor ($VISUAL or $EDITOR), then check Owl can read it.
     Edit,
+    /// Print one setting's value, and nothing else, e.g. `owl config get effort`.
+    Get {
+        /// The setting's name (`owl config` lists them).
+        name: String,
+    },
     /// Change one setting, e.g. `owl config set effort high`.
     Set {
         /// The setting's name (`owl config` lists them).
         name: String,
         /// The new value; several words are joined (a list takes several names).
-        #[arg(required = true, num_args = 1..)]
+        // A leading minus is part of a value (`-1`), not a flag.
+        #[arg(required = true, num_args = 1.., allow_negative_numbers = true)]
         value: Vec<String>,
     },
     /// Put one setting back to its default.
@@ -365,7 +371,10 @@ enum PrivacyAction {
         name: Option<String>,
     },
     /// Print text, or stdin, as the privacy guard would send it.
-    Check { text: Vec<String> },
+    Check {
+        /// The text to check; with none given, it is read from stdin.
+        text: Vec<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -1382,6 +1391,7 @@ fn lumo_main() -> Result<()> {
                 None => settings_cmd::show(&home, &mut out),
                 Some(ConfigAction::Path) => settings_cmd::where_is(&home, &mut out),
                 Some(ConfigAction::Edit) => settings_cmd::edit(&home, &mut out),
+                Some(ConfigAction::Get { name }) => settings_cmd::get(&home, name, &mut out),
                 Some(ConfigAction::Set { name, value }) => {
                     settings_cmd::set(&home, name, value, &mut out)
                 }
@@ -1849,7 +1859,7 @@ fn trust(root: &std::path::Path, yes: bool) -> Result<()> {
             );
             continue;
         }
-        let text = std::fs::read_to_string(&path)?;
+        let text = read_text_file(&path)?;
         println!("── {} ──\n{}\n", path.display(), trust_preview(&text));
         if !yes {
             if !std::io::stdin().is_terminal() {
@@ -1877,6 +1887,18 @@ fn trust_preview(text: &str) -> String {
     // As text, with characters that reorder or hide text, and controls such as a `\r` that
     // could draw one command over another, spelled out first, so sanitising drops nothing.
     lumo_tui::sanitize(&lumo_tools::reveal(text.trim_end()))
+}
+
+/// Read a file that must be text. A binary file gets a plain sentence instead of the bare
+/// "stream did not contain valid UTF-8".
+fn read_text_file(path: &Path) -> Result<String> {
+    let bytes = std::fs::read(path)?;
+    String::from_utf8(bytes).map_err(|e| {
+        anyhow::anyhow!(
+            "not a text file: byte {} is not valid UTF-8, so it looks like a binary file",
+            e.utf8_error().valid_up_to() + 1
+        )
+    })
 }
 
 async fn insights(
@@ -1911,6 +1933,11 @@ async fn insights(
     if report.findings.is_empty() {
         eprintln!("Nothing to apply.");
         return Ok(());
+    }
+    // Without a model there is nothing to apply the lessons with. Say so now rather than
+    // starting an agent run that can only fail.
+    if cli.provider.as_deref() == Some(onboarding::NO_MODEL) {
+        bail!("--apply needs a model, and none is set up. Run `owl setup` to choose one.");
     }
     let signed_in = require_account(cli).await?.map(|(a, _)| a);
     let Chosen {
@@ -1961,7 +1988,9 @@ fn latest(root: &std::path::Path) -> Result<PathBuf> {
 fn list_sessions(root: &std::path::Path) -> Result<()> {
     let sessions = session::tree(root);
     if sessions.is_empty() {
-        println!("No sessions for {}", root.display());
+        println!("No sessions for {} yet.", root.display());
+        println!("Start one with `owl`, or run `owl -p \"your question\"` for a one-shot answer.");
+        println!("Sessions from other folders are listed when you run `owl sessions` there.");
     }
     for (depth, s) in sessions {
         let branch = match (&s.parent, depth) {
@@ -2425,7 +2454,7 @@ async fn engine(
         |text: &Option<String>, file: &Option<PathBuf>, flag: &str| -> Result<Option<String>> {
             match (text, file) {
                 (Some(t), _) => Ok(Some(t.clone())),
-                (None, Some(f)) => std::fs::read_to_string(f)
+                (None, Some(f)) => read_text_file(f)
                     .map(Some)
                     .with_context(|| format!("{flag} {}", f.display())),
                 _ => Ok(None),

@@ -407,6 +407,10 @@ pub fn show(home: &Path, out: &mut impl std::io::Write) -> Result<()> {
     )?;
     writeln!(
         out,
+        "  owl config get <name>           print one value, for scripts"
+    )?;
+    writeln!(
+        out,
         "  owl config edit                 open the file   (inside Owl, /config is the same as a screen)"
     )?;
     let mut group = "";
@@ -466,6 +470,22 @@ pub fn set(home: &Path, name: &str, words: &[String], out: &mut impl std::io::Wr
         "Saved in {}. New sessions use it; one already open keeps what it had.",
         path(home).display()
     )?;
+    Ok(())
+}
+
+/// `owl config get <name>`: only the value, so a script can use it. A setting that isn't in the
+/// file prints its default, and says so on stderr.
+pub fn get(home: &Path, name: &str, out: &mut impl std::io::Write) -> Result<()> {
+    let Some(s) = find(name) else {
+        bail!("{}", unknown(name));
+    };
+    match read(home)?.get(s.name) {
+        Some(v) => writeln!(out, "{}", shown(v))?,
+        None => {
+            writeln!(out, "{}", s.default)?;
+            eprintln!("{} is not set; that is its default.", s.name);
+        }
+    }
     Ok(())
 }
 
@@ -613,6 +633,16 @@ mod tests {
         let mut out = Vec::new();
         f(&mut out).unwrap();
         String::from_utf8(out).unwrap()
+    }
+
+    #[test]
+    fn get_prints_the_value_or_the_default_and_rejects_unknown_names() {
+        let home = tempfile::tempdir().unwrap();
+        run(|o| set(home.path(), "effort", &words(&["high"]), o));
+        assert_eq!(run(|o| get(home.path(), "effort", o)), "high\n");
+        let default = find("web_search").unwrap().default;
+        assert_eq!(run(|o| get(home.path(), "web_search", o)), format!("{default}\n"));
+        assert!(get(home.path(), "no_such_setting", &mut Vec::new()).is_err());
     }
 
     #[test]

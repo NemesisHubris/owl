@@ -362,3 +362,16 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - `crates/lumo-llm/src/privacy/recognize.rs`: the privacy guard now also ignores left-to-right and right-to-left marks, the combining grapheme joiner, the invisible math operators (U+2061 to U+2064) and the whole tag block (U+E0000 to U+E007F), so they can no longer hide an address or number. Added a bounds check (`debug_assert!`) where hits are mapped back onto the original text.
 - `crates/lumo-cli/src/headless.rs`: a reply now counts as a request for clarification only when no tool ran, it ends with a question mark and it contains a clarification word ("clarify", "clarification", "unclear", "specify", "more detail"). It used to fire on any reply ending with a question mark.
 - `crates/lumo-core/src/vet.rs`: `owl vet` checks all HTTP MCP servers at the same time, so unreachable servers cost one timeout in total instead of one each.
+
+## 2026-12-15: bug fixes and small improvements
+
+- `owl privacy check --help` now describes its `TEXT` argument (it was blank).
+- `owl insights --apply` stops with a clear message when no model is set up, before it starts an agent run. The report now says "1 session", "1 prompt" and so on, and a turn you interrupted is shown as "turn interrupted ×N, while you were asking: ..." instead of a bare code-styled `turn`.
+- A binary file given where text is needed (`--system-prompt-file`, `--append-system-prompt-file`, `owl trust`, text piped into `owl privacy check`) now gets "not a text file: byte N is not valid UTF-8" instead of the bare "stream did not contain valid UTF-8".
+- `owl config set <name> <value>` accepts negative numbers such as `-1`; they were read as flags.
+- New `owl config get <name>`: prints just the value (or the default, with a note on stderr), for scripts. `owl config` lists it.
+- `owl sessions` with nothing to list says how to start a session. `/vet` in a session ends with "Nothing to fix." when the setup is clean (`owl vet` already did).
+- `owl whoami` when signed out says "Not signed in." first (scripts that check that line keep working), then explains that your own key needs no account and where `owl login` and `LUMO_API_KEY` come in. It used to suggest signing in was needed to use Owl at all.
+- `owl --help`: two descriptions (`--resume`, `--full-auto`) used the third person ("lists", "edits", "asks"); they now use the same imperative as the rest.
+- Test fix: `startup_policy_comes_from_config_and_defaults_to_asking` failed whenever `LUMO_NO_UPDATE_CHECK` was set in the shell running the tests, because that variable turns update checks off by design. The test now clears the variable itself (and checks that it wins over the config), then restores it.
+- Test fixes: the `hunt` snapshot expected `lumo hunt` where the program now says `owl hunt`, and the clean `/vet` test expects the new last line.

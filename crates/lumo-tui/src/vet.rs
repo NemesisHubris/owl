@@ -69,6 +69,10 @@ pub fn lines(report: &Report, root: &Path, home: &Path) -> Vec<Line<'static>> {
         ]));
         out.push(Line::styled(format!("    {}", f.fix), theme::muted()));
     }
+    if report.findings.is_empty() {
+        out.push(Line::default());
+        out.push(Line::styled("Nothing to fix.", theme::muted()));
+    }
     if !report.findings.is_empty() {
         out.push(Line::default());
         out.push(Line::styled(
@@ -154,6 +158,6 @@ mod tests {
             findings: vec![],
         };
         let text = plain(&lines(&report, Path::new("/r"), Path::new("/h")));
-        assert_eq!(text, "Vet  all good\n  Memory  2 KB");
+        assert_eq!(text, "Vet  all good\n  Memory  2 KB\n\nNothing to fix.");
     }
 }

@@ -209,11 +209,21 @@ pub fn analyse(sessions: &[Vec<Entry>], since_ms: u64) -> Report {
     r
 }
 
+fn plural(n: usize, word: &str) -> String {
+    if n == 1 { word.to_string() } else { format!("{word}s") }
+}
+
 /// The report as Markdown, for people and for the agent that applies it.
 pub fn markdown(r: &Report, since: &str) -> String {
     let mut s = format!(
-        "# Owl insights, last {since}\n\n{} sessions · {} prompts · {} tool calls · {} failed\n",
-        r.sessions, r.turns, r.tool_calls, r.tool_errors
+        "# Owl insights, last {since}\n\n{} {} · {} {} · {} {} · {} failed\n",
+        r.sessions,
+        plural(r.sessions, "session"),
+        r.turns,
+        plural(r.turns, "prompt"),
+        r.tool_calls,
+        plural(r.tool_calls, "tool call"),
+        r.tool_errors
     );
     if r.findings.is_empty() {
         s.push_str("\nNothing stood out.\n");
@@ -230,6 +240,15 @@ pub fn markdown(r: &Report, since: &str) -> String {
         } else {
             String::new()
         };
+        if f.signal == Signal::Interrupted {
+            // The subject is only a label; what matters is what you had asked for.
+            s.push_str(&format!("- turn interrupted ×{}{across}", f.count));
+            if !f.example.is_empty() {
+                s.push_str(&format!(", while you were asking: \"{}\"", f.example));
+            }
+            s.push('\n');
+            continue;
+        }
         s.push_str(&format!("- `{}` ×{}{across}", f.subject, f.count));
         if !f.example.is_empty() {
             s.push_str(&format!(": {}", f.example));

@@ -443,9 +443,15 @@ pub fn deny_admin(arg: &str) -> Result<Vec<String>> {
 /// Print `text` (or stdin) as the guard would send it.
 pub fn check(root: &Path, text: &[String]) -> Result<()> {
     let text = if text.is_empty() {
-        let mut s = String::new();
-        std::io::stdin().read_to_string(&mut s)?;
-        s
+        let mut bytes = Vec::new();
+        std::io::stdin().read_to_end(&mut bytes)?;
+        String::from_utf8(bytes).map_err(|e| {
+            anyhow::anyhow!(
+                "the input is not text: byte {} is not valid UTF-8, so it looks like a binary file. \
+                 Pass text, or pipe a text file.",
+                e.utf8_error().valid_up_to() + 1
+            )
+        })?
     } else {
         text.join(" ")
     };

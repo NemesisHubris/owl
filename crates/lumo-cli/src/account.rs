@@ -371,9 +371,16 @@ pub fn whoami() -> Result<()> {
 pub fn whoami_lines() -> Vec<String> {
     let home = home();
     let Some((email, api)) = store::who(&home) else {
-        return vec![
-            "Not signed in. Run `owl login` to save sessions to your Lumo account.".into(),
-        ];
+        // Not signed in is a normal way to use Owl: your own key needs no account.
+        let mut out = vec!["Not signed in.".to_string()];
+        if std::env::var("LUMO_API_KEY").is_ok_and(|k| !k.is_empty()) {
+            out.push("  LUMO_API_KEY is set, so Lumo requests use that key.".into());
+        }
+        out.push(
+            "  Owl works without an account when you use your own key: run `owl setup`.".into(),
+        );
+        out.push("  To use Lumo, or to save sessions to your Lumo account, run `owl login`.".into());
+        return out;
     };
     let mut out = vec![email];
     if lumo_auth::api_url().ok().as_ref() != Some(&api) {
