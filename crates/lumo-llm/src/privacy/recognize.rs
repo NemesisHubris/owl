@@ -596,7 +596,8 @@ impl Cache {
 }
 
 /// Runs the recognizers over a text and settles overlaps: the first-listed hit of any overlap
-/// wins, then hits read left to right.
+/// wins (the user's deny terms last, so they never cut another hit short), then hits read left
+/// to right.
 pub struct Detector {
     recognizers: Vec<Box<dyn Recognizer>>,
     allow: Vec<String>,
@@ -605,8 +606,8 @@ pub struct Detector {
 
 impl Detector {
     /// The built-in recognizers (the user's deny list, then patterns), then `extra` in order,
-    /// then a project's deny terms. Those come last because the first hit of an overlap wins:
-    /// a project term such as `@` must not push an email's hit out and leave the rest unmasked.
+    /// then a project's deny terms. Deny terms are settled after every other hit, so a term such
+    /// as `@` or `jane` can't push an email's hit out and leave the rest unmasked.
     pub fn new(cfg: &PrivacyConfig, extra: Vec<Box<dyn Recognizer>>) -> Self {
         let mut recognizers: Vec<Box<dyn Recognizer>> = Vec::new();
         if let Some(deny) = Deny::new(&cfg.deny) {
@@ -665,9 +666,51 @@ impl Detector {
                 && !self.allowed(&text[h.start..h.end])
         });
         let mut kept: Vec<Hit> = Vec::new();
-        for h in all {
-            if !kept.iter().any(|k| h.start < k.end && k.start < h.end) {
+        // The first-listed hit of an overlap wins, except that deny terms go last: a term inside
+        // an email or key must not claim part of it and leave the rest in the clear. The email
+        // or key keeps its whole span, and is marked as a deny hit so it is never shown to the
+        // model; a term that sticks out past it only fills what the other hits left free.
+        // `spans` maps the start of each kept hit to its end and its place in `kept`; kept hits
+        // never overlap, so the overlap test is one lookup instead of a pass over every hit.
+        let (deny, rest): (Vec<_>, Vec<_>) = all.into_iter().partition(|h| h.kind == "DENYLIST");
+        let mut spans: std::collections::BTreeMap<usize, (usize, usize)> =
+            std::collections::BTreeMap::new();
+        for h in rest {
+            let clash = spans
+                .range(..h.end)
+                .next_back()
+                .is_some_and(|(_, (end, _))| *end > h.start);
+            if !clash {
+                spans.insert(h.start, (h.end, kept.len()));
                 kept.push(h);
+            }
+        }
+        for h in deny {
+            let mut over: Vec<(usize, usize, usize)> = spans
+                .range(..h.end)
+                .rev()
+                .take_while(|(_, (end, _))| *end > h.start)
+                .map(|(&start, &(end, at))| (start, end, at))
+                .collect();
+            over.reverse();
+            let mut free = Vec::new();
+            let mut at = h.start;
+            for (start, end, index) in over {
+                kept[index].kind = "DENYLIST";
+                if start > at {
+                    free.push((at, start));
+                }
+                at = at.max(end);
+            }
+            if at < h.end {
+                free.push((at, h.end));
+            }
+            for (start, end) in free {
+                let mut piece = h.clone();
+                piece.start = start;
+                piece.end = end;
+                spans.insert(start, (end, kept.len()));
+                kept.push(piece);
             }
         }
         kept.sort_by_key(|h| h.start);
@@ -850,6 +893,28 @@ mod tests {
     }
 
     #[test]
+    fn the_environment_names_and_values_that_are_not_secrets_are_left_alone() {
+        let vars = [
+            ("EMPTY_API_KEY", ""),
+            ("GREETING_TOKEN", "hello"),
+            ("SSH_AUTH_SOCK", "/run/user/1000/keyring/ssh-1234567890"),
+            ("GNUPGHOME", "/home/user/.gnupg-1234567890"),
+            ("API_KEY_FILE", "/home/user/secrets/key-1234567890"),
+            ("REAL_API_KEY", "Zq8vN2mXk4Lw9RtY6uPe3HsB"),
+        ]
+        .map(|(k, v)| (k.to_string(), v.to_string()));
+        let env = EnvSecrets::new(vars.into_iter()).unwrap();
+        let text = "Zq8vN2mXk4Lw9RtY6uPe3HsB hello /run/user/1000/keyring/ssh-1234567890";
+        let mut hits = vec![];
+        env.recognize(text, &mut hits).unwrap();
+        assert_eq!(hits.len(), 1, "{hits:?}");
+        assert_eq!(
+            &text[hits[0].start..hits[0].end],
+            "Zq8vN2mXk4Lw9RtY6uPe3HsB"
+        );
+    }
+
+    #[test]
     fn caches_by_text_and_skips_short_ones() {
         let calls = Arc::new(AtomicUsize::new(0));
         let d = Detector::new(
@@ -897,6 +962,56 @@ mod tests {
         let hits = d.detect("mail ada@lovelace.dev now").unwrap();
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].kind, "EMAIL_ADDRESS");
+    }
+
+    #[test]
+    fn a_deny_term_inside_an_email_does_not_leave_the_rest_in_the_clear() {
+        let cfg = PrivacyConfig {
+            deny: vec!["jane".into()],
+            ..PrivacyConfig::default()
+        };
+        let d = Detector::new(&cfg, vec![]);
+        let text = "write to jane.doe@acme.example today";
+        let hits = d.detect(text).unwrap();
+        assert_eq!(hits.len(), 1, "{hits:?}");
+        assert_eq!(&text[hits[0].start..hits[0].end], "jane.doe@acme.example");
+        // It holds a deny term, so it is never one the model may ask to see.
+        assert_eq!(hits[0].kind, "DENYLIST");
+    }
+
+    #[test]
+    fn a_deny_term_sticking_out_of_a_hit_is_masked_where_it_sticks_out() {
+        let cfg = PrivacyConfig {
+            deny: vec!["acme.example corp".into()],
+            ..PrivacyConfig::default()
+        };
+        let d = Detector::new(&cfg, vec![]);
+        let text = "jane@acme.example corp";
+        let hits = d.detect(text).unwrap();
+        let masked: Vec<&str> = hits.iter().map(|h| &text[h.start..h.end]).collect();
+        assert_eq!(masked.concat(), text, "{masked:?}");
+    }
+
+    #[test]
+    fn many_overlapping_hits_are_settled_without_a_pass_per_hit() {
+        struct Many;
+        impl Recognizer for Many {
+            fn recognize(&self, text: &str, hits: &mut Vec<Hit>) -> Result<(), String> {
+                for start in (0..text.len().saturating_sub(4)).step_by(2) {
+                    hits.push(Hit {
+                        start,
+                        end: start + 4,
+                        kind: "PERSON",
+                    });
+                }
+                Ok(())
+            }
+        }
+        let d = Detector::new(&PrivacyConfig::default(), vec![Box::new(Many)]);
+        let text = "x".repeat(40_000);
+        let hits = d.detect(&text).unwrap();
+        assert!(hits.len() >= 9_999, "{}", hits.len());
+        assert!(hits.windows(2).all(|w| w[0].end <= w[1].start));
     }
 
     #[test]

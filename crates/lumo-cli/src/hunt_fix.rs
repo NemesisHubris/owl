@@ -1033,7 +1033,9 @@ impl Fixer {
                 _ => {}
             }
         }
-        let _ = h.task.await;
+        if let Err(e) = h.task.await {
+            error.get_or_insert_with(|| format!("the agent stopped unexpectedly: {e}"));
+        }
         if slot.lock().unwrap().is_some() {
             error = None;
         }

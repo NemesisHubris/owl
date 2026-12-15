@@ -15,7 +15,6 @@ lumo-account.workspace = true
 lumo-crypto.workspace = true
 lumo-trace.workspace = true
 proton-crypto-account.workspace = true
-rand.workspace = true
 reqwest.workspace = true
 rustls.workspace = true
 serde.workspace = true

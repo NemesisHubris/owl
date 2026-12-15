@@ -187,3 +187,174 @@ fn append(path: &Path, line: &str) -> std::io::Result<()> {
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     options.open(path)?.write_all(line.as_bytes())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn grants(log: Option<PathBuf>) -> Grants {
+        Grants::new(&[], &[], log)
+    }
+
+    /// An assistant turn, then the result of its call holding `marker`.
+    fn turn(marker: &str) -> Vec<ChatMessage> {
+        vec![
+            ChatMessage::User {
+                content: "hi".into(),
+                images: vec![],
+            },
+            ChatMessage::Assistant {
+                content: String::new(),
+                tool_calls: vec![],
+                reasoning: None,
+            },
+            ChatMessage::Tool {
+                tool_call_id: "c1".into(),
+                content: format!("value: {marker}"),
+            },
+        ]
+    }
+
+    fn tool_text(messages: &[ChatMessage]) -> &str {
+        match messages.last() {
+            Some(ChatMessage::Tool { content, .. }) => content,
+            _ => panic!("no tool result"),
+        }
+    }
+
+    #[test]
+    fn a_granted_value_is_filled_into_the_answering_request_once() {
+        let g = grants(None);
+        let marker = g.grant("the-value".into());
+        let mut messages = turn(&marker);
+        let filled = g.fill(&mut messages);
+        assert_eq!(tool_text(&messages), "value: the-value");
+        assert_eq!(filled, vec![marker.clone()]);
+        // The reply came: the grant is spent.
+        g.spend(&filled);
+        let mut again = turn(&marker);
+        assert!(g.fill(&mut again).is_empty());
+        assert_eq!(tool_text(&again), format!("value: {marker}"));
+    }
+
+    #[test]
+    fn a_grant_is_not_filled_before_the_model_has_a_turn() {
+        let g = grants(None);
+        let marker = g.grant("the-value".into());
+        let mut messages = vec![ChatMessage::Tool {
+            tool_call_id: "c1".into(),
+            content: marker.clone(),
+        }];
+        assert!(g.fill(&mut messages).is_empty());
+        assert_eq!(tool_text(&messages), marker);
+    }
+
+    #[test]
+    fn a_marker_the_model_made_up_or_echoed_is_not_filled() {
+        let g = grants(None);
+        let real = g.grant("the-value".into());
+        // A marker that was never granted.
+        let mut guessed = turn("[reveal 0123456789ab]");
+        assert!(g.fill(&mut guessed).is_empty());
+        assert_eq!(tool_text(&guessed), "value: [reveal 0123456789ab]");
+        // A real marker in the model's own words is not its result: only what follows its last
+        // turn is filled.
+        let mut echoed = vec![
+            ChatMessage::Tool {
+                tool_call_id: "c1".into(),
+                content: real.clone(),
+            },
+            ChatMessage::Assistant {
+                content: format!("it said {real}"),
+                tool_calls: vec![],
+                reasoning: None,
+            },
+        ];
+        assert!(g.fill(&mut echoed).is_empty());
+        assert!(
+            matches!(&echoed[1], ChatMessage::Assistant { content, .. } if content.contains(&real))
+        );
+        assert_eq!(tool_text(&echoed[..1]), real);
+    }
+
+    #[test]
+    fn an_unused_grant_expires() {
+        let g = grants(None);
+        let marker = g.grant("the-value".into());
+        let old = Instant::now()
+            .checked_sub(TTL + Duration::from_secs(1))
+            .expect("the clock has run long enough");
+        g.lock()[0].at = old;
+        let mut messages = turn(&marker);
+        assert!(g.fill(&mut messages).is_empty());
+        assert_eq!(tool_text(&messages), format!("value: {marker}"));
+        assert!(g.lock().is_empty(), "the expired grant is dropped");
+    }
+
+    #[test]
+    fn keys_and_deny_words_are_never_shown_whatever_the_settings_say() {
+        let allow_all = Grants::new(&["SECRET".into(), "DENYLIST".into()], &[], None);
+        assert!(!allow_all.may_show("SECRET"));
+        assert!(!allow_all.may_show("DENYLIST"));
+        let g = grants(None);
+        assert!(g.may_show("EMAIL_ADDRESS"));
+        let denied = Grants::new(&[], &["EMAIL_ADDRESS".into()], None);
+        assert!(!denied.may_show("email_address"));
+        let only = Grants::new(&["PERSON".into()], &[], None);
+        assert!(only.may_show("PERSON"));
+        assert!(!only.may_show("EMAIL_ADDRESS"));
+    }
+
+    #[test]
+    fn placeholders_and_reasons_are_checked() {
+        let name = ["EMAIL_ADDRESS", "_3"].concat();
+        assert_eq!(parse(&name), Some(("EMAIL_ADDRESS", 3)));
+        assert_eq!(parse(&format!("<{name}>")), Some(("EMAIL_ADDRESS", 3)));
+        assert_eq!(parse("<EMAIL_ADDRESS_1>"), None);
+        assert_eq!(parse("lowercase_1"), None);
+        assert!(reason_ok("to check the address format"));
+        assert!(!reason_ok("because"));
+        assert!(!reason_ok("a b"));
+    }
+
+    #[test]
+    fn a_request_is_logged_without_the_value_in_a_private_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sub").join("audit.jsonl");
+        let g = grants(Some(path.clone()));
+        assert!(g.record(
+            Some(("EMAIL_ADDRESS", 1)),
+            "checking the format",
+            Outcome::Issued
+        ));
+        assert!(g.record(None, "a second request", Outcome::RejectedPlaceholder));
+        let log = std::fs::read_to_string(&path).unwrap();
+        let lines: Vec<serde_json::Value> = log
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0]["outcome"], "issued");
+        assert_eq!(lines[0]["kind"], "EMAIL_ADDRESS");
+        assert_eq!(lines[1]["outcome"], "rejected_placeholder");
+        assert!(lines[1]["kind"].is_null());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+    }
+
+    #[test]
+    fn a_log_that_cannot_be_written_is_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a-file");
+        std::fs::write(&file, "x").unwrap();
+        // The log's folder would have to be inside a file.
+        let g = grants(Some(file.join("audit.jsonl")));
+        assert!(!g.record(Some(("EMAIL_ADDRESS", 1)), "checking it", Outcome::Issued));
+        // No log set is not a failure.
+        assert!(grants(None).record(None, "x", Outcome::Issued));
+    }
+}

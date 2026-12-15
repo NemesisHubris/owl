@@ -222,6 +222,9 @@ impl PrivacyConfig {
     }
 }
 
+/// Held values with their placeholders, longest first.
+type Known = std::sync::Arc<Vec<(String, String)>>;
+
 static TOKEN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<[A-Z_]+_\d+>").expect("pattern"));
 
 #[derive(Default)]
@@ -229,11 +232,33 @@ struct Vault {
     by_value: HashMap<(&'static str, String), String>,
     by_token: HashMap<String, String>,
     counts: HashMap<&'static str, usize>,
+    /// Values with their placeholders, longest first, and how many values it was built from.
+    known: Option<(usize, Known)>,
     /// Encodings of a secret found in the text, so they aren't encoded again.
     derived: HashSet<String>,
 }
 
 impl Vault {
+    /// Every value held with its placeholder, longest first (ties by placeholder, so it's
+    /// stable). Built again only when the vault has grown.
+    fn known(&mut self, detector: &recognize::Detector) -> Known {
+        if let Some((n, known)) = &self.known
+            && *n == self.by_token.len()
+        {
+            return known.clone();
+        }
+        let mut known: Vec<(String, String)> = self
+            .by_token
+            .iter()
+            .filter(|(_, v)| !v.is_empty() && !detector.allowed(v))
+            .map(|(t, v)| (v.clone(), t.clone()))
+            .collect();
+        known.sort_by(|a, b| b.0.len().cmp(&a.0.len()).then_with(|| a.1.cmp(&b.1)));
+        let known = std::sync::Arc::new(known);
+        self.known = Some((self.by_token.len(), known.clone()));
+        known
+    }
+
     fn token(&mut self, kind: &'static str, value: &str) -> String {
         if let Some(t) = self.by_value.get(&(kind, value.to_string())) {
             return t.clone();
@@ -256,14 +281,27 @@ struct Guard {
     grants: reveal::Grants,
 }
 
+/// Where the name model lives when the settings don't say: `models` in the data folder
+/// (`$LUMO_HOME`, else `.lumo` in the home folder), never a path relative to where owl was started.
+fn default_models_dir() -> std::path::PathBuf {
+    let set = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty());
+    let home = set("LUMO_HOME")
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            set("HOME")
+                .or_else(|| set("USERPROFILE"))
+                .map(|h| std::path::PathBuf::from(h).join(".lumo"))
+        })
+        .unwrap_or_else(|| std::env::temp_dir().join(".lumo"));
+    home.join("models")
+}
+
 impl Guard {
     fn new(cfg: &PrivacyConfig, mut extra: Vec<Box<dyn Recognizer>>) -> Self {
         if let Some(ml) = &cfg.ml {
             extra.push(Box::new(ml::NerRecognizer::new(
                 ml,
-                cfg.models_dir
-                    .as_deref()
-                    .unwrap_or(std::path::Path::new(".lumo/models")),
+                &cfg.models_dir.clone().unwrap_or_else(default_models_dir),
             )));
         }
         Self {
@@ -290,19 +328,13 @@ impl Guard {
         const WHOLE_WORD_BELOW: usize = 8;
         let found = self.detector.detect(text)?;
         let mut vault = self.lock();
-        // Values already in the vault, longest first (ties by placeholder, so it's stable).
-        let mut known: Vec<(String, String)> = vault
-            .by_token
-            .iter()
-            .filter(|(_, v)| !v.is_empty() && !self.detector.allowed(v))
-            .map(|(t, v)| (v.clone(), t.clone()))
-            .collect();
-        known.sort_by(|a, b| b.0.len().cmp(&a.0.len()).then_with(|| a.1.cmp(&b.1)));
+        // Values already in the vault, longest first (kept between calls until a new one is added).
+        let known = vault.known(&self.detector);
         let mut hits: Vec<(usize, usize, String)> = found
             .iter()
             .map(|h| (h.start, h.end, vault.token(h.kind, &text[h.start..h.end])))
             .collect();
-        for (value, token) in known {
+        for (value, token) in known.iter() {
             for (start, _) in text.match_indices(value.as_str()) {
                 let end = start + value.len();
                 // A short value (a name, a deny term) only as a whole word, so masking "Ada"
@@ -729,6 +761,26 @@ mod tests {
 
     fn mask(g: &Guard, text: &str) -> String {
         g.mask(text).unwrap()
+    }
+
+    #[test]
+    fn masking_from_many_threads_gives_one_answer() {
+        let g = std::sync::Arc::new(guard(PrivacyConfig::default()));
+        let text =
+            "write to grace@lovelace.dev, card 4111 1111 1111 1111, again grace@lovelace.dev";
+        let want = mask(&g, text);
+        assert!(!want.contains("grace@") && !want.contains("4111"), "{want}");
+        let workers: Vec<_> = (0..8)
+            .map(|_| {
+                let g = g.clone();
+                std::thread::spawn(move || (0..50).map(|_| mask(&g, text)).collect::<Vec<_>>())
+            })
+            .collect();
+        for w in workers {
+            for got in w.join().unwrap() {
+                assert_eq!(got, want);
+            }
+        }
     }
 
     #[test]

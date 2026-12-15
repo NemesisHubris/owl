@@ -10,7 +10,9 @@ use lumo_llm::privacy::find_secrets;
 
 /// Whether a shell command line runs `git commit` or `git push` (in any part of it).
 fn git_step(command: &str) -> Option<&'static str> {
-    for part in command.split([';', '|', '&', '\n']) {
+    // Also split at brackets, backticks and quotes, so `(git commit ..)`, `$(..)` and
+    // `sh -c "git commit .."` are seen. A quoted mention only costs a scan.
+    for part in command.split([';', '|', '&', '\n', '(', ')', '`', '"', '\'']) {
         let words: Vec<&str> = part.split_whitespace().collect();
         // The command itself: after any `VAR=value` words, and only if it is git.
         let at = words.iter().take_while(|w| w.contains('=')).count();
@@ -71,7 +73,10 @@ fn secrets_in(diff: &str) -> Vec<(String, usize)> {
                 .and_then(|n| n.parse().ok())
                 .unwrap_or(0);
         } else if let Some(added) = l.strip_prefix('+') {
-            if !l.starts_with("+++") && !find_secrets(added).is_empty() {
+            // A key's header line on its own is enough: the body is wrapped over many lines, so
+            // no single added line holds the whole key.
+            let pem_header = added.contains("-----BEGIN") && added.contains("PRIVATE KEY-----");
+            if !l.starts_with("+++") && (pem_header || !find_secrets(added).is_empty()) {
                 found.push((file.clone(), line));
             }
             line += 1;
@@ -88,7 +93,22 @@ pub fn refuse(command: &str, root: &Path) -> Option<String> {
         "commit-all" => {
             git(root, &["diff", "HEAD"]).or_else(|| git(root, &["diff", "--cached"]))?
         }
-        _ => git(root, &["diff", "@{upstream}..HEAD"])?,
+        // The commits the push would send: those past the upstream branch, or, on a branch with
+        // none yet (its first push), every commit that no remote branch has.
+        _ => git(root, &["diff", "@{upstream}..HEAD"]).or_else(|| {
+            git(
+                root,
+                &[
+                    "log",
+                    "-p",
+                    "--no-merges",
+                    "--format=",
+                    "HEAD",
+                    "--not",
+                    "--remotes",
+                ],
+            )
+        })?,
     };
     let found = secrets_in(&diff);
     if found.is_empty() {
@@ -137,6 +157,34 @@ mod tests {
         assert_eq!(git_step("git push origin main"), Some("push"));
         assert_eq!(git_step("git log --oneline"), None);
         assert_eq!(git_step("echo git commit"), None);
+    }
+
+    #[test]
+    fn subshells_and_sh_c_count_as_git_steps() {
+        assert_eq!(git_step("(git commit -m x)"), Some("commit"));
+        assert_eq!(git_step("sh -c \"git commit -m x\""), Some("commit"));
+        assert_eq!(git_step("echo $(git push origin main)"), Some("push"));
+    }
+
+    #[test]
+    fn a_wrapped_key_and_a_first_push_are_caught() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        run(root, &["init", "-q"]);
+        // The key is wrapped over lines, so no single line holds all of it.
+        let begin = ["-----BEGIN RSA PRIV", "ATE KEY-----"].concat();
+        let end = ["-----END RSA PRIV", "ATE KEY-----"].concat();
+        let body = "MIIEowIBAAKCAQEA0Z3VS5JJcds3xfn\n/ygWyF8PbnGy0AHB7MhgHcTz6sE2I2yPB\n";
+        std::fs::write(root.join("id.pem"), format!("{begin}\n{body}{end}\n")).unwrap();
+        run(root, &["add", "id.pem"]);
+        run(root, &["commit", "-q", "-m", "add"]);
+        // No upstream branch yet: the first push still looks at what would go out.
+        let why = refuse("git push -u origin main", root).expect("refused");
+        assert!(why.contains("id.pem:1"), "{why}");
+        assert!(
+            !why.contains("MIIEow"),
+            "the key itself is never shown: {why}"
+        );
     }
 
     #[test]

@@ -2742,7 +2742,6 @@ dependencies = [
  "lumo-crypto",
  "lumo-trace",
  "proton-crypto-account",
- "rand 0.8.8",
  "reqwest",
  "rustls",
  "secret-service",

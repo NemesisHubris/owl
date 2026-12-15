@@ -71,6 +71,9 @@ Keys, passwords, secrets and your `deny` words are never shown. To narrow it fur
 Every request is logged to `~/.lumo/privacy-audit.jsonl`: time, kind, number, the masked reason
 and the outcome, never the value.
 
+Values in your environment are read once, when the program starts. A key you export later in the
+same shell is not hidden until you start `owl` again.
+
 To keep code readable, Owl leaves these alone:
 
 - A US SSN unless "SSN", "social security", "tax ID", "ITIN" or "TIN" is within 60 characters.

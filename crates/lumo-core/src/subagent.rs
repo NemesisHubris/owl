@@ -328,7 +328,10 @@ pub(crate) async fn run_agent(
                 _ => {}
             }
         }
-        let _ = h.task.await;
+        if let Err(e) = h.task.await {
+            run.error
+                .get_or_insert_with(|| format!("the agent stopped unexpectedly: {e}"));
+        }
         if let Some(id) = &id {
             live().retain(|a| &a.id != id);
         }

@@ -283,7 +283,9 @@ impl State {
 
     fn save(&self, home: &Path, user_id: &str) -> Result<()> {
         let path = Self::path(home, user_id);
-        std::fs::create_dir_all(path.parent().unwrap())?;
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
         let tmp = path.with_extension("tmp");
         std::fs::write(&tmp, serde_json::to_vec_pretty(self)?)?;
         std::fs::rename(tmp, path)?;
@@ -416,7 +418,9 @@ fn session_meta(header: &Value, root: &Path) -> Value {
     if let Some(p) = header.get("parent").filter(|p| p.is_object()) {
         m["parent"] = json!({ "sessionId": p["session_id"], "seq": p["seq"] });
     }
-    m.as_object_mut().unwrap().retain(|_, v| !v.is_null());
+    if let Some(fields) = m.as_object_mut() {
+        fields.retain(|_, v| !v.is_null());
+    }
     m
 }
 

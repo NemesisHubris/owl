@@ -100,7 +100,13 @@ pub async fn run(mut h: AgentHandle, prompt: String, output: Output) -> Result<b
             _ => {}
         }
     }
-    let _ = h.task.await;
+    // An agent that panicked is a failed run: exit non-zero and say `ok: false`.
+    if let Err(e) = h.task.await {
+        ok = false;
+        if output != Output::StreamJson {
+            eprintln!("error: the agent stopped unexpectedly: {e}");
+        }
+    }
     if output == Output::Json {
         let s = session.as_ref();
         println!(

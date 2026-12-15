@@ -128,7 +128,7 @@ pub fn device_key() -> Result<SigningKey> {
         return parse_device_key(&hex_key);
     }
     let key = SigningKey::generate(&mut rand::rngs::OsRng);
-    let dir = path.parent().expect("has parent");
+    let dir = path.parent().context("the data folder has no parent")?;
     std::fs::create_dir_all(dir)?;
     // Written in full under a name of its own, then linked into place, which fails if another
     // process (or another session of `lumo acp`) got there first: then theirs is the key, and
@@ -168,19 +168,50 @@ pub fn sha256_hex(s: &str) -> String {
 }
 
 pub fn read_entries(path: &Path) -> Result<Vec<Entry>> {
+    Ok(read_entries_lossy(path)?.0)
+}
+
+/// The entries of a session file, and how many lines were skipped because they are not entries
+/// (a write a crash cut short, a damaged line). One bad line no longer makes the whole session
+/// unreadable. A skipped line in the middle leaves a gap in the chain, which `verify` reports,
+/// and `Session::open` refuses such a session.
+pub fn read_entries_lossy(path: &Path) -> Result<(Vec<Entry>, usize)> {
     let f = File::open(path).with_context(|| format!("open {}", path.display()))?;
     let mut entries = Vec::new();
-    for (i, line) in BufReader::new(f).lines().enumerate() {
-        let line = line?;
+    let mut skipped = 0;
+    for line in BufReader::new(f).lines() {
+        let line = match line {
+            Ok(line) => line,
+            // Bytes that aren't text: that line only. Any other error is the file itself.
+            Err(e) if e.kind() == std::io::ErrorKind::InvalidData => {
+                skipped += 1;
+                continue;
+            }
+            Err(e) => return Err(e.into()),
+        };
         if line.trim().is_empty() {
             continue;
         }
-        entries.push(
-            serde_json::from_str(&line)
-                .with_context(|| format!("{}:{}: bad entry", path.display(), i + 1))?,
-        );
+        match serde_json::from_str(&line) {
+            Ok(entry) => entries.push(entry),
+            Err(_) => skipped += 1,
+        }
     }
-    Ok(entries)
+    Ok((entries, skipped))
+}
+
+/// Whether the file's last byte is a newline (an empty file counts), so an entry appended to it
+/// starts a line of its own even when a crash cut the last write short.
+fn ends_with_newline(path: &Path) -> Result<bool> {
+    use std::io::{Read as _, Seek as _, SeekFrom};
+    let mut f = File::open(path)?;
+    if f.metadata()?.len() == 0 {
+        return Ok(true);
+    }
+    f.seek(SeekFrom::End(-1))?;
+    let mut last = [0u8; 1];
+    f.read_exact(&mut last)?;
+    Ok(last[0] == b'\n')
 }
 
 impl Session {
@@ -275,6 +306,9 @@ impl Session {
     /// Open an existing session for appending. Refuses chains that fail verification.
     pub fn open(path: &Path) -> Result<(Self, Vec<Entry>)> {
         let entries = read_entries(path)?;
+        if entries.is_empty() {
+            bail!("session {} has no readable entries", path.display());
+        }
         let report = lumo_trace::verify(&entries);
         if !report.is_valid() {
             bail!(
@@ -304,7 +338,10 @@ impl Session {
                 &stranger[..stranger.len().min(12)]
             );
         }
-        let file = OpenOptions::new().append(true).open(path)?;
+        let mut file = OpenOptions::new().append(true).open(path)?;
+        if !ends_with_newline(path)? {
+            file.write_all(b"\n")?;
+        }
         let s = Self {
             chain: ChainWriter::resume(id.clone(), &entries),
             id,
@@ -404,8 +441,12 @@ impl Session {
     }
 
     pub fn append(&mut self, kind: &str, body: Value) -> Result<()> {
-        let e = self.chain.append(now_ms(), kind, body);
+        // The chain moves only once the line is on disk, so a failed write leaves memory and
+        // file in step and the session still verifies.
+        let mut next = self.chain.clone();
+        let e = next.append(now_ms(), kind, body);
         self.write(&e)?;
+        self.chain = next;
         self.dirty_since_checkpoint = true;
         Ok(())
     }
@@ -416,8 +457,10 @@ impl Session {
             return Ok(());
         }
         let signed = self.chain.len().checked_sub(1);
-        if let Some(e) = self.chain.checkpoint(now_ms(), &self.key) {
+        let mut next = self.chain.clone();
+        if let Some(e) = next.checkpoint(now_ms(), &self.key) {
             self.write(&e)?;
+            self.chain = next;
             self.last_signed = signed;
             self.dirty_since_checkpoint = false;
         }
@@ -663,14 +706,52 @@ pub fn side_of(entries: &[Entry]) -> Option<String> {
 }
 
 fn summarize(path: &Path) -> Option<SessionSummary> {
-    let entries = read_entries(path).ok()?;
-    let header = &entries.first()?.body;
-    let name = name_of(&entries);
+    // Only the first line, the `name` entries and the first `user` entry are parsed; every other
+    // line is just counted, so listing sessions doesn't parse every transcript in full.
+    let file = File::open(path).ok()?;
+    let mut header: Option<Entry> = None;
+    let mut name: Option<String> = None;
+    let mut first_user: Option<String> = None;
+    let mut count = 0usize;
+    for line in BufReader::new(file).lines() {
+        let Ok(line) = line else { continue };
+        if line.trim().is_empty() {
+            continue;
+        }
+        count += 1;
+        if header.is_none() {
+            header = Some(serde_json::from_str(&line).ok()?);
+            continue;
+        }
+        let wants_user = first_user.is_none() && line.contains("\"kind\":\"user\"");
+        if wants_user || line.contains("\"kind\":\"name\"") {
+            let Ok(e) = serde_json::from_str::<Entry>(&line) else {
+                continue;
+            };
+            match e.kind.as_str() {
+                // The latest one wins, and one that clears the name leaves none.
+                "name" => {
+                    name = e
+                        .body
+                        .get("name")
+                        .and_then(Value::as_str)
+                        .map(str::to_string)
+                }
+                "user" if first_user.is_none() => {
+                    first_user = e
+                        .body
+                        .get("text")
+                        .and_then(Value::as_str)
+                        .map(str::to_string);
+                }
+                _ => {}
+            }
+        }
+    }
+    let header = &header?.body;
     let title = name.clone().unwrap_or_else(|| {
-        entries
-            .iter()
-            .find(|e| e.kind == "user")
-            .and_then(|e| e.body.get("text").and_then(Value::as_str))
+        first_user
+            .as_deref()
             .map(crate::pasted::unwrap)
             .map(|t| t.lines().next().unwrap_or("").chars().take(80).collect())
             .unwrap_or_else(|| "(empty)".into())
@@ -686,7 +767,7 @@ fn summarize(path: &Path) -> Option<SessionSummary> {
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_string(),
-        entries: entries.len(),
+        entries: count,
         parent: parent_link(header).map(|(id, seq, _)| (id, seq)),
     })
 }
@@ -974,6 +1055,102 @@ pub fn verify_file(path: &Path, root: Option<&Path>) -> Result<VerifyOutcome> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn one_damaged_last_line_does_not_make_the_session_unreadable() {
+        let _home = lumo_tools::testing::test_home();
+        let root = tempfile::tempdir().unwrap();
+        let mut s = Session::create(root.path(), "mock", "m", "sys", &[], "lumo").unwrap();
+        s.append("user", json!({"text": "hello"})).unwrap();
+        s.checkpoint().unwrap();
+        let path = s.path().to_path_buf();
+        drop(s);
+        let (all, skipped) = read_entries_lossy(&path).unwrap();
+        assert_eq!(skipped, 0);
+        let n = all.len();
+        // A crash cut the last write short.
+        let mut f = OpenOptions::new().append(true).open(&path).unwrap();
+        f.write_all(b"{\"seq\":99,\"ts\":1,\"pr").unwrap();
+        drop(f);
+        let (kept, skipped) = read_entries_lossy(&path).unwrap();
+        assert_eq!((kept.len(), skipped), (n, 1));
+        assert_eq!(read_entries(&path).unwrap().len(), n);
+        // It opens, and what it appends starts a line of its own.
+        let (mut s, _) = Session::open(&path).unwrap();
+        s.append("user", json!({"text": "again"})).unwrap();
+        s.checkpoint().unwrap();
+        drop(s);
+        let (kept, skipped) = read_entries_lossy(&path).unwrap();
+        assert_eq!((kept.len(), skipped), (n + 2, 1));
+        Session::open(&path).unwrap();
+    }
+
+    #[test]
+    fn a_damaged_line_in_the_middle_still_fails_verification() {
+        let _home = lumo_tools::testing::test_home();
+        let root = tempfile::tempdir().unwrap();
+        let mut s = Session::create(root.path(), "mock", "m", "sys", &[], "lumo").unwrap();
+        s.append("user", json!({"text": "hello"})).unwrap();
+        s.append("user", json!({"text": "again"})).unwrap();
+        s.checkpoint().unwrap();
+        let path = s.path().to_path_buf();
+        drop(s);
+        let text = std::fs::read_to_string(&path).unwrap();
+        let mut lines: Vec<&str> = text.lines().collect();
+        lines[1] = "not json";
+        std::fs::write(&path, lines.join("\n") + "\n").unwrap();
+        assert_eq!(read_entries_lossy(&path).unwrap().1, 1);
+        assert!(Session::open(&path).is_err());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_failed_write_leaves_the_chain_where_it_was() {
+        let _home = lumo_tools::testing::test_home();
+        let root = tempfile::tempdir().unwrap();
+        let mut s = Session::create(root.path(), "mock", "m", "sys", &[], "lumo").unwrap();
+        s.append("user", json!({"text": "hello"})).unwrap();
+        let (entries, head) = (s.entries(), s.head().to_string());
+        // A file that is always full.
+        let good = std::mem::replace(
+            &mut s.file,
+            OpenOptions::new().write(true).open("/dev/full").unwrap(),
+        );
+        assert!(s.append("user", json!({"text": "lost"})).is_err());
+        assert_eq!((s.entries(), s.head()), (entries, head.as_str()));
+        // Back on a good file, the next entry follows the last one that was written.
+        s.file = good;
+        s.append("user", json!({"text": "kept"})).unwrap();
+        s.checkpoint().unwrap();
+        let path = s.path().to_path_buf();
+        drop(s);
+        assert!(lumo_trace::verify(&read_entries(&path).unwrap()).is_valid());
+    }
+
+    #[test]
+    fn the_session_list_reads_the_name_and_the_first_message() {
+        let _home = lumo_tools::testing::test_home();
+        let root = tempfile::tempdir().unwrap();
+        let mut s = Session::create(root.path(), "mock", "m", "sys", &[], "lumo").unwrap();
+        s.append("user", json!({"text": "first words\nsecond line"}))
+            .unwrap();
+        s.append("user", json!({"text": "later"})).unwrap();
+        let listed = list(root.path());
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].title, "first words");
+        assert_eq!(listed[0].name, None);
+        assert_eq!(listed[0].model, "m");
+        s.append("name", json!({"name": "Renamed"})).unwrap();
+        assert_eq!(list(root.path())[0].title, "Renamed");
+        // A later entry that clears the name brings the first message back.
+        s.append("name", json!({"name": null})).unwrap();
+        let listed = list(root.path());
+        assert_eq!(
+            (listed[0].name.clone(), listed[0].title.as_str()),
+            (None, "first words")
+        );
+        assert_eq!(listed[0].entries, read_entries(s.path()).unwrap().len());
+    }
+
     #[test]
     fn a_session_signed_by_a_stranger_is_not_opened() {
         let _home = lumo_tools::testing::test_home();

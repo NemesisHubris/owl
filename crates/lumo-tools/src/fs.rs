@@ -116,14 +116,25 @@ impl Tool for FsRead {
     }
 
     fn run<'a>(&'a self, args: Value, ctx: &'a ToolContext) -> BoxFuture<'a, ToolOutput> {
+        // Reading and parsing documents blocks, so it runs off the async threads.
+        let ctx = ctx.clone();
         async move {
-            match several(&args) {
-                Some(reads) => read_several(reads, ctx),
-                None => read(&args, ctx).unwrap_or_else(ToolOutput::error),
-            }
+            run_blocking(move || match several(&args) {
+                Some(reads) => read_several(reads, &ctx),
+                None => read(&args, &ctx).unwrap_or_else(ToolOutput::error),
+            })
+            .await
         }
         .boxed()
     }
+}
+
+/// Run blocking file work on a thread meant for it, so a slow disk or a big document never
+/// stalls the async runtime.
+async fn run_blocking(work: impl FnOnce() -> ToolOutput + Send + 'static) -> ToolOutput {
+    tokio::task::spawn_blocking(work)
+        .await
+        .unwrap_or_else(|e| ToolOutput::error(format!("the file tool stopped unexpectedly: {e}")))
 }
 
 /// The items of `reads`, if given.
@@ -337,7 +348,9 @@ impl Tool for FsWrite {
     }
 
     fn run<'a>(&'a self, args: Value, ctx: &'a ToolContext) -> BoxFuture<'a, ToolOutput> {
-        async move { write(&args, ctx).unwrap_or_else(ToolOutput::error) }.boxed()
+        let ctx = ctx.clone();
+        async move { run_blocking(move || write(&args, &ctx).unwrap_or_else(ToolOutput::error)).await }
+            .boxed()
     }
 }
 
@@ -438,7 +451,9 @@ impl Tool for FsEdit {
     }
 
     fn run<'a>(&'a self, args: Value, ctx: &'a ToolContext) -> BoxFuture<'a, ToolOutput> {
-        async move { edit(&args, ctx).unwrap_or_else(ToolOutput::error) }.boxed()
+        let ctx = ctx.clone();
+        async move { run_blocking(move || edit(&args, &ctx).unwrap_or_else(ToolOutput::error)).await }
+            .boxed()
     }
 }
 

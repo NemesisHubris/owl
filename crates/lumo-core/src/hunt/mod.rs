@@ -1108,8 +1108,9 @@ impl State {
                         thread: None,
                         reply: None,
                     });
-                    let i = self.incidents.last_mut().unwrap();
-                    i.happened(now, format!("found, {}", i.severity.label()));
+                    if let Some(i) = self.incidents.last_mut() {
+                        i.happened(now, format!("found, {}", i.severity.label()));
+                    }
                     Why::New
                 }
                 Some(n) => {
@@ -1157,7 +1158,9 @@ impl State {
                 self.follow(source, &key, target, now);
             }
             let (group_alerted, group_muted) = self.group_alerts(&key);
-            let incident = self.find_mut(&key).unwrap();
+            let Some(incident) = self.find_mut(&key) else {
+                continue;
+            };
             let due = f.alert
                 && incident.status == Status::Open
                 && !group_muted

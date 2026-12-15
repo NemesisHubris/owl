@@ -330,3 +330,17 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 - `crates/lumo-core/src/vet.rs`: `owl vet` no longer reports documented settings as unread.
 - `crates/lumo-cli/src/main.rs`: `owl insights` takes `--days N` as well as `--since`.
 - `docs/kb/privacy.md`: says that reserved example domains are not masked.
+
+## 2026-12-15: fixes from a code audit
+
+- `crates/lumo-llm/src/privacy/recognize.rs`: a deny term inside an email or key no longer leaves the rest unmasked: deny terms are settled after the other hits, the whole email or key stays masked, and it counts as a deny hit (never shown to the model). Overlaps are settled with a lookup instead of a pass over every kept hit.
+- `crates/lumo-llm/src/privacy/mod.rs`: the sorted list of masked values is kept between calls and rebuilt only when a value is added. The name model's folder defaults to `models` in the data folder (`$LUMO_HOME`, else `~/.lumo`), not a path relative to the current folder.
+- `crates/lumo-core/src/session.rs`: listing sessions parses only the first line, the name entries and the first message. A damaged line (such as a write cut short by a crash) is skipped instead of making the session unreadable; a session with a gap in the middle still fails verification. A failed write no longer moves the hash chain ahead of the file. An entry appended after a cut-short line starts a line of its own. No `expect` on the key folder's parent.
+- `crates/lumo-cli/src/headless.rs`, `crates/lumo-core/src/subagent.rs`, `crates/lumo-cli/src/hunt_fix.rs`: an agent that panics is a failure: `owl -p` exits non-zero and says `ok: false`, and a subagent or fix run reports the error.
+- `crates/lumo-tools/src/secretscan.rs`: the scan before a commit or push also sees a private key wrapped over many lines, the first push of a branch that has no upstream yet, and `git commit` inside `( )`, `$( )` or `sh -c "..."`.
+- `crates/lumo-tools/src/fs.rs`, `crates/lumo-core/src/recall.rs`: file reads, writes, edits and session search run on blocking threads.
+- `crates/lumo-core/src/hunt/mod.rs`, `crates/lumo-auth/src/sync.rs`: four `unwrap` calls that could panic return normally instead.
+- `crates/lumo-auth/src/plan.rs`: accounts with more than one subscription are checked against the second subscription list, as upstream 0.6.7 does, so they are no longer told the API is unavailable.
+- `crates/lumo-llm/src/privacy/reveal.rs`: tests for granting once, expiry, markers the model made up, the log and its failure.
+- `crates/lumo-tools/tests_tmp.rs` (empty) deleted; the unused `rand` dependency of `lumo-auth` removed.
+- `docs/kb/privacy.md`: says that environment values are read when the program starts.

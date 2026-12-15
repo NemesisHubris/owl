@@ -213,7 +213,16 @@ impl Tool for SearchSessions {
     }
 
     fn run<'a>(&'a self, args: Value, ctx: &'a ToolContext) -> BoxFuture<'a, ToolOutput> {
-        async move { search(&args, ctx).unwrap_or_else(ToolOutput::error) }.boxed()
+        // Reading every session file blocks, so it runs off the async threads.
+        let ctx = ctx.clone();
+        async move {
+            tokio::task::spawn_blocking(move || {
+                search(&args, &ctx).unwrap_or_else(ToolOutput::error)
+            })
+            .await
+            .unwrap_or_else(|e| ToolOutput::error(format!("the tool stopped unexpectedly: {e}")))
+        }
+        .boxed()
     }
 }
 
@@ -359,7 +368,16 @@ impl Tool for ReadSession {
     }
 
     fn run<'a>(&'a self, args: Value, ctx: &'a ToolContext) -> BoxFuture<'a, ToolOutput> {
-        async move { read(&args, ctx).unwrap_or_else(ToolOutput::error) }.boxed()
+        // Reading every session file blocks, so it runs off the async threads.
+        let ctx = ctx.clone();
+        async move {
+            tokio::task::spawn_blocking(move || read(&args, &ctx).unwrap_or_else(ToolOutput::error))
+                .await
+                .unwrap_or_else(|e| {
+                    ToolOutput::error(format!("the tool stopped unexpectedly: {e}"))
+                })
+        }
+        .boxed()
     }
 }
 
