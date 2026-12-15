@@ -1002,6 +1002,12 @@ mod tests {
 
     #[test]
     fn startup_policy_comes_from_config_and_defaults_to_asking() {
+        // `LUMO_NO_UPDATE_CHECK` switches the check off whatever the config says, so the test
+        // takes the environment lock and clears it, then puts back what it found.
+        let _env = crate::TEST_ENV.lock().unwrap_or_else(|e| e.into_inner());
+        let before = std::env::var_os("LUMO_NO_UPDATE_CHECK");
+        // SAFETY: tests that change the environment hold TEST_ENV.
+        unsafe { std::env::remove_var("LUMO_NO_UPDATE_CHECK") };
         let home = tempfile::tempdir().unwrap();
         assert_eq!(policy(home.path()), Policy::Ask, "no config.json");
         for (config, want) in [
@@ -1014,6 +1020,16 @@ mod tests {
         ] {
             std::fs::write(home.path().join("config.json"), config).unwrap();
             assert_eq!(policy(home.path()), want, "{config}");
+        }
+        // The environment variable wins over the config.
+        std::fs::write(home.path().join("config.json"), r#"{"updates":"auto"}"#).unwrap();
+        // SAFETY: as above.
+        unsafe { std::env::set_var("LUMO_NO_UPDATE_CHECK", "1") };
+        assert_eq!(policy(home.path()), Policy::Off, "LUMO_NO_UPDATE_CHECK");
+        match before {
+            // SAFETY: as above.
+            Some(v) => unsafe { std::env::set_var("LUMO_NO_UPDATE_CHECK", v) },
+            None => unsafe { std::env::remove_var("LUMO_NO_UPDATE_CHECK") },
         }
     }
 
