@@ -52,6 +52,10 @@ pub enum ChatMessage {
         content: String,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         tool_calls: Vec<ToolCall>,
+        /// Images the reply produced (server-side image tools), sent back so they can be
+        /// worked on again.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        images: Vec<Image>,
         /// What the model thought before these tool calls, kept for the rest of the turn only:
         /// DeepSeek's thinking mode wants it sent back with them. Never saved with the session.
         #[serde(default, skip)]
@@ -273,6 +277,10 @@ pub trait Provider: Send + Sync {
     }
     /// Ask for this thinking level from now on. False when this provider has no such setting.
     fn set_effort(&self, _level: &str) -> bool {
+        false
+    }
+    /// Whether the provider runs server-side image tools.
+    fn server_image_tools(&self) -> bool {
         false
     }
     fn stream(&self, request: ChatRequest) -> EventRx;

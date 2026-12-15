@@ -622,6 +622,7 @@ pub(crate) fn messages_keeping_images(entries: &[Entry], keep: usize) -> Vec<Cha
                     content,
                     tool_calls,
                     reasoning: None,
+                    images: vec![],
                 });
             }
             "tool_result" => {

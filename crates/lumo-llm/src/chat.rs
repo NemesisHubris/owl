@@ -62,6 +62,8 @@ pub struct ChatCompletions {
     effort_style: EffortStyle,
     /// Set once the provider refused the effort field: later requests leave it out.
     effort_refused: Arc<AtomicBool>,
+    /// `/models`, fetched once for the vision check; `None` if that failed.
+    models: std::sync::Arc<tokio::sync::OnceCell<Option<Vec<crate::ModelInfo>>>>,
 }
 
 /// How a provider takes "how hard to think" on `/chat/completions`. The user's word is passed
@@ -109,6 +111,7 @@ impl ChatCompletions {
             effort: Arc::default(),
             effort_style: EffortStyle::Never,
             effort_refused: Arc::default(),
+            models: std::sync::Arc::new(tokio::sync::OnceCell::new()),
         }
     }
 
@@ -204,6 +207,7 @@ impl ChatCompletions {
                 ChatMessage::Assistant {
                     content,
                     tool_calls,
+                    images,
                     ..
                 } if lumo_roles => {
                     if !images.is_empty() {
@@ -223,6 +227,7 @@ impl ChatCompletions {
                     content,
                     tool_calls,
                     reasoning,
+                    ..
                 } => {
                     let mut msg = json!({ "role": "assistant", "content": content });
                     // DeepSeek's thinking mode wants the thinking behind these tool calls back.

@@ -1520,6 +1520,7 @@ impl Agent {
                 content: a.clone(),
                 tool_calls: vec![],
                 reasoning: None,
+                images: vec![],
             });
             first = false;
         }
@@ -2583,6 +2584,12 @@ impl Agent {
                             }
                             self.emit(Event::Usage { usage });
                         }
+                        StreamEvent::Image { id, bytes } => {
+                            let (saved, kept) = self.keep_image(&id, &bytes);
+                            made.extend(kept);
+                            image_notes.push(notes::image_saved(&saved));
+                            self.emit(Event::Notice { message: saved });
+                        }
                         StreamEvent::Finish { reason, tool_calls } => { calls = tool_calls; finish = Some(reason); break; }
                     },
                 },
@@ -2629,9 +2636,10 @@ impl Agent {
             // The thinking behind tool calls is kept for the rest of the turn, in memory only.
             let kept = (!calls.is_empty() && !reasoning.is_empty()).then(|| reasoning.clone());
             self.messages.push(ChatMessage::Assistant {
-                content,
+                content: text,
                 tool_calls: calls.clone(),
                 reasoning: kept,
+                images: vec![],
             });
             if let Some(tokens) = context {
                 self.reported = Some((tokens, self.messages.len()));

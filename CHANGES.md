@@ -383,3 +383,14 @@ Builds and passes its whole test suite in a Rust container (`cargo build`, `carg
 ## 2026-12-15: upstream merge (lumo-code 0.6.7, MR !160 and !162)
 
 - Merged upstream commits c2d697c (bump 0.6.5) and 111d729 (server-side image tools) into Owl. All conflicts resolved in favor of Owl's version: Owl keeps version 1.0.0, its privacy guard, its CLI changes and its security hardening. Upstream's new files (`crates/lumo-core/src/images.rs`, `macos/lumo.entitlements`) and non-conflicting additions are included. `update.sh` remains deleted (Owl does not auto-update).
+
+## 2026-12-15: upstream merge post-conflict fixes
+
+After resolving merge conflicts taking Owl's side, several compilation errors remained because upstream's auto-merged code (server-side image tools) referenced new APIs not yet present in our conflicted files. Fixed by:
+- `crates/lumo-llm/src/lib.rs`: added `images: Vec<Image>` field to `ChatMessage::Assistant` (upstream MR !162 addition); added `server_image_tools() -> bool` method to the `Provider` trait with default `false`.
+- `crates/lumo-llm/src/chat.rs`: added `models: Arc<tokio::sync::OnceCell<...>>` field to `ChatCompletions` for lazy model-list caching (upstream MR !162); fixed Assistant match arms to bind or ignore the new `images` field.
+- `crates/lumo-llm/src/hermes.rs`: added `images: vec![]` to Assistant struct initializer.
+- `crates/lumo-llm/src/privacy/mod.rs`: fixed `build()` function body (merge artifact); added `..` to Assistant match arm; kept Owl's `default_models_dir()` and `grants` field.
+- `crates/lumo-core/src/agent.rs`: added `StreamEvent::Image` handler calling `keep_image`; fixed `content: text` naming; added `images: vec![]` to two struct initializers.
+- `crates/lumo-core/src/compaction.rs`: bound `images` in the token-count match arm.
+- `crates/lumo-core/src/session.rs`: added `images: vec![]` to Assistant struct initializer.

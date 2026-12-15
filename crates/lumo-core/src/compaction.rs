@@ -157,6 +157,7 @@ pub fn message_tokens(m: &ChatMessage) -> u64 {
             ChatMessage::Assistant {
                 content,
                 tool_calls,
+                images,
                 ..
             } => {
                 tokens(content)

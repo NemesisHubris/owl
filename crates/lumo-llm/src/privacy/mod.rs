@@ -314,7 +314,11 @@ impl Guard {
             let mut ner = ml::NerRecognizer::new(
                 ml,
                 &cfg.models_dir.clone().unwrap_or_else(default_models_dir),
-            )));
+            );
+            if let Some(p) = progress {
+                ner = ner.with_progress(p);
+            }
+            extra.push(Box::new(ner));
         }
         Self {
             detector: recognize::Detector::new(cfg, extra),
@@ -527,6 +531,7 @@ impl Guard {
                     content,
                     tool_calls,
                     reasoning,
+                    ..
                 } => {
                     *content = self.mask(content)?;
                     if let Some(r) = reasoning {

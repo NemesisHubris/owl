@@ -158,6 +158,7 @@ pub fn to_text_protocol(mut request: ChatRequest) -> ChatRequest {
                     content: text,
                     tool_calls: vec![],
                     reasoning: None,
+                    images: vec![],
                 });
             }
             ChatMessage::Tool {
